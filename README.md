@@ -12,20 +12,6 @@ An open-source incremental sync pipeline and Claude Plugin / Skill that archives
 
 ---
 
-## Visual Preview
-
-### 1. Human-in-the-Loop Classification Review (`build_review_xlsx.py`)
-AI classifies each `NEW` chat semantically by reading its title and opening prompt, then generates a spreadsheet with dropdown overrides so you confirm every destination before upload:
-
-![Classification Review Spreadsheet Demo](docs/images/review-spreadsheet-demo.png)
-
-### 2. Synced Multi-AI NotebookLM Workspace & Disaster-Recovery Anchors
-Every source is verified before and after upload, tagged by platform, and stamped with update/URL anchors so `rebuild-ledger` can reconstruct your entire ledger directly from NotebookLM if local files are ever lost:
-
-![Synced NotebookLM Knowledge Base Demo](docs/images/notebooklm-workspace-demo.png)
-
----
-
 ## Why This Exists
 
 - **Official exports and manual copy-paste don't scale**: Google Takeout splits Gemini chats into disconnected prompts rather than full conversations, and manually copying hundreds of multi-turn chats (plus Canvas documents) is slow and error-prone.
@@ -85,10 +71,6 @@ flowchart LR
 notebooklm-chat-sync/
 ├── .claude-plugin/
 │   └── plugin.json                        # Claude Plugin manifest
-├── docs/
-│   └── images/
-│       ├── review-spreadsheet-demo.png    # Classification review workbook preview
-│       └── notebooklm-workspace-demo.png  # Synced knowledge base & anchor preview
 ├── skills/
 │   └── notebooklm-chat-sync/
 │       ├── SKILL.md                       # Complete Agent runbook, safety rules & recovery SOP (English)
