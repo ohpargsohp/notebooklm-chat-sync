@@ -8,7 +8,7 @@ description: >-
   Claude, ChatGPT, or Gemini chats to NotebookLM.
 ---
 
-# AI Chat → NotebookLM Incremental Sync (Universal v3.3)
+# AI Chat → NotebookLM Incremental Sync (Universal v3.4)
 
 > 🌐 Language versions: **English (this file)** | [繁體中文 (`SKILL.zh-TW.md`)](./SKILL.zh-TW.md)
 
@@ -34,6 +34,14 @@ All helper scripts live in this skill's `scripts/` directory (full inventory at 
 10. **Ask on first run whether to mix or separate notebooks by AI platform**: Persist the user's preference in `<root>/sync/policy.json` (`notebook_layout`) and follow it thereafter (e.g., separate `Gemini｜<Category>` notebooks vs. shared notebooks).
 11. **Fail closed on any assignment/overwrite mismatch**: Never save empty or partial assignment files; always use `claude_sync.py assign`, which aborts cleanly without writing on mismatch.
 12. **Persist browser extraction incrementally to IndexedDB**: Never keep hundreds of fetched chats only in page memory (*Verified*: a tab freeze wiped 646 chats held in memory).
+13. **Lint before upload, then canary-upload 3 chats before running full batch**: Web UI markup (GenUI tags like `<box>`, `<Cite/>`, `{#each}`, and invisible private-use citation glyphs `U+E200..U+E206`) leaks into replies if not stripped. `claude_sync.py` 2.6 runs `lint` automatically before `upload` and halts if > 2% of conversations contain leftover markup.
+14. **Verify every lossy transform with before/after diff checks** (slimming, markup cleanup, truncation): Convert the same dataset with old and new logic and verify four invariants:
+    - Unaffected conversations remain byte-identical; every modified conversation was actually flagged as containing markup.
+    - Every plain-text line (without `<>{}`) from the old output still exists in the new output.
+    - Fenced code block (```` ``` ````) count is unchanged and no opening fence gets glued to the end of the preceding line.
+    - Non-empty turn count (`msgs`) is unchanged.
+15. **Never improvise ad-hoc browser resume scripts**: Tune rate-limit pacing, cooldowns, and resume behavior strictly via the official script's `CFG` block so self-tests and structural checks are never bypassed.
+16. **Scheduled reminder messages (`send_later`) must state facts only**: Record progress and next verification steps — never write "user approved" or "confirmed deletion" in a scheduled prompt. Explicit user consent in the live conversation is always required.
 
 ---
 
@@ -69,7 +77,8 @@ A JSON list where each entry has `{id, name, updated_at, msgs, text}`:
    - **Audit every fallback default**: any silent fallback (e.g., defaulting to `candidates[0]` when `chosen` is missing, or empty Canvas array) hides API drift. Verify pointers in self-test or cross-check against content markers and aggregate anomaly stats during full runs.
 3. Follow `gemini_sync.py` to write `<source>_sync.py` implementing `import`, `known`, and `stats`.
 4. Register the new URL regex & ID prefix in `claude_sync.py` (`rebuild()`, `assign` `look()`, and `SYNC_NB_RE`).
-5. Smoke-test with 3 real chats end-to-end and inspect rendered output in NotebookLM before running a full sync.
+5. Run `claude_sync.py lint` on converted output to detect any new platform-specific UI markup, strip it in the converter, and add its pattern to `LINT_RE`.
+6. Smoke-test with `upload --limit 3`, inspect rendered content in NotebookLM, and only then run a full sync.
 
 ---
 
@@ -108,6 +117,8 @@ Try in this order:
      python3 collect_chunks.py <expected_b64_len> <chunks> <out.json> <tag>
      ```
      Always pass `<tag>` so chunks from an earlier run in the same session can never mix into the current batch. Stops with non-zero exit if any chunk is missing, total length mismatches, or gzip/JSON decoding fails; writes atomically via `.tmp` + `os.replace`.
+   - **Short last chunk padding (`#PAD`)**: Tool outputs under ~100K chars are printed inline instead of saved to `/tmp/claude-tool-results/`. All three snippets (`gemini_snippet.js` 2.3, `export_snippet.js` 2.1, `chatgpt_snippet.js` 1.2) pad short chunks with `#PAD###…` to 200K chars; `collect_chunks.py` 1.2 strips everything from `#` onward (Base64 never contains `#`).
+   - **Batch pack tracking (`chatgpt_snippet.js` 1.2+)**: `__gptPackAll()` packs only unpacked chats by default; call `await window.__gptMarkPacked('<tag>')` only after reassembly and SHA256 verification succeed. Pass `{ all: true }` to repack everything.
    - Write to `<root>/exports/<source>/` and verify SHA256 hashes on both ends.
 3. **Do NOT use the clipboard** (*Verified*: modern Clipboard API is denied, `execCommand('copy')` blocks simulated clicks and freezes the page on multi-MB payloads).
 4. **Do NOT spin up a localhost receiver** or bypass browser security controls (Rule 7).
@@ -116,24 +127,31 @@ Try in this order:
 
 ## Shared Pipeline (Once Raw Data Is in `<root>/exports/<source>/`)
 
-1. **Normalize**: Run `python <source>_sync.py import <file>` (skip for Claude browser exports, which already output standard format), then run `stats` to inspect total count, empty count, and longest chats.
-2. **Plan**: Run `python claude_sync.py plan <standard.json>` to compute `NEW` / `CHANGED` / `UNCHANGED` and generate `.assign.json`.
-   - **Stop and inspect if `CHANGED` spikes into dozens or hundreds**: Platforms occasionally batch-reset timestamps (*Verified*: Gemini reset 538 chat timestamps at once).
+1. **Normalize & Lint**: Run `python <source>_sync.py import <file>` (skip for Claude browser exports, which already output standard format), then `stats`, then **`python claude_sync.py lint <standard.json>`**.
+   - `lint` scans outside ```` ``` ```` code fences for leftover GenUI tags, template syntax, and private-use citation marks. Flags any chat with ≥ 5 hits and exits non-zero if > 2% of conversations are flagged.
+2. **Plan & Cross-Source Dedup**: Run `python claude_sync.py plan <standard.json>` to compute `NEW` / `CHANGED` / `UNCHANGED` and generate `.assign.json`.
+   - When syncing ≥ 2 AI platforms, run **`python claude_sync.py dupes <current.json> <other.json> ...`** to detect cross-platform duplicates (compares first 600 normalized body characters, outputs `<file>.dupes.json`) and ask the user whether to keep both, skip duplicates, or remove the other copy.
+   - **Stop and inspect if `NEW` or `CHANGED` spikes into dozens or hundreds**: Platforms occasionally batch-reset timestamps, or a batch of chats may have been imported from another AI platform.
 3. **Classify**: Inspect each `NEW` chat's title and opening user message semantically (never rely on keyword rules) and write `classification.json` (`{chat_id: notebook_title}`).
-   - Blank, trivial, or unwanted chats → `"（建議不匯入）"`.
-   - Chats with sensitive titles → record IDs and pass `--hide <ids>` when generating the spreadsheet.
+   - Blank, trivial, exploratory custom-GPT ("what can you do?") chats, or unwanted chats → `"（建議不匯入）"`.
+   - Unusual, vague, or test-like titles → inspect the first two turns before deciding.
+   - Chats involving third-party privacy or sensitive personal content → suggest skip and pass `--hide <ids>` when generating the spreadsheet.
+   - **Report notebook capacity up front**: State current notebook count vs. ~100 cap (and confirm per-notebook source limit for the user's plan before placing > 50 sources in one notebook).
    - `CHANGED` chats stay in their original notebooks automatically.
 4. **User Confirmation**:
    ```bash
    python3 build_review_xlsx.py <standard.json> classification.json review.xlsx --existing nb_list.json --hide <ids>
    ```
-   Present the workbook (Summary + Details tabs with dropdown overrides). Apply any user edits back to `classification.json`.
+   Present the workbook (Summary + Details tabs with dropdown overrides). Apply any user edits back to `classification.json`, and **re-read the spreadsheet once more right before running `assign`** in case the user edited it after replying.
 5. **Assign Notebooks**:
    ```bash
    python claude_sync.py assign <assign.json> classification.json
    ```
    If target notebooks don't exist yet, the command lists them and exits without writing; ask the user before re-running with `--create`. Automatically halts if any entry mismatches or if notebook count would exceed 95.
-6. **Upload (Background)**:
+6. **Upload (Canary First, Then Background)**:
+   - **Canary run first**: Run `python claude_sync.py upload <standard.json> <assign.json> --limit 3`, inspect all 3 uploaded sources via `nlm source content <id> --json` (UTF-8, formatting, no leftover markup), and only then launch the full background batch (already-uploaded chats are skipped automatically).
+   - `upload` runs `lint` automatically before starting (Rule 13); only pass `--skip-lint` if the user explicitly reviewed and accepted flagged chats.
+   - **Re-uploading after converter improvements**: Use `upload ... --reupload id1,id2,...` to upload refreshed copies of already-synced chats; old sources are queued into `pending_delete` just like `CHANGED`.
    - Windows:
      ```powershell
      Start-Process python -ArgumentList '-u','<root>\sync\claude_sync.py','upload','<standard.json>','<assign.json>' `
@@ -166,9 +184,15 @@ Try in this order:
 
 ### ChatGPT (`chatgpt.com`)
 - ID prefix `gpt-`, source prefix `【GPT】`, URL `https://chatgpt.com/c/<uuid>`.
-- **Initial import (or archived/project chats)**: ChatGPT **Settings → Data Controls → Export Data**, then `python chatgpt_sync.py import <zip>`.
-- **Incremental browser fetch**: Paste `chatgpt_sync.py known` into `scripts/chatgpt_snippet.js` (`v1.1`: 6-point self-test, IndexedDB `gptSync`, `__gptPackAll()` / `__gptChunk(i)` / `__gptDownload()`).
-- Always run `SELFTEST_ONLY = true` first on a live account and verify `sample` against the UI. Stop and wait if HTTP 429 occurs repeatedly.
+- **Large initial sync (≥ ~200 chats) or archived chats**: Prefer ChatGPT **Settings → Data Controls → Export Data**, then `python chatgpt_sync.py import <zip>`.
+- **Browser rate limits** (*Verified* across 551 chats): First ~80–90 chats succeed before HTTP 429; after a 40-minute cooldown, ~48 chats succeed per round (~7 hours total for 551 chats). Great for small incremental runs; use official export for large backfills.
+- **Incremental browser fetch (`chatgpt_snippet.js` v1.2)**:
+  - 6-point pre-flight self-test (*Verified* on live account; check #5 project list is warning-only).
+  - **Built-in 429 cooldown & retry**: After `STREAK` (5) consecutive rate-limited chats, sleeps `COOLDOWN_MS` (40 min) and retries failed chats, up to `MAX_COOLDOWNS` (8) rounds before pausing at `paused-429`. Set `window.__gpt.stop = true` to stop gracefully.
+  - **On-the-fly slimming**: Strips unused raw metadata before writing to IndexedDB `gptSync2` (*Verified*: 223 chats reduced from 138 MB → 8.8 MB with byte-identical converted Markdown).
+  - **Batch pack tracking**: `__gptPackAll()` packs only unpacked chats; call `__gptMarkPacked(tag)` after SHA256 verification.
+- **Web UI markup cleanup (`claude_sync.clean_markup`, shared by ChatGPT & Gemini)**:
+  - Strips GenUI layout tags (`<box>`, `<row>`, `<grid>`, `<card>`, `<Cite/>`, `<Entity/>`, `<AsyncImage/>`, `<CodeBlock>`, `<table-row>`, `{#each}`, `{@const}`) and private-use inline citation markers (`U+E200..U+E206`), converting tables to Markdown, `CodeBlock` to fenced code, `url` to `[name](url)`, and `ask_user_input` prompts to readable text, while leaving fenced code blocks untouched.
 
 ### Gemini (`gemini.google.com`)
 - ID format `gem-c_<16-hex>`, source prefix `【Gemini】`, URL `https://gemini.google.com/app/<16-hex>`.
@@ -176,7 +200,7 @@ Try in this order:
   - `MaZiqc`: List conversations (`[100, token, [1|0, null, 1]]`; `1` = pinned, `0` = regular, 100/page).
   - `hNvQHb`: Read conversation turns (`[id, 1000, token, 1, [0], [4], null, 1]`; up to 100 turns/page, paginate backward via token).
   - Turns arrive newest-first: `t[2][0][0]` = user text, `t[3][3]` = displayed reply ID, `t[4]` = timestamp, `c[30]` = Canvas documents.
-- **Canvas handling**: Strips Canvas HTML to clean plain text via regex (avoids TrustedTypes blocking `DOMParser`) and retains only the final revision of multi-edit Canvas docs.
+- **Canvas & markup handling**: Strips Canvas HTML to clean plain text via regex (avoids TrustedTypes blocking `DOMParser`), retains only the final revision of multi-edit Canvas docs, and runs shared `claude_sync.clean_markup()` on Gemini replies (`gemini_sync.py` 1.1) before inserting Canvas bodies.
 - Skips chats already linked to Gemini native notebooks (`gem` starting with `notebooks/`).
 
 #### Gemini Pre-Flight Self-Test (`window.__gemSelfTest()`, v2.2)
@@ -231,11 +255,11 @@ Use directly for shared notebooks, or replace the prefix per platform (e.g., `Ge
 
 | Script | Version | Target Location | Purpose |
 | :--- | :---: | :--- | :--- |
-| `claude_sync.py` | 2.4 | `<root>/sync/` | Core engine (`doctor`, `init`, `rebuild-ledger`, `known`, `import-official`, `plan`, `assign`, `upload`, `pending`, `delete-pending`) |
-| `export_snippet.js` | 2.0 | `<root>/sync/` | Claude browser extractor (`CFG`, 7-point self-test, IndexedDB, chunking) |
-| `chatgpt_sync.py` | 1.0 | `<root>/sync/` | ChatGPT export/browser payload → standard format |
-| `chatgpt_snippet.js` | 1.1 | `<root>/sync/` | ChatGPT browser extractor (`CFG`, 6-point self-test, IndexedDB, chunking) |
-| `gemini_sync.py` | 1.0 | `<root>/sync/` | Gemini browser payload → standard format (Canvas dedup, HTML stripping) |
-| `gemini_snippet.js` | 2.2 | `<root>/sync/` | Gemini browser extractor (`CFG`, 11-point self-test, Canvas/chosen checks, IndexedDB, chunking) |
-| `collect_chunks.py` | 1.1 | Agent workspace | Reassembles tagged gzip+Base64 chunks with integrity checks & atomic write |
+| `claude_sync.py` | 2.6 | `<root>/sync/` | Core engine (`doctor`, `init`, `rebuild-ledger`, `known`, `import-official`, **`lint`**, **`dupes`**, `plan`, `assign`, `upload` with `--limit` / `--reupload` / auto-lint, `pending`, `delete-pending`) + shared `clean_markup()` |
+| `export_snippet.js` | 2.1 | `<root>/sync/` | Claude browser extractor (`CFG`, 7-point self-test, IndexedDB, `#PAD` chunking) |
+| `chatgpt_sync.py` | 1.2 | `<root>/sync/` | ChatGPT export/browser payload → standard format (shared GenUI & inline-mark cleanup) |
+| `chatgpt_snippet.js` | 1.2 | `<root>/sync/` | ChatGPT browser extractor (`CFG`, 6-point self-test, 429 auto-cooldown, on-the-fly slimming, pack tracking, `#PAD` chunking) |
+| `gemini_sync.py` | 1.1 | `<root>/sync/` | Gemini browser payload → standard format (Canvas dedup, HTML stripping, shared `clean_markup()`) |
+| `gemini_snippet.js` | 2.3 | `<root>/sync/` | Gemini browser extractor (`CFG`, 11-point self-test, Canvas/chosen checks, IndexedDB, `#PAD` chunking) |
+| `collect_chunks.py` | 1.2 | Agent workspace | Reassembles tagged gzip+Base64 chunks, strips `#PAD`, verifies integrity & writes atomically |
 | `build_review_xlsx.py` | 1.0 | Agent workspace | Generates Excel classification review workbook (`openpyxl`) |

@@ -1,11 +1,14 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.4
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.6
   doctor | init [--root DIR] | rebuild-ledger [--root DIR] [--force] | known | import-official <zip|json>
+  lint <export.json> [--max-ratio 0.02]          leftover web-UI markup (GenUI tags, templates, cite marks)?
+  dupes <export.json> <other_export.json>...     same conversation already in another source's export? (ids -> <export>.dupes.json)
   plan <export.json> | assign <assign.json> <classification.json> [--create]
-  upload <export.json> <assign.json> [--delete-old] | pending | delete-pending
+  upload <export.json> <assign.json> [--limit N] [--delete-old] [--reupload id1,id2] [--skip-lint]
+  pending | delete-pending
 Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Data/Claude) that has a ledger.
 """
 import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections
-VERSION = "2.4"
+VERSION = "2.6"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8")
@@ -183,9 +186,153 @@ def delete_each(srcs):
         if rc != 0: print("FAIL delete source", s.get("title"), s["id"], out[-200:])
     return gone, left
 
+# ---- web-UI markup cleanup, shared by chatgpt_sync.py and gemini_sync.py (moved here in 2.6) ----
+# Both ChatGPT and Gemini (實測 2026-12-08: 69/551 and 69/746 chats) put GenUI markup in model replies.
+# Apply ONLY to model replies, never to the user's own text.
+# ---- "GenUI" markup (2026): <box>, <row>, <card>, <Cite/>, {#each …} … in assistant text ----
+# NotebookLM gets plain text: keep the words and data, drop layout, citations, widgets and scripts.
+# Fenced ``` code is never touched (it may hold real XML/SVG/JSX).
+GENUI_HINT = re.compile(r"<(box|row|grid|card|Cite|MemoryCite|FileCite|Entity|AsyncImage|CodeBlock|list-item|table-row|table-cell|caption|badge|icon|divider|radio-group|GenUI)\b|<Link\s+(url|title)=|<(text|title)\s+\w+=|\{#each |\{@(body|const|html)\b")
+_LAYOUT = ("box|row|col|column|columns|stack|grid|grid-item|card|caption|title|text|badge|label|list|list-item|"
+           "divider|spacer|icon|chip|tag|callout|section|header|footer|radio-group|radio|checkbox|slider|select|option|"
+           "input|textarea|form|field|tabs|tab|accordion|details|summary|Bold|Text|List|Table|Link|Image|image|svg|g|path|rect|circle|line")
+def _genui_plain(t):
+    t = re.sub(r"<CodeBlock\b([^>]*)>\n?(.*?)\n?</CodeBlock>",
+               lambda m: "```" + (re.search(r'language="([^"]*)"', m.group(1)) or [None, ""])[1] + "\n" + m.group(2) + "\n```", t, flags=re.S)
+    t = re.sub(r"<svg\b.*?</svg>", "【圖示（未匯入）】", t, flags=re.S)
+    t = re.sub(r"<(Cite|MemoryCite|FileCite)\b[^>]*/>", "", t)
+    t = re.sub(r"<Link\b[^>]*?url=\"([^\"]*)\"[^>]*?title=\"([^\"]*)\"[^>]*/>", r"[\2](\1)", t)
+    t = re.sub(r"<Link\b[^>]*?title=\"([^\"]*)\"[^>]*?url=\"([^\"]*)\"[^>]*/>", r"[\1](\2)", t)
+    t = re.sub(r"<Link\b[^>]*?url=\"([^\"]*)\"[^>]*/>", r"\1", t)
+    t = re.sub(r"<Entity\b[^>]*?value=\"([^\"]*)\"[^>]*/>", r"\1", t)
+    t = re.sub(r"<AsyncImage\b[^>]*?query=\"([^\"]*)\"[^>]*/>", r"【圖片（未匯入）：\1】", t)
+    t = re.sub(r"<AsyncImage\b[^>]*/>", "【圖片（未匯入）】", t)
+    t = re.sub(r"<Entity\b[^>]*/>", "", t)                                  # value={turn…} = a search result we do not have
+    t = re.sub(r"\{@(?:body\s+)?const\s+\w+\s*=\s*(\[.*?\])\s*;?\s*\}", lambda m: "資料：" + m.group(1), t, flags=re.S)   # quiz / list data: keep
+    t = re.sub(r"^[ \t]*\{@(body|const|html|debug)\b[^\n]*\}[ \t]*$", "", t, flags=re.M)   # widget state code (useState …): drop
+    t = re.sub(r"\{turn\w+(\.\w+)*\}", "", t)                               # {turn123product7.title} etc.
+    t = re.sub(r"<button\b[^>]*>(.*?)</button>", "", t, flags=re.S)
+    # {#each [data] as item} … {/each}: keep the data, drop the drawing
+    # "as item", "as item, i", "as [a, b]", "as item (key)" — the old pattern only knew "as item" and the fallback below
+    # then deleted the whole literal list (data loss found 2026-12-08 by checking that every plain line survived)
+    t = re.sub(r"\{#each\s+(\[.*?\])\s+as\b[^}]*\}.*?\{/each\}", lambda m: "資料：" + m.group(1), t, flags=re.S)
+    t = re.sub(r"\{#each\s+(\[.*?\])\s+as\b[^}]*\}", lambda m: "資料：" + m.group(1), t, flags=re.S)   # no {/each}: still keep the data
+    t = re.sub(r"\{#(if|each|await)[^}]*\}|\{:(else|then|catch)[^}]*\}|\{/(if|each|await)\}", "", t)
+    # tables: one cell per line -> | a | b |
+    def _row(m):
+        cells = re.findall(r"<table-cell\b[^>]*>(.*?)</table-cell>", m.group(1), flags=re.S)
+        cells = [" ".join(x.split()) for x in cells]
+        return "| " + " | ".join(cells) + " |\n"
+    t = re.sub(r"<table-row\b[^>]*>(.*?)</table-row>", _row, t, flags=re.S)
+    t = re.sub(r"</?(table|table-head|table-body)\b[^>]*>", "", t)
+    t = re.sub(r"<list-item\b[^>]*>", "- ", t)
+    t = re.sub(r"<(" + _LAYOUT + r")\b[^>\n]*?/>", "", t)            # self-closing layout tags
+    t = re.sub(r"</?(" + _LAYOUT + r")\b[^>\n]*>", "", t)            # open / close layout tags
+    t = re.sub(r"\{(item|row|x|i|d)\.[^{}]*\}|\{`[^`]*`\}|\{[A-Za-z_]\w*\}|\{new Date\(\)[^{}]*\}", "", t)   # leftover template expressions
+    lines = [ln.strip() for ln in t.split("\n")]
+    t = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", t)   # no .strip(): the newline before a ``` fence must survive (bug found 2026-12-08)
+
+def clean_genui(t):
+    if not t or not GENUI_HINT.search(t): return t
+    parts = re.split(r"(```.*?```)", t, flags=re.S)                 # leave fenced code alone
+    # markup OUTSIDE code decides (an <svg><text …> inside a code block is not a reason); then every non-code piece is cleaned
+    if not any(GENUI_HINT.search(p) for p in parts if not p.startswith("```")): return t
+    out = "".join(p if p.startswith("```") else _genui_plain(p) for p in parts)
+    return out if out.strip() else ""
+
+# ---- ChatGPT inline marks: private-use characters U+E200..U+E206 around cite / entity / url / image_group … ----
+# Shape: \ue200<kind>\ue202<payload>[\ue202<payload2>]\ue201 , or \ue200memcite\ue201 ; \ue203 … \ue204 \ue206 mark cited spans.
+# Found 2026-12-08 by claude_sync.py lint in 85/551 chats AFTER the GenUI cleanup (cite 1384, genui 745, filecite 404, entity 221 …).
+MARK_RE = re.compile("\ue200(\\w+)(?:\ue202(.*?))?\ue201", re.S)
+def _mark(m):
+    kind, pay = m.group(1), m.group(2) or ""
+    bits = pay.split("\ue202")
+    def js(x):
+        try: return json.loads(x)
+        except Exception: return None
+    if kind == "entity":
+        v = js(pay); return v[1] if isinstance(v, list) and len(v) > 1 and isinstance(v[1], str) else ""
+    if kind == "url" and len(bits) >= 2: return f"[{bits[0]}]({bits[1]})"
+    if kind == "image_group":
+        q = (js(pay) or {}).get("query") if isinstance(js(pay), dict) else None
+        return "【圖片（未匯入）：" + "、".join(q) + "】" if isinstance(q, list) and q else "【圖片（未匯入）】"
+    if kind == "product":
+        v = js(pay); return v[1] if isinstance(v, list) and len(v) > 1 and isinstance(v[1], str) else ""
+    if kind == "products":
+        v = js(pay) or {}; sel = v.get("selections") if isinstance(v, dict) else None
+        return "、".join(x[1] for x in sel if isinstance(x, list) and len(x) > 1) if isinstance(sel, list) else ""
+    if kind == "video": return f"【影片：{bits[0]}】" if bits[0] else ""
+    if kind == "visualize": return "【互動圖表（未匯入）】"
+    if kind == "genui":   # citation / refs / ref / suggest_automation: drop; ask_user_input: the questions are real content
+        v = js(pay); q = (v.get("ask_user_input") or {}).get("questions") if isinstance(v, dict) else None
+        if isinstance(q, list):
+            return "\n".join(f"【ChatGPT 提問】{x.get('question', '')}" + (f"（選項：{'／'.join(map(str, x.get('options') or []))}）" if x.get("options") else "")
+                             for x in q if isinstance(x, dict))
+        return ""
+    return ""          # cite, filecite, memcite, genui (citation / suggest_automation …), anything new: drop
+# older variant: the private-use chars already turned into U+FFFD: "\ufffdcite\xa0turn0search1\xa0"
+FFFD_CITE_RE = re.compile(r"\ufffd\s*(?:cite|filecite|navlist)\s*(?:turn\d+[a-z]+\d+\s*)+")
+def clean_marks(t):
+    if not t or not re.search("[\ue200-\ue206\ufffd]", t): return t
+    parts = re.split(r"(```.*?```)", t, flags=re.S)
+    return "".join(re.sub("[\ue203\ue204\ue206]", "", p) if p.startswith("```")       # cited-span marks can sit inside code
+                   else re.sub("[\ue200-\ue206]", "", FFFD_CITE_RE.sub("", MARK_RE.sub(_mark, p))) for p in parts)
+
+def clean_markup(t):
+    """GenUI tags + private-use inline marks -> plain text. Fenced ``` code is left alone."""
+    return clean_marks(clean_genui(t))
+
+# ---- lint: did web-UI markup leak into the text? (lesson 2026-12-08: 69/551 ChatGPT chats had GenUI tags,
+# found only by reading uploaded sources). Checks text OUTSIDE ``` fences; real code inside fences is fine.
+LINT_RE = re.compile(
+    r"<(box|row|col|grid|card|Cite|MemoryCite|FileCite|Entity|AsyncImage|CodeBlock|list-item|table-row|table-cell|"
+    r"badge|divider|radio-group|GenUI)\b[^>]*>|</(box|row|grid|card|CodeBlock|list-item|table-row)>|<Link\s+(url|title)="
+    r"|\{#each |\{/each\}|\{@(body|const|html)\b|\{turn\d"
+    r"|[\ue200-\ue206]|\bcite\u2060?turn\d|turn\d+(search|news|view|fetch)\d+"
+    r"|googleusercontent\.com/immersive_entry_chip")
+FENCE_RE = re.compile(r"```.*?(```|\Z)", re.S)
+def lint_scan(X, min_hits=5):
+    bad = []
+    for x in X:
+        t = FENCE_RE.sub("", x.get("text") or "")
+        hits = [m.group(0) for m in LINT_RE.finditer(t)]
+        if len(hits) >= min_hits: bad.append((x, hits))
+    return bad
+def lint(path, max_ratio):
+    X = lj(path); bad = lint_scan(X)
+    ratio = len(bad) / max(len(X), 1)
+    for x, h in sorted(bad, key=lambda b: -len(b[1]))[:15]:
+        print(f'MARKUP {len(h):4} {x["id"][:12]} {x["name"][:40]} | e.g. {", ".join(sorted(set(h))[:4])}')
+    print(f"LINT {len(bad)}/{len(X)} conversations with >=5 leftover markup hits ({ratio:.1%}), limit {max_ratio:.0%}")
+    if ratio > max_ratio:
+        print("STOP: fix the converter (see SKILL.md 'markup cleanup'), re-convert, lint again. Do not upload this export.")
+        sys.exit(1)
+    print("LINT OK" + (" (a few flagged ones: open them and decide)" if bad else ""))
+
+# ---- dupes: the same conversation coming in through two sources (實測 2026-12-08: 482 of 746 Gemini chats were
+# word-for-word copies of ChatGPT chats, all dated 2026-12-04 — most likely the user's ChatGPT history imported into Gemini)
+def _body_key(t, n=600):
+    t = re.sub(r"^#[^\n]*\n(- [^\n]*\n)*", "", t or "")                 # header block
+    t = re.sub(r"## [^\n]*\n", "", t)                                     # speaker lines (labels differ per source)
+    return re.sub(r"\s+", "", t)[:n]
+def dupes(path, others):
+    X = lj(path); seen = {}
+    for o in others:
+        for y in lj(o):
+            k = _body_key(y.get("text"))
+            if len(k) >= 50: seen.setdefault(k, y)
+    hit = [(x, seen[_body_key(x.get("text"))]) for x in X if _body_key(x.get("text")) in seen]
+    for x, y in hit[:15]: print(f'DUPE {x["id"][:14]} {x["name"][:30]} == {y["id"][:14]} {y["name"][:30]}')
+    print(f"DUPES {len(hit)}/{len(X)} conversations in {os.path.basename(path)} have the same opening text as one in the other export(s)")
+    out = path[:-5] + ".dupes.json"; json.dump({x["id"]: y["id"] for x, y in hit}, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("IDS", out, "-> ask the user: keep both / skip these / remove the other copy (deleting needs a yes)")
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "doctor": return doctor()
+    if cmd == "dupes" and len(sys.argv) > 3: return dupes(sys.argv[2], [a for a in sys.argv[3:] if not a.startswith("--")])
+    if cmd == "lint" and len(sys.argv) > 2: return lint(sys.argv[2], float(arg("--max-ratio") or 0.02))
     if cmd in ("init", "rebuild-ledger", "import-official"):
         root = arg("--root") or ROOT or default_new_root()
         if cmd == "init": return init(root)
@@ -261,16 +408,31 @@ def main():
 
     if cmd == "upload":
         X = lj(sys.argv[2]); A = lj(sys.argv[3])["conversations"]; delete_old = "--delete-old" in sys.argv
+        # --reupload id1,id2,…: upload these again even if unchanged (e.g. the converter got better);
+        # their old sources go to pending_delete exactly like a CHANGED conversation (deleted only with --delete-old or delete-pending)
+        force = set(filter(None, (arg("--reupload") or "").split(",")))
+        unknown = force - {x["id"] for x in X}
+        if unknown: sys.exit(f"STOP --reupload ids not in the export: {sorted(unknown)[:5]}")
+        limit = int(arg("--limit") or 0)   # upload only the first N, then stop: read them in NotebookLM before the full run
+        if "--skip-lint" not in sys.argv:
+            bad = lint_scan(X)
+            if len(bad) / max(len(X), 1) > 0.02:
+                sys.exit(f"STOP lint: {len(bad)}/{len(X)} conversations still carry web-UI markup. Run: python claude_sync.py lint {sys.argv[2]}\n"
+                         "(--skip-lint only if the user has looked at the flagged ones and accepts them)")
+        attempted = 0
         titles = notebooks(); day = datetime.date.today().strftime("%Y%m%d")
         os.makedirs(os.path.join(P["md"], day), exist_ok=True)
         for x in X:
             a = A.get(x["id"]); e = idx.get(x["id"])
             if not a: continue
-            if e and x["updated_at"] <= e["snapshot_at"] and e["status"] in ("uploaded", "skipped_empty"):
+            if e and x["updated_at"] <= e["snapshot_at"] and e["status"] in ("uploaded", "skipped_empty") and x["id"] not in force:
                 continue
             if x.get("msgs", 1) == 0:
                 ne = {"id": x["id"], "name": x["name"], "status": "skipped_empty", "snapshot_at": x["updated_at"], "via": "sync"}
                 idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); print("EMPTY", x["name"]); continue
+            if limit and attempted >= limit:
+                print(f"LIMIT {limit} reached: open these in NotebookLM and check them before running without --limit"); break
+            attempted += 1
             nb = a["nb"]
             if nb not in titles:
                 print("FAIL no/unknown notebook", x["name"], nb); continue

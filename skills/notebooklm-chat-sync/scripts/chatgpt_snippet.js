@@ -1,19 +1,25 @@
-// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。VERSION 1.1
+// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。VERSION 1.2
 // 只抓「新的」和「有更新的」ChatGPT 對話，背景執行，進度放在 window.__gpt。
-// v1.1：每篇存進 IndexedDB（gptSync）、正式抓之前先自我檢查、打包分段回傳（內建瀏覽器不能下載）；
-//       用 Chrome 時也可以改呼叫 window.__gptDownload() 直接下載。輸出給 chatgpt_sync.py import。
-// 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。真實帳號未實測，第一次先小量跑。
+// v1.1：IndexedDB、自我檢查、打包分段回傳。
+// v1.2（實測 2026-12-08，551 篇）：
+//   - 限流自動休息：連續 STREAK 篇被 429 擋就休息 COOLDOWN_MS 再續抓，最多 MAX_COOLDOWNS 次，被擋掉的會補抓。
+//     不必再臨場手寫續抓腳本（臨場版容易漏掉自我檢查和結構驗證）。window.__gpt.stop = true 可以讓它在下一篇前停下。
+//   - 抓的時候就瘦身再存：只留 chatgpt_sync.py convert() 會用到的欄位（實測 223 篇 138MB → 8.8MB，轉出結果逐字相同）。
+//     存在新的 IndexedDB「gptSync2」，不跟 v1.1 存的原始資料混在一起。
+//   - 記錄每篇打包到哪一批：__gptPackAll() 預設只打包還沒搬走的；搬完、組回、比對 SHA256 後呼叫 __gptMarkPacked(tag)。
+//   - 最後一段太短會補 '#PAD###…'，確保工具把它存成檔案（collect_chunks.py 1.2 會切掉）。
+// 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
 const SELFTEST_ONLY = false;
 const KNOWN = {/* 貼上 python chatgpt_sync.py known 的輸出 */};
 
-// ===== 改版時只改這一區 =====
+// ===== 改版或調整節奏時只改這一區 =====
 const CFG = {
   SESSION: '/api/auth/session', token: s => s && s.accessToken,
   LIST: off => `/backend-api/conversations?offset=${off}&limit=100&order=updated`,
   READ: id => `/backend-api/conversation/${id}`,
-  SIDEBAR: '/backend-api/gizmos/snorlax/sidebar?conversations_per_gizmo=0',      // 專案清單（推論）
+  SIDEBAR: '/backend-api/gizmos/snorlax/sidebar?conversations_per_gizmo=0',      // 專案清單
   GIZMO_LIST: (g, cursor) => `/backend-api/gizmos/${g}/conversations?cursor=${cursor}`,
   list: { items: r => r && r.items, id: c => c.id, title: c => c.title, updated: c => c.update_time, gizmo: c => c.gizmo_id },
   read: {
@@ -22,13 +28,21 @@ const CFG = {
     role: m => m && m.author && m.author.role,                                   // user / assistant / tool / system
     text: m => { const c = (m && m.content) || {}; const p = c.parts || []; return p.filter(x => typeof x === 'string').join('\n') || (typeof c.text === 'string' ? c.text : ''); },
   },
+  // 跟 chatgpt_sync.py 的 SKIP_TYPES 一致：這些訊息轉換時一定被丟掉
+  SKIP_TYPES: ['thoughts', 'reasoning_recap', 'user_editable_context', 'model_editable_context', 'system_error', 'tether_browsing_display', 'execution_output'],
   ID_RE: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   MIN_TIME: Date.UTC(2022, 10, 1),   // ChatGPT 2022-11 上線
   MIN_RATIO: 0.5, PROBE_CHATS: 5,
+  DB: 'gptSync2',
+  PACE_MS: 3000,                     // 每篇間隔（實測 3 秒仍會被限流，但比 1.2 秒好）
+  STREAK: 5,                         // 連續幾篇被 429 擋就休息
+  COOLDOWN_MS: 40 * 60 * 1000,       // 休息多久（實測 40 分鐘後可再抓約 48–90 篇）
+  MAX_COOLDOWNS: 8,
+  CHUNK: 240000, PAD_TO: 200000,     // 分段大小；短於 PAD_TO 的段補 #PAD
 };
 // ===== 以上 =====
 
-const idb = () => new Promise((ok, no) => { const r = indexedDB.open('gptSync', 1); r.onupgradeneeded = () => r.result.createObjectStore('chats', { keyPath: 'conversation_id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open(CFG.DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('chats', { keyPath: 'conversation_id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const idbAll = async () => { const db = await idb(); return new Promise(ok => { const q = db.transaction('chats').objectStore('chats').getAll(); q.onsuccess = () => ok(q.result); }); };
 const idbPut = async v => { const db = await idb(); return new Promise((ok, no) => { const tx = db.transaction('chats', 'readwrite'); tx.objectStore('chats').put(v); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -43,14 +57,16 @@ const auth = async () => {
   if (acct && acct !== 'personal') H['ChatGPT-Account-Id'] = decodeURIComponent(acct);   // 團隊工作區（推論）
   return true;
 };
-const get = async (url, log) => {
+// 回傳 JSON；被 429/5xx 擋時記一筆 log 並重試，S.limited 記這一篇有沒有被擋過（用來判斷要不要休息）
+const get = async (url, S) => {
   for (let i = 0; i < 6; i++) {
     const r = await fetch(url, { headers: H });
-    if (r.status === 429 || r.status >= 500) { log && log.push(`${r.status} 等待重試 ${url}`); await sleep(10000 * (i + 1)); continue; }
+    if (r.status === 401) { await auth(); continue; }
+    if (r.status === 429 || r.status >= 500) { if (S) { S.log.push(`${r.status} 等待重試 ${url}`); S.limited = true; } await sleep(10000 * (i + 1)); continue; }
     if (!r.ok) throw new Error(`HTTP ${r.status} ${url}（可能登入過期或改版）`);
     return r.json();
   }
-  throw new Error('重試用完 ' + url + '（一直 429 就隔幾小時再跑，或改走官方匯出）');
+  throw new Error('重試用完 ' + url);
 };
 const R = CFG.read;
 const chainOf = d => {
@@ -62,10 +78,31 @@ const chainOf = d => {
   return { ok: true, chain, user, bot, userText: user.some(m => R.text(m).trim()), botText: bot.some(m => R.text(m).trim()) };
 };
 
+// ===== 瘦身：規則跟 chatgpt_sync.py convert() 一模一樣，改一邊就要改另一邊，並重做「前後各轉一次比對」 =====
+const SKIP = new Set(CFG.SKIP_TYPES);
+const keepMsg = m => {
+  if (!m) return false; const md = m.metadata || {}; if (md.is_visually_hidden_from_conversation) return false;
+  const role = R.role(m), r = m.recipient || 'all';
+  if (role === 'assistant' && r.startsWith('canmore.')) return true;                       // Canvas
+  if ((role === 'user' || role === 'assistant') && r === 'all')
+    return !SKIP.has((m.content || {}).content_type) || (md.attachments || []).length > 0;  // 被丟的類型若帶附件，convert 仍會留附件那行
+  return false;
+};
+const slimPart = p => (p && typeof p === 'object') ? { content_type: p.content_type, ...(typeof p.text === 'string' ? { text: p.text } : {}) } : p;
+const slimMsg = m => { if (!keepMsg(m)) return null; const c = m.content || {}; const md = m.metadata || {};
+  return { author: { role: R.role(m) }, recipient: m.recipient, create_time: m.create_time,
+    content: { content_type: c.content_type, text: c.text, language: c.language, title: c.title, url: c.url, parts: Array.isArray(c.parts) ? c.parts.map(slimPart) : undefined },
+    metadata: { attachments: (md.attachments || []).map(a => ({ name: a.name })) } }; };
+const slim = d => { const mp = R.mapping(d) || {}; const out = {}; let cur = R.current(d), guard = 0;
+  while (cur && mp[cur] && !out[cur] && guard++ < 10000) { out[cur] = { parent: R.parent(mp[cur]), message: slimMsg(R.msg(mp[cur])) }; cur = R.parent(mp[cur]); }
+  return { conversation_id: d.conversation_id || d.id, id: d.id, title: d.title, create_time: d.create_time, update_time: d.update_time,
+           gizmo_id: d.gizmo_id, current_node: R.current(d), mapping: out }; };
+window.__gptSlim = slim;
+
 // ===== 自我檢查 =====
 window.__gptSelfTest = async () => {
   const checks = []; const add = (name, ok, detail, warn) => { checks.push({ name, ok: !!ok, detail, level: warn ? 'warn' : 'stop' }); return !!ok; };
-  const out = () => ({ ok: checks.every(c => c.ok || c.level === 'warn'), version: '1.1', checks, sample });
+  const out = () => ({ ok: checks.every(c => c.ok || c.level === 'warn'), version: '1.2', checks, sample });
   let sample = null;
   if (!add('1 登入（accessToken）', await auth(), H ? '有' : '拿不到 accessToken（沒登入或改版）')) return out();
   let r; try { r = await get(CFG.LIST(0)); } catch (e) { add('2 清單 API 有回應', false, e.message); return out(); }
@@ -93,7 +130,7 @@ window.__gptSelfTest = async () => {
   return out();
 };
 
-window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [] };
+window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop: false, cooldowns: 0, gizmoNames: {} };
 (async () => {
   const S = window.__gpt;
   try {
@@ -101,34 +138,33 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [] };
     S.selftest = await window.__gptSelfTest();
     if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gpt.selftest，照 SKILL.md「網頁改版時」處理）'; return; }
     if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
-    S.status = 'running';
+    S.status = 'listing';
     const list = new Map();
     // 1) 一般對話清單（不含封存的；封存的請用官方匯出補）
     for (let off = 0; ; off += 100) {
-      const r = await get(CFG.LIST(off), S.log); const items = CFG.list.items(r);
+      const r = await get(CFG.LIST(off), S); const items = CFG.list.items(r);
       if (!Array.isArray(items)) throw new Error('清單沒有 items 陣列（可能改版）');
       items.forEach(c => list.set(CFG.list.id(c), { id: CFG.list.id(c), title: CFG.list.title(c), update_time: CFG.list.updated(c), gizmo_id: CFG.list.gizmo(c), _project_name: null }));
-      S.log.push(`清單 offset ${off}：${items.length} 筆（伺服器說總數 ${r.total}）`);
       if (items.length < 100) break;
       await sleep(800);
     }
-    // 2) 專案裡的對話（推論：專案對話不一定出現在上面的清單；失敗就跳過，改用官方匯出補）
+    // 2) 專案：名稱一律從這裡來（實測：專案對話也都在上面的清單裡，這裡主要補專案名稱）
     try {
-      const side = await get(CFG.SIDEBAR, S.log);
+      const side = await get(CFG.SIDEBAR, S);
       for (const it of side.items || []) {
         const g = (it.gizmo && it.gizmo.gizmo) || it.gizmo || {};
         if (!g.id) continue;
-        const gname = (g.display && g.display.name) || g.id;
+        const gname = (g.display && g.display.name) || g.id; S.gizmoNames[g.id] = gname;
         let cursor = 0, pages = 0;
         while (cursor !== null && cursor !== undefined && pages < 50) {
-          const r = await get(CFG.GIZMO_LIST(g.id, cursor), S.log);
+          const r = await get(CFG.GIZMO_LIST(g.id, cursor), S);
           (r.items || []).forEach(c => list.set(c.id, { id: c.id, title: c.title, update_time: c.update_time, gizmo_id: g.id, _project_name: gname }));
           if (!(r.items || []).length) break;
           cursor = r.cursor; pages++; await sleep(800);
         }
-        S.log.push(`專案「${gname}」累計清單 ${list.size} 筆`);
       }
     } catch (e) { S.log.push('專案清單跳過：' + e.message); }
+    for (const c of list.values()) if (!c._project_name && S.gizmoNames[c.gizmo_id]) c._project_name = S.gizmoNames[c.gizmo_id];
     S.total = list.size;
     // 3) 跟已上傳清單比對：沒傳過的 = NEW，更新時間比快照新的 = CHANGED
     const k8 = {}; for (const [snap, ids] of Object.entries(KNOWN)) ids.split(' ').filter(Boolean).forEach(i => k8[i] = snap);
@@ -143,20 +179,35 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [] };
     const saved = {}; (await idbAll()).forEach(x => saved[x.conversation_id] = x._list_update_ms);
     const queue = todo.filter(c => !(c.id in saved) || tms(c.update_time) > saved[c.id]);   // 上次跑到一半的不重抓
     S.resumed = todo.length - queue.length;
-    // 4) 只抓待辦的完整內容（每份間隔 1.2 秒，避免 429）
-    let broken = 0;
-    for (const c of queue) {
+    // 4) 逐篇抓：驗證結構 → 瘦身 → 存；被限流就休息
+    S.status = 'fetching';
+    let broken = 0, streak = 0;
+    for (let k = 0; k < queue.length; k++) {
+      if (S.stop) { S.status = 'stopped（已抓的都存好了，重送同一段就會接續）'; return; }
+      const c = queue[k]; S.limited = false;
       try {
-        const d = await get(CFG.READ(c.id), S.log);
+        const d = await get(CFG.READ(c.id), S);
         const x = chainOf(d);
         if (!x.ok) { broken++; S.failed.push([c.id.slice(0, 8), c.title, '[改版?] ' + x.why]); }
         else {
-          d.conversation_id = d.conversation_id || c.id; d._project_name = c._project_name; d._list_update_ms = tms(c.update_time);
-          if (!d.gizmo_id) d.gizmo_id = c.gizmo_id;
-          await idbPut(d);
+          const s = slim(d);
+          s.conversation_id = s.conversation_id || c.id; s._project_name = c._project_name; s._list_update_ms = tms(c.update_time);
+          if (!s.gizmo_id) s.gizmo_id = c.gizmo_id; s._packed = null;
+          await idbPut(s);
         }
       } catch (e) { S.failed.push([c.id.slice(0, 8), c.title, e.message]); }
-      S.done++; await sleep(1200);
+      S.done++;
+      streak = S.limited ? streak + 1 : 0;
+      if (streak >= CFG.STREAK) {
+        if (S.cooldowns >= CFG.MAX_COOLDOWNS) { S.status = `paused-429：休息 ${CFG.MAX_COOLDOWNS} 次後還是被限流，先停（已抓的都存好了）`; return; }
+        S.cooldowns++; streak = 0;
+        S.status = `cooldown ${S.cooldowns}：連續被限流，休息 ${CFG.COOLDOWN_MS / 60000} 分鐘（${new Date().toLocaleTimeString()} 開始）`;
+        S.failed = S.failed.filter(f => !/重試用完/.test(f[2]));             // 因限流失敗的，休息後補抓
+        await sleep(CFG.COOLDOWN_MS); S.status = 'fetching';
+        const have = new Set((await idbAll()).map(x => x.conversation_id));
+        queue.splice(k + 1, 0, ...queue.slice(0, k + 1).filter(q => !have.has(q.id) && !S.failed.some(f => f[0] === q.id.slice(0, 8))));
+      }
+      await sleep(CFG.PACE_MS);
     }
     if (broken >= 2) S.status = `error: ${broken} 篇的對話結構讀不出來（mapping / current_node 可能改版），先別上傳`;
     else if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length}/${todo.length} 篇失敗，比例過高，先別上傳`;
@@ -164,19 +215,35 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [] };
   } catch (e) { S.status = 'error: ' + e.message; }
 })();
 
-const gptRecords = async () => { const want = new Set(window.__gpt.todoIds || []); return (await idbAll()).filter(x => want.has(x.conversation_id)); };
-// 打包：gzip → base64，切成 240,000 字一段。輸出是 list，chatgpt_sync.py import 直接吃。
-window.__gptPackAll = async () => {
-  const all = await gptRecords(); const json = JSON.stringify(all);
+// ===== 打包與搬運 =====
+// 預設只打包「還沒搬走」的（_packed 是空的）；{ all: true } 打包這次 todo 的全部。
+// 打包只是「待確認」：組回、比對 SHA256 成功後，才呼叫 __gptMarkPacked(tag) 記成已搬走。
+const gptRecords = async (opt = {}) => {
+  const all = await idbAll();
+  if (opt.all) { const want = new Set(window.__gpt.todoIds || []); return all.filter(x => want.has(x.conversation_id)); }
+  return all.filter(x => !x._packed);
+};
+window.__gptPackAll = async (opt = {}) => {
+  const recs = await gptRecords(opt); const json = JSON.stringify(recs);
   const gz = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
   const u8 = new Uint8Array(gz); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-  window.__gptB64 = btoa(bin); window.__CH = 240000; window.__gptTag = 'gpt-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);
-  return { chats: all.length, chars: json.length, b64: window.__gptB64.length, chunks: Math.ceil(window.__gptB64.length / window.__CH), tag: window.__gptTag };
+  window.__gptB64 = btoa(bin); window.__gptTag = 'gpt-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+  window.__gptPendingIds = recs.map(x => x.conversation_id);
+  return { chats: recs.length, chars: json.length, b64: window.__gptB64.length, chunks: Math.ceil(window.__gptB64.length / CFG.CHUNK), tag: window.__gptTag };
 };
-window.__gptChunk = i => 'CHUNK:' + window.__gptTag + ':' + i + '|' + window.__gptB64.slice(i * window.__CH, (i + 1) * window.__CH);
-window.__gptDownload = async () => {
+window.__gptChunk = i => {
+  const c = 'CHUNK:' + window.__gptTag + ':' + i + '|' + window.__gptB64.slice(i * CFG.CHUNK, (i + 1) * CFG.CHUNK);
+  return c.length < CFG.PAD_TO ? c + '#PAD' + '#'.repeat(CFG.PAD_TO - c.length) : c;   // 太短的段不會被存成檔案
+};
+window.__gptMarkPacked = async tag => {
+  if (tag !== window.__gptTag) return `tag 不符（這次打包的是 ${window.__gptTag}），沒有標記`;
+  const want = new Set(window.__gptPendingIds || []); let n = 0;
+  for (const x of await idbAll()) if (want.has(x.conversation_id)) { x._packed = tag; await idbPut(x); n++; }
+  return `已標記 ${n} 篇為 ${tag}`;
+};
+window.__gptDownload = async (opt = {}) => {
   const name = `chatgpt_sync_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(await gptRecords())], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(await gptRecords(opt))], { type: 'application/json' }));
   a.download = name; a.click(); return name;
 };
-'started v1.1: 先自我檢查，再輪詢 window.__gpt.status / done / todo.length / failed / selftest';
+'started v1.2: 先自我檢查，再輪詢 window.__gpt.status / done / todo.length / failed / cooldowns';

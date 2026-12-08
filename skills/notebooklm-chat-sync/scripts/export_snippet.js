@@ -1,7 +1,8 @@
-// 在 claude.ai 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。VERSION 2.0
+// 在 claude.ai 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。VERSION 2.1
 // 只抓 NEW + CHANGED 的 Claude 對話，輸出 claude_sync.py plan 吃的標準格式。
 // v2.0：背景執行（不再卡住 javascript 工具的 45 秒上限）、每篇存進 IndexedDB（clSync）、正式抓之前先自我檢查、
 //       打包分段回傳（內建瀏覽器不能下載）；用 Chrome 時也可以改呼叫 window.__clDownload() 直接下載。
+// v2.1：最後一段太短會補 '#PAD###…'，確保工具把它存成檔案（collect_chunks.py 1.2 會切掉）。
 // 用的是 claude.ai 網頁自己的 API（不是公開 API），改版可能失效。欄位有名字，比 Gemini 的位置陣列穩（推論），但一樣要自我檢查。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
@@ -155,7 +156,10 @@ window.__clPackAll = async () => {
   window.__clB64 = btoa(bin); window.__CH = 240000; window.__clTag = 'cl-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);
   return { chats: all.length, chars: json.length, b64: window.__clB64.length, chunks: Math.ceil(window.__clB64.length / window.__CH), tag: window.__clTag };
 };
-window.__clChunk = i => 'CHUNK:' + window.__clTag + ':' + i + '|' + window.__clB64.slice(i * window.__CH, (i + 1) * window.__CH);
+window.__clChunk = i => {
+  const c = 'CHUNK:' + window.__clTag + ':' + i + '|' + window.__clB64.slice(i * window.__CH, (i + 1) * window.__CH);
+  return c.length < 200000 ? c + '#PAD' + '#'.repeat(200000 - c.length) : c;   // 太短的段工具會直接顯示、不存檔；補 #PAD（collect_chunks.py 1.2 會切掉）
+};
 // 用 Claude in Chrome 時可以直接下載（內建瀏覽器不能下載）
 window.__clDownload = async () => {
   const name = `claude_sync_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;

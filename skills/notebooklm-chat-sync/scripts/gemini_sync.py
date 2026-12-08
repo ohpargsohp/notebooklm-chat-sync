@@ -1,4 +1,4 @@
-"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.0
+"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.1
   import <json|folder> [--root DIR]   output of gemini_snippet.js (a list, or {"data":[...]} batches; a folder merges
                                       every gemini_part_*.json / gemini_sync_*.json in it)
                                       -> <root>/exports/gemini/gemini_YYYYMMDD.json  (same shape as the Claude export)
@@ -12,7 +12,7 @@ from html.parser import HTMLParser
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.0"
+VERSION = "1.1"
 PREFIX = "gem-"
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 CHIP_RE = re.compile(r"https?://googleusercontent\.com/immersive_entry_chip/\d+")
@@ -108,7 +108,7 @@ def convert(c):
             if v and last_seen.get(f) == i: return f"\n【Canvas：{name}】\n{canvas_body(v)}\n【Canvas 結束】\n"
             if v: return f"【Canvas：{name}（後面有更新版，這裡省略）】"
             return f"【Canvas：{name}（內容未取得）】"
-        reply = CHIP_RE.sub(chip_sub, t.get("reply") or "")
+        reply = CHIP_RE.sub(chip_sub, cs.clean_markup(t.get("reply") or ""))   # 1.1: clean GenUI tags / inline marks first, so Canvas bodies are never touched
         for f, v in canv.items():   # Canvas edited in this turn but not referenced by a chip
             if f not in used and last_seen.get(f) == i:
                 reply += f"\n\n【Canvas：{v.get('title') or f}】\n{canvas_body(v)}\n【Canvas 結束】\n"

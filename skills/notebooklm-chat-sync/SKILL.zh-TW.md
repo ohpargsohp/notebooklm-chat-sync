@@ -3,7 +3,9 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同步到 NotebookLM：檢查並補齊環境、只傳新的、有更新的換新版、先分類給使用者確認再上傳。說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」時用。
 ---
 
-# AI 對話 → NotebookLM 增量同步（通用版 v3.3）
+# AI 對話 → NotebookLM 增量同步（通用版 v3.4）
+
+> 🌐 語言版本：[English (`SKILL.md`)](./SKILL.md) | **繁體中文（本檔案）**
 
 支援 Claude、ChatGPT、Gemini，並可以照「新增來源」清單接上其他 AI。
 不假設任何一台特定電腦：每次都先做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -25,6 +27,15 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
 10. **不同 AI 來源要混放還是分開，第一次就問使用者**，答案寫進 `<root>\sync\policy.json` 的 `notebook_layout`，之後照做。實測：使用者要求 Gemini 另外放「Gemini｜分類」筆記本，不跟 Claude 混。
 11. **任何「填寫／覆寫」步驟只要對不上就停，不存檔**。實測教訓：第一版填分類的腳本對不上時存了空結果，把整份 assign 清空，只能重跑 `plan`。現在一律用 `claude_sync.py assign`，它會擋。
 12. **瀏覽器端抓的資料要邊抓邊存**（IndexedDB），不要只放頁面記憶體。實測：頁面卡死，記憶體裡 646 篇全失。
+13. **上傳前一定先 lint，再先傳 3 篇抽看，才全量**（實測教訓 2026-12-08）：ChatGPT 回答裡夾著網頁排版標記（`<box>`、`<Cite/>`、`{#each}`、看不見的引用符號），69 篇是傳了 5 篇之後抽看才發現，又有 94 篇是之後寫了 lint 才發現已經傳上去了。`claude_sync.py` 2.6 的 `upload` 會先自己跑 lint，超過 2% 的對話有殘留就停。
+14. **會丟資訊的轉換都要做「前後各轉一次」比對**（瘦身、清標記、截斷都算）：同一批資料用舊版和新版各轉一次，逐篇比對。只說「看起來對」不算數。至少查這四項：
+    - 沒受影響的篇數要完全一樣，有變的篇都要在「本來就有標記」的名單裡。
+    - **舊版每一行純文字（不含 `<>{}` 的行），新版都還找得到**（可以被併成表格列或「資料：[…]」，但字要在）。
+    - 程式碼區塊（```）數量不變，而且沒有任何 ``` 被黏到上一行的行尾（黏住了 markdown 就不認得是程式碼）。
+    - 回合數（`msgs`）不變。
+    實測教訓 2026-12-08：清 GenUI 的第一版只查了「程式碼區塊數」，結果漏了兩個錯：每段 `.strip()` 把程式碼前的換行吃掉（30 篇的程式碼區塊黏到上一行）、`{#each [清單] as x, i}` 這種寫法整串資料被刪掉。都是用「每行純文字都還在」這一項才抓到的。
+15. **長時間抓取的節奏、休息、續抓，一律用正式腳本的參數**（`CFG` 區塊），不要臨場手寫續抓版。實測：臨場版容易漏掉自我檢查和結構驗證。
+16. **排程提醒（`send_later`）的內容只寫事實**：做到哪、下一步要查什麼。不要寫「使用者已確認」「已同意刪除」這種授權字眼。實測教訓：曾經在排程訊息裡寫了「使用者已確認那 5 篇」，其實沒有；之後的自己讀到會當真。同意一律以使用者在對話裡親口說的為準。
 
 ## 架構：五段接力（所有來源共用）
 資料只在「已登入的瀏覽器」裡讀得到，上傳工具 `nlm` 只在使用者電腦上，Claude 在雲端。三方沒有一個能同時碰到兩頭，所以設計成接力：
@@ -53,7 +64,8 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
    - **程式裡每個「找不到就退回預設值」的地方都要驗**：退回機制會把改版藏起來。例如 Gemini 找不到畫面上那個回答時會退回第一個候選，Canvas 欄位不見時會變成「沒有 Canvas」，兩種都不會報錯。要嘛在自我檢查裡驗（指標對不對得到），要嘛找一個交叉證據（回答裡有 Canvas 標記，Canvas 內容就不能是空的），正式跑時也要統計。
 3. 照 `gemini_sync.py` 寫 `<來源>_sync.py`：提供 `import`／`known`／`stats`，輸出標準格式。
 4. 在 `claude_sync.py` 的 `rebuild()` 裡，把新來源的連結格式加進 regex，對應到 ID 前綴；`assign` 的 `look()` 加上前綴；`SYNC_NB_RE` 加上筆記本開頭。
-5. 先用 3 篇真資料小量測試，抽看 NotebookLM 裡的內容格式，再全量跑。
+5. 轉出來先跑 `claude_sync.py lint`：新來源的網頁常有自己的排版標記或引用符號，lint 抓到的新樣式要在轉換器裡清掉，並把樣式加進 `LINT_RE`。
+6. 先用 `upload --limit 3` 小量測試，抽看 NotebookLM 裡的內容格式，再全量跑。
 
 ## 第 0 步：環境檢查與自動補齊（每次都做，照順序）
 | # | 依賴 | 怎麼檢查 | 缺了怎麼補 |
@@ -84,29 +96,43 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
    - **一定要帶 tag**：同一個 session 裡，前一批的第 0、1、2…段還在暫存資料夾裡，段號會重複。沒有 tag 就可能把兩批拼在一起（長度檢查通常會擋下來，但不要靠它）。
    - `device_commit_files` 寫到 `<root>\exports\<來源>\`（需要第 0 步 j），再在電腦上比對 SHA256。
    - 實測：746 篇、14.6MB → 46 段，約 3 分鐘傳完。
+   - **最後一段太短會被直接顯示、不存成檔案**（實測：約 10 萬字以下的輸出不進 `/tmp/claude-tool-results/`），collect 就會說缺段。三支 snippet（Gemini 2.3、Claude 2.1、ChatGPT 1.2）的 `__xxxChunk(i)` 現在都會把短段補上 `#PAD###…` 到 20 萬字，`collect_chunks.py` 1.2 會把 `#` 之後全部切掉（base64 裡不會有 `#`）。
+   - **記錄哪些已經搬走**（ChatGPT 1.2 起）：分好幾批搬時，`__gptPackAll()` 預設只打包還沒搬走的。組回、比對 SHA256 成功後，才呼叫 `await window.__gptMarkPacked('<tag>')` 記成已搬走；tag 不對它會拒絕。要重搬全部就用 `__gptPackAll({ all: true })`。
 3. **不要用剪貼簿**（實測）：`navigator.clipboard` 被拒；`execCommand('copy')` 只有使用者本人點擊有效，模擬點擊第二次起被 App 擋。一次塞 12MB 還會讓頁面整個卡死、資料全失。
 4. **不要開 localhost 接收器**或其他繞過安全機制的方法（鐵則 7）。
 
 ## 共用流程（資料已經在 `<root>\exports\<來源>\` 之後）
 1. **轉換**：`python <來源>_sync.py import <檔>`（Claude 的匯出已是標準格式，跳過），再 `stats` 看總數、空白數、最長的幾篇。
+   - **接著跑 `python claude_sync.py lint <標準格式.json>`**：只看程式碼區塊（```）以外的文字，找網頁排版標記、模板語法、引用符號。一篇有 5 處以上就列出來；這種對話超過 2% 就 exit 1，要先修轉換器再轉一次。
+   - lint 列出來的少數幾篇（2% 以下）要打開看：可能是對話本來就在討論 HTML／JSX（正常），也可能是新出現的標記（要修）。
+   - 實測 2026-12-08（ChatGPT 551 篇）：沒清 GenUI 時 150 篇（27%）；清了 GenUI 還有 85 篇（15%，看不見的引用符號）；兩種都清完 0 篇。
 2. **規劃**：`python claude_sync.py plan <標準格式.json>` → 列出 NEW／CHANGED／UNCHANGED，產生 `.assign.json`。
-   - **CHANGED 突然出現幾十、幾百篇就先停下來查**：可能是來源網站大量重設了時間戳記（實測：Gemini 2026-12-04 一次重設 538 篇）。
+   - **跨來源重複檢查**：同步過兩個以上的來源時，跑 `python claude_sync.py dupes <這次的標準格式.json> <其他來源的標準格式.json> …`。它比對對話開頭 600 字（去掉標題、時間、說話者標籤），一樣的列出來並存成 `<檔名>.dupes.json`。有重複就問使用者：兩邊都留、這次跳過、還是刪掉另一邊（刪要另外問）。
+   - 實測 2026-12-08：Gemini 746 篇裡有 482–487 篇跟 ChatGPT 的對話一字不差，全部是 2026-12-04 出現的。最可能是使用者把 ChatGPT 的紀錄匯入了 Gemini（推論，未跟使用者確認）。
+   - **CHANGED 或 NEW 突然出現幾十、幾百篇就先停下來查**：可能是來源網站大量重設了時間戳記，也可能是使用者從別的 AI 匯入了舊紀錄。實測：Gemini 2026-12-04 一次多了約 540 篇，其中 481 篇其實是 ChatGPT 的舊對話（見上面的重複檢查）。
 3. **分類**：列出每篇 NEW 的標題和使用者第一句話，由你逐篇判斷（不要用關鍵字規則），寫成 `classification.json`：`{對話ID: 筆記本名稱}`。
    - 空白、只有一兩個字、成人內容、被拒絕的請求 → `"（建議不匯入）"`。
    - 標題本身就敏感的（例如涉及個人隱私）→ 記下 ID，做表時用 `--hide` 隱藏。
    - CHANGED 不用分類，會放回原本那本。
+   - **標題看起來怪的，先看內文再分**（實測）：標題很短、很籠統、或像是測試（「test」「你好」「能做什麼」）的，看前兩回合再決定。
+   - **自訂 GPT 的「試用」對話**（只是在問那個 GPT 能做什麼、沒有實質內容）→ 建議不匯入。
+   - **涉及他人隱私或高度敏感的對話** → 建議不匯入，標題也用 `--hide` 隱藏。讓使用者自己決定要不要放回來。
+   - **一開始就報容量**：跟使用者說現在幾本／上限約 100 本、這次打算新開幾本。單一筆記本的來源上限依方案而不同（推論：免費版約 50、付費版約 300，未實測），一本要放超過 50 份之前先跟使用者確認方案。
 4. **給使用者確認**：`python3 build_review_xlsx.py <標準格式.json> classification.json review.xlsx --existing nb_list.json --hide <ids>`。
    - `nb_list.json` 是 `nlm notebook list --json` 的輸出。
    - 把 xlsx 上傳成 Sheets 試算表（`importFile`），請使用者看「總覽」和「明細」，要改的在「改成」欄選。
    - 使用者改了就讀回「改成」欄，更新 `classification.json`。
+   - **使用者說「開始匯入」時，跑 `assign` 之前再讀一次試算表**（`readSheets`），確認「改成」欄和上次讀的一樣。使用者可能在對話之外改了表。
 5. **填筆記本**：`python claude_sync.py assign <assign.json> classification.json`。
    - 有筆記本不存在時，它會列出來並停下：問過使用者後，加 `--create` 重跑。
    - 對不上、或超過 95 本，都會停而且不存檔。
 6. **上傳（背景）**：
+   - **先小量**：`python claude_sync.py upload <標準格式.json> <assign.json> --limit 3`，傳完用 `nlm source content <id> --json` 把 3 份都打開看：中文對不對、有沒有奇怪的標記、段落有沒有斷掉。沒問題才跑全量（已傳的會自動跳過）。
+   - `upload` 會先自己跑一次 lint（鐵則 13），沒過會停。只有在使用者看過被列出來的那幾篇、同意接受時，才加 `--skip-lint`。
    - Windows：`Start-Process python -ArgumentList '-u','<root>\sync\claude_sync.py','upload','<標準格式.json>','<assign.json>' -WorkingDirectory <root>\sync -RedirectStandardOutput <root>\scratch\upload_YYYYMMDD.log -RedirectStandardError <root>\scratch\upload_YYYYMMDD.log.err -WindowStyle Hidden -PassThru`
    - mac／Linux：`nohup python3 -u ... > log 2> log.err &`（推論，未實測）。
    - 實測約 15–18 秒一份。上傳前後各數一次來源，對不上就記成失敗，可以重複跑。
-   - 先抽一份來源，用 `nlm source content <id> --json` 看格式和中文是否正確。
+   - **轉換器改好之後，已經傳上去的要換新**：`upload ... --reupload id1,id2,…`（ID 太多就寫成檔案再讀進來）。這些對話即使沒更新也會重傳一份，舊的那份進待刪清單，跟 CHANGED 一樣要問過使用者才刪。比對哪些要重傳：用新舊轉換器各轉一次，`text` 不一樣的就是（鐵則 14）。
    - 超過 30 分鐘的，用 `send_later` 排一個回來驗收的時間。並提醒使用者：電腦要開著、不要睡眠、Claude 桌面版要開著。
 7. **刪舊版**：`python claude_sync.py pending` → 問使用者 → 同意後 `delete-pending`。
    - **刪來源一律一份一份刪**（實測 2026-12-08）：`nlm source delete <id1> <id2> <id3> --confirm` 一次給多個 ID，而且這些來源分在不同筆記本時，整批回 `Error: Failed to delete sources.`，一份都沒刪。改成每次只給一個 ID 就全部成功。`claude_sync.py` 2.4 起，`delete-pending` 和 `upload --delete-old` 都已經改成一份一份刪，刪失敗的會留在待刪清單，下次再處理。
@@ -137,15 +163,24 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
 
 ### ChatGPT（chatgpt.com）
 - 清單 ID 前綴 `gpt-`，來源標題開頭「【GPT】」，連結 `https://chatgpt.com/c/<uuid>`。
-- **第一次（或要補封存對話、專案對話）用官方匯出**：ChatGPT「設定 → 資料控制 → 匯出資料」，收信下載 zip（連結有時效），放進 `<root>\exports\chatgpt\`，跑 `chatgpt_sync.py import <zip>`。
-- **平常增量用瀏覽器**：`chatgpt_sync.py known` 的輸出貼進 `chatgpt_snippet.js` 的 `KNOWN`，背景跑，輪詢 `window.__gpt`。
-  - v1.1 起先自我檢查，6 項（第 5 項專案清單只是警告）。每篇存進 IndexedDB（`gptSync`）。
-  - 抓完後：內建瀏覽器用 `__gptPackAll()` + `__gptChunk(i)` 分段回傳；Chrome 用 `window.__gptDownload()` 下載。兩種輸出都給 `chatgpt_sync.py import`。
-  - 只有假回應測試，真實帳號的自我檢查**未實測**。第一次跑先用 `SELFTEST_ONLY = true`，對照 `sample` 確認讀到的內容跟畫面一樣。
-- 一直出現 429 → 停下來，隔幾小時再跑，或改走官方匯出。不要縮短間隔。
-- 只收目前分支。隱藏思考、工具呼叫不收。Canvas 會收。圖片和上傳檔只留檔名。
-- 封存對話只有官方匯出有。專案名稱：瀏覽器路線抓得到就用；官方匯出只有代碼，會寫成「ChatGPT 專案（g-p-…）」。
-- 測試狀態：只用合成資料實測過，真實帳號未實測，第一次先小量跑。
+- **篇數多（約 200 篇以上）或第一次同步，建議用官方匯出**：ChatGPT「設定 → 資料控制 → 匯出資料」，收信下載 zip（連結有時效），放進 `<root>\exports\chatgpt\`，跑 `chatgpt_sync.py import <zip>`。封存對話只有官方匯出有。
+- **瀏覽器路線會被限流**（實測 2026-12-08，551 篇）：
+  - 一開始大約可以連讀 80–90 篇，之後一直回 429。休息 40 分鐘後，每輪大約再讀 48 篇。
+  - 551 篇總共花了約 7 小時。少量增量（幾十篇）用瀏覽器很方便；幾百篇就等官方匯出比較快。
+- **平常增量用瀏覽器**：`chatgpt_sync.py known` 的輸出貼進 `chatgpt_snippet.js` 的 `KNOWN`，背景跑，輪詢 `window.__gpt` 的 `status`、`done`、`todo.length`、`failed`、`cooldowns`。
+  - 先自我檢查，6 項（第 5 項專案清單只是警告）。實測 2026-12-08 真實帳號通過。
+  - **v1.2 自動休息**：連續 5 篇被 429 擋，就休息 40 分鐘再續抓，被擋掉的會補抓；最多休息 8 次，還不行就停在 `paused-429`（已抓的都存好了，重送同一段就會接續）。參數在 `CFG` 的 `PACE_MS`、`STREAK`、`COOLDOWN_MS`、`MAX_COOLDOWNS`。要中途停：`window.__gpt.stop = true`。不要自己縮短間隔。
+  - **v1.2 邊抓邊瘦身**：每篇只留轉換會用到的欄位（目前分支、角色、收件者、內容文字、附件檔名），轉換會丟掉的訊息只留空殼。實測 223 篇 138MB → 8.8MB；用 4 篇真資料和合成資料比對，轉出來逐字相同。瘦身規則和 `chatgpt_sync.py` 的 `convert()` 必須一致，改一邊就要改另一邊，並重做比對（鐵則 14）。存在新的 IndexedDB `gptSync2`。
+  - 抓完後：內建瀏覽器用 `__gptPackAll()` + `__gptChunk(i)` 分段回傳，成功後 `__gptMarkPacked(tag)`；Chrome 用 `window.__gptDownload()` 下載。兩種輸出都給 `chatgpt_sync.py import`。
+- **回答裡的網頁標記**（實測 2026-12-08；清理程式在 `claude_sync.py` 的 `clean_markup()`，ChatGPT 和 Gemini 共用）：
+  - GenUI 排版標籤：`<box>`、`<row>`、`<grid>`、`<card>`、`<Cite/>`、`<Entity/>`、`<AsyncImage/>`、`<CodeBlock>`、`<table-row>`，加上模板語法 `{#each …}…{/each}`、`{@body const …}`。551 篇裡有 69 篇。規則：留文字和資料、表格轉成 markdown、`CodeBlock` 轉成 ``` 程式碼區塊、圖片換成「【圖片（未匯入）】」、引用和按鈕拿掉。
+  - 看不見的引用符號：私用區字元 U+E200–U+E206 包住的 `cite`、`filecite`、`memcite`、`genui`、`entity`、`url`、`image_group`、`product`… 551 篇裡有 94 篇。規則：引用拿掉；`entity` 留名稱；`url` 變成 `[名稱](網址)`；ChatGPT 反問使用者的選項題（`genui` 的 `ask_user_input`）保留成「【ChatGPT 提問】…（選項：…）」。另有舊格式已經變成 `�cite turn0search1`，也會拿掉。
+  - 程式碼區塊（```）裡面一律不動，只拿掉混進去的引用位置符號。只有「程式碼以外」出現標記的回答才會被清；程式碼裡的 `<svg><text …>` 不算。
+  - 已知會丟的：`{#each}` 迴圈裡只出現在某一項的小標籤（例如「目前既有專業定位」），清單資料本身會保留成「資料：[…]」。
+  - ChatGPT 以後再出新標記時：lint 會抓到 → 照上面的做法加規則 → 新舊各轉一次比對 → 用 `--reupload` 換掉已經傳上去的。
+- 只收目前分支。隱藏訊息、思考過程、工具呼叫不收。Canvas 會收。圖片和上傳檔只留檔名。
+- 專案名稱：瀏覽器路線從側邊欄的專案清單補上；官方匯出只有代碼，會寫成「ChatGPT 專案（g-p-…）」。
+- **自訂 GPT 的名稱目前只會顯示代碼**（「自訂 GPT（g-…）」）。如果要顯示名稱，可以在頁面用 `/backend-api/gizmos/<id>` 查（推論，未實測）；查得到才寫回 `_project_name`，查不到就維持代碼。
 
 ### Gemini（gemini.google.com）
 - 清單 ID 是 `gem-c_<16碼>`，來源標題開頭「【Gemini】」，連結 `https://gemini.google.com/app/<16碼>`。
@@ -164,7 +199,8 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
 - Canvas：HTML 在頁面裡先轉純文字（DOMParser 被 TrustedTypes 擋，所以用 regex）。同一份 Canvas 有多個版本時只留最後一版。有的回合沒有 Canvas 晶片資料，會改成依順序對應。
 - 已放進 Gemini 原生筆記本的對話（`gem` 欄位是 `notebooks/…`）不抓，它們本來就會同步到 NotebookLM。
 - 「任務」模式的對話不在 `MaZiqc` 清單裡（推論），抓不到。
-- 時間戳記不可信：Google 2026-12-04 大量重設過（實測），「對話期間」只能參考。清單時間仍可用來判斷之後有沒有更新。
+- 時間戳記不可信：2026-12-04 有約 540 篇的時間都變成那一天（實測）。其中 481 篇跟 ChatGPT 的對話一字不差，所以比較可能是「使用者把 ChatGPT 紀錄匯入 Gemini」，而不是 Google 重設時間（推論）。「對話期間」只能參考；清單時間仍可用來判斷之後有沒有更新。
+- **Gemini 的回答也會有 GenUI 標記**（實測 2026-12-08：746 篇裡 73 篇，大多是上面那批 ChatGPT 匯入的）。`gemini_sync.py` 1.1 起和 ChatGPT 共用同一套清理（`claude_sync.clean_markup`），只清 Gemini 的回答，Canvas 內容不動。
 - 清單筆數會浮動（實測：同一天 647 → 747），每次以當次清單為準。
 
 #### 自我檢查（`window.__gemSelfTest()`，snippet v2.1 起每次自動先跑）
@@ -208,13 +244,13 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
 6. **只改 `CFG` 區塊**：更新代號、參數格式、欄位位置，版本號加一，在註解寫上新的實測日期。
 7. **再跑自我檢查**，9 項全過才往下。
 8. **給使用者確認**：挑 1–2 篇，把自我檢查的 `sample`（標題、第一句話、回答開頭）列給使用者，請他對照 Gemini 畫面確認一樣。
-9. **小量測試**：先只抓 3 篇，走完轉換和上傳，抽看 NotebookLM 裡的內容格式。都對了才全量跑。
+9. **小量測試**：先只抓 3 篇，走完轉換、`lint` 和 `upload --limit 3`，抽看 NotebookLM 裡的內容格式。都對了才全量跑。
 10. **更新 skill**：把新的代號、欄位和這次的改版日期寫回這一節，並更新 `scripts/gemini_snippet.js`。
 
 如果重新探勘找不到可用的代號（例如 Google 改成完全不同的機制），就停下來告訴使用者：Gemini 這條路暫時不能用。不要用猜的欄位硬跑。
 
 ## 預設分類表範例（請依個人需求自訂；實際筆記本以 `nlm notebook list` 為準）
-混放時直接用下面的名稱；若不同 AI 分開放，可把前綴換成來源前綴（例如 `Gemini｜雲端與基礎架構`、`ChatGPT｜軟體開發與自動化`）。
+混放時直接用下面的名稱；若不同 AI 分開放，可把前綴換成來源前綴（例如 `Gemini｜雲端與基礎架構`、`ChatGPT｜自動化腳本與工具開發`）。
 
 | 筆記本（範例） | 放什麼 |
 |---|---|
@@ -240,15 +276,20 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
 ## 已知限制與測試狀態
 - **實測過**：
   - `doctor`、`init`、`known`、`plan`、找不到清單會停住、自動偵測 claude.ai 帳號。
+  - ChatGPT 全流程（2026-12-08）：真實帳號 551 篇抓取（遇限流、休息續抓）、瘦身、分段搬運、轉換、分類確認（536 篇進 9 本、15 篇不匯入）、背景上傳。
+  - `lint`：同一批 551 篇，沒清標記 27%、只清 GenUI 15%、全清 0%。Gemini 746 篇清理前 9.2%、清理後 0%；Claude 272 篇本來就 0%（沒有誤報）。
+  - 清理前後比對（鐵則 14 的四項）：ChatGPT 551 篇、Gemini 746 篇，每行純文字都在（只有上面說的 1 個迴圈小標籤）、沒有黏住的程式碼區塊、回合數不變。
+  - `dupes`：Gemini 對 ChatGPT 找到 487 篇重複。`upload --limit`、`upload` 前的 lint 檢查、`--reupload`：用假的 nlm 測過。
+  - `chatgpt_snippet.js` 1.2：用假回應測過限流休息後補抓（20/20 篇）、一直被擋會停在 `paused-429`、瘦身後轉換逐字相同、只打包未搬走的、`#PAD`。
   - `rebuild-ledger` 重建 310/310。
   - 自我檢查（2026-12-08）：
     - Gemini v2.2、Claude v2.0：真實頁面通過。
-    - ChatGPT v1.1：只用假回應測過。
+    - ChatGPT v1.1：真實帳號通過（v1.2 的自我檢查沒改）。
     - 三支都用假回應測過改版情境會停，`collect_chunks.py` 測過帶 tag 只收同一批、組回來給 `plan`／`import` 都接得上。
   - Gemini 全流程：746 篇抓取、分段搬運、轉換、分類確認、19 本筆記本、背景上傳（2026-12-08，約 18 秒一份、前 60 份 0 失敗）。
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
-- **未實測**：自動安裝指令、macOS／Linux 路徑與背景指令、`import-official` 的格式、真實 ChatGPT 帳號、Chrome 下載。第一次用要先小量驗證。
+- **未實測**：自動安裝指令、macOS／Linux 路徑與背景指令、`import-official` 的格式、ChatGPT 官方匯出 zip、`chatgpt_snippet.js` 1.2 在真實頁面跑（休息機制是照 1.1 實測時手動做的流程寫的）、Chrome 下載。第一次用要先小量驗證。
 - 重建清單的快照時間用來源開頭「最後更新」日期的 23:59:59Z。同一個 UTC 日之後又更新的，可能漏接（推論，機率低）。
 - 同一份對話也被使用者手動放進別的筆記本時，重建以 `SYNC_NB_RE` 開頭的筆記本為主，其他記成 duplicates，不會刪。
 - 大檔（超過約 3 MB 的 PDF）用 `nlm source add --file`，或先用 qpdf 壓縮。
@@ -259,11 +300,11 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 放哪裡 | 作用 |
 |---|---|---|---|
-| `claude_sync.py` | 2.4 | `<root>\sync\` | 核心：doctor、init、rebuild-ledger、known、import-official、plan、**assign**、upload、pending、delete-pending |
-| `export_snippet.js` | 2.0 | `<root>\sync\` | 在 claude.ai 頁面執行，抓 Claude 對話 |
-| `chatgpt_sync.py` | 1.0 | `<root>\sync\` | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
-| `chatgpt_snippet.js` | 1.1 | `<root>\sync\` | 在 chatgpt.com 頁面執行 |
-| `gemini_sync.py` | 1.0 | `<root>\sync\` | Gemini 瀏覽器資料 → 標準格式（Canvas、HTML 轉文字） |
-| `gemini_snippet.js` | 2.2 | `<root>\sync\` | 在 gemini.google.com 頁面執行：**自我檢查**、`CFG` 集中設定、IndexedDB、翻頁、打包與分段 |
-| `collect_chunks.py` | 1.1 | 雲端工作目錄 | 把分段回傳的資料組回來並驗證（帶 tag 只收同一批） |
+| `claude_sync.py` | 2.6 | `<root>\sync\` | 核心：doctor、init、rebuild-ledger、known、import-official、**lint**、**dupes**、plan、assign、upload（`--limit`、`--reupload`、上傳前自動 lint）、pending、delete-pending；網頁標記清理 `clean_markup()` 也在這裡 |
+| `export_snippet.js` | 2.1 | `<root>\sync\` | 在 claude.ai 頁面執行，抓 Claude 對話 |
+| `chatgpt_sync.py` | 1.2 | `<root>\sync\` | ChatGPT 官方匯出或瀏覽器資料 → 標準格式（清 GenUI 標記和引用符號） |
+| `chatgpt_snippet.js` | 1.2 | `<root>\sync\` | 在 chatgpt.com 頁面執行：自我檢查、限流自動休息、邊抓邊瘦身、打包追蹤 |
+| `gemini_sync.py` | 1.1 | `<root>\sync\` | Gemini 瀏覽器資料 → 標準格式（Canvas、HTML 轉文字、清 GenUI 標記） |
+| `gemini_snippet.js` | 2.3 | `<root>\sync\` | 在 gemini.google.com 頁面執行：**自我檢查**、`CFG` 集中設定、IndexedDB、翻頁、打包與分段 |
+| `collect_chunks.py` | 1.2 | 雲端工作目錄 | 把分段回傳的資料組回來並驗證（帶 tag 只收同一批、切掉 `#PAD`） |
 | `build_review_xlsx.py` | 1.0 | 雲端工作目錄（需要 openpyxl） | 產生分類確認試算表 |

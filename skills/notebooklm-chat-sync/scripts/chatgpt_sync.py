@@ -1,4 +1,4 @@
-"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.0
+"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.2
   import <zip|folder|json> [--root DIR]  official export (conversations.json / conversations-NNN.json)
                                          or the output of chatgpt_snippet.js
                                          -> <root>/exports/chatgpt_YYYYMMDD.json  (same shape as the Claude export)
@@ -11,7 +11,7 @@ import json, os, re, sys, zipfile, datetime, glob, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.0"
+VERSION = "1.2"
 PREFIX = "gpt-"
 CONV_FILE_RE = re.compile(r"(^|[\\/])conversations(-\d+)?\.json$")
 SKIP_TYPES = {"thoughts", "reasoning_recap", "user_editable_context", "model_editable_context",
@@ -83,6 +83,9 @@ def msg_text(m):
     if not out and isinstance(c.get("text"), str): out.append(c["text"])
     return "\n".join(x for x in out if x.strip())
 
+# GenUI tags and inline marks are cleaned by claude_sync.clean_markup (shared with gemini_sync.py)
+from claude_sync import clean_genui, clean_marks, clean_markup
+
 def canvas_text(m):
     """ChatGPT Canvas: the document lives in an assistant message sent to canmore.*"""
     c = m.get("content") or {}
@@ -114,7 +117,7 @@ def convert(c):
         if meta.get("is_visually_hidden_from_conversation"): continue
         rcpt = m.get("recipient") or "all"
         if role == "assistant" and rcpt.startswith("canmore."): txt = canvas_text(m)
-        elif role in ("user", "assistant") and rcpt == "all": txt = msg_text(m)
+        elif role in ("user", "assistant") and rcpt == "all": txt = clean_markup(msg_text(m)) if role == "assistant" else msg_text(m)
         else: continue
         att = "\n".join(f"【附件：{a.get('name', '')}（檔案內容不在 ChatGPT 匯出裡）】" for a in meta.get("attachments") or [])
         if not txt and not att: continue

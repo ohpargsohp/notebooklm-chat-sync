@@ -1,11 +1,14 @@
 """Reassemble chunks returned by window.__gemChunk(i) / __clChunk(i) / __gptChunk(i)
-(the harness saves large tool results as files under /tmp/claude-tool-results). VERSION 1.1
+(the harness saves large tool results as files under /tmp/claude-tool-results). VERSION 1.2
 
 usage: python3 collect_chunks.py <expected_b64_len> <chunks> <out.json> [tag]
 
 Chunk text is 'CHUNK:<tag>:<i>|<base64…>' (v1.1, snippets that print a tag) or the old 'CHUNK<i>|<base64…>'.
 Give the tag that __xxxPackAll() returned: only chunks of that batch are used, so an earlier batch's
 chunk 0..N left in the same session can never be mixed in. Without a tag only old-style chunks are read.
+A short last chunk may be padded as '…|<base64>#PAD#####…' so the harness still saves it to a file
+(results under ~100K characters are shown inline and never reach /tmp/claude-tool-results). Base64 never
+contains '#', so everything from the first '#' on is dropped.
 Stops (exit != 0) on a missing chunk, a wrong total length, or bad gzip/JSON; writes nothing then."""
 import json, glob, os, re, sys, base64, gzip
 
@@ -20,11 +23,12 @@ for f in files:
     if t.startswith('"') and t.endswith('"'): t = t[1:-1]
     m = pat.match(t)
     if not m or "truncated" in t[-200:]: continue
+    body = t[m.end():].split("#", 1)[0]   # drop #PAD padding
     if tag:
         if m.group(1) != tag: continue
-        got[int(m.group(2))] = t[m.end():]
+        got[int(m.group(2))] = body
     else:
-        got[int(m.group(1))] = t[m.end():]
+        got[int(m.group(1))] = body
 missing = [i for i in range(n) if i not in got]
 if missing: sys.exit(f"STOP missing chunks {missing}" + (f" (tag {tag})" if tag else ""))
 b64 = "".join(got[i] for i in range(n))

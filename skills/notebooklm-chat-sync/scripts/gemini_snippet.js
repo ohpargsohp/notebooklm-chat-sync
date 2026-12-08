@@ -1,9 +1,10 @@
-// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.2
+// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.3
 // 只抓 NEW + CHANGED。每篇讀完立刻存進瀏覽器的 IndexedDB（gemSync），頁面重整或卡死也不會掉資料，重跑會接續。
 // 用的是 Gemini 網頁內部 RPC，不是公開 API，Google 改版可能失效。
 // v2.1：正式抓之前一定先跑自我檢查（window.__gemSelfTest），任何一項不過就停，不會「默默抓到 0 篇」。
 // v2.2：自我檢查改成「前幾篇裡找到 1 篇完整問答就算過」（避免最新一篇剛好是空白或只傳圖片），
 //       並加驗「畫面上那個回答的指標 t[3][3]」和「Canvas 欄位 c[30]」；正式跑時也統計這兩種異常。
+// v2.3：最後一段太短會補 '#PAD###…'，確保工具把它存成檔案（collect_chunks.py 1.2 會切掉）。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
 const SELFTEST_ONLY = false;
@@ -187,5 +188,8 @@ window.__gemPackAll = async () => {
   window.__gemTag = 'gem-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);   // 批次標籤：避免跟之前的分段混在一起
   return { chats: all.length, chars: json.length, b64: window.__gemB64.length, chunks: Math.ceil(window.__gemB64.length / window.__CH), tag: window.__gemTag };
 };
-window.__gemChunk = i => 'CHUNK:' + window.__gemTag + ':' + i + '|' + window.__gemB64.slice(i * window.__CH, (i + 1) * window.__CH);
+window.__gemChunk = i => {
+  const c = 'CHUNK:' + window.__gemTag + ':' + i + '|' + window.__gemB64.slice(i * window.__CH, (i + 1) * window.__CH);
+  return c.length < 200000 ? c + '#PAD' + '#'.repeat(200000 - c.length) : c;   // 太短的段工具會直接顯示、不存檔；補 #PAD（collect_chunks.py 1.2 會切掉）
+};
 'started v2.2: 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';
