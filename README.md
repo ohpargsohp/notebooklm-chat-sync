@@ -8,6 +8,22 @@
 
 An open-source incremental sync pipeline and Claude Plugin / Skill that archives conversations from **Claude**, **ChatGPT**, and **Gemini** into **Google NotebookLM** with pre-flight browser self-tests, crash-resilient IndexedDB persistence, AI-assisted semantic classification, spreadsheet review, and safe source replacement.
 
+> 🌐 Skill Runbooks: **[English (`SKILL.md`)](skills/notebooklm-chat-sync/SKILL.md)** | **[繁體中文 (`SKILL.zh-TW.md`)](skills/notebooklm-chat-sync/SKILL.zh-TW.md)**
+
+---
+
+## Visual Preview
+
+### 1. Human-in-the-Loop Classification Review (`build_review_xlsx.py`)
+AI classifies each `NEW` chat semantically by reading its title and opening prompt, then generates a spreadsheet with dropdown overrides so you confirm every destination before upload:
+
+![Classification Review Spreadsheet Demo](docs/images/review-spreadsheet-demo.png)
+
+### 2. Synced Multi-AI NotebookLM Workspace & Disaster-Recovery Anchors
+Every source is verified before and after upload, tagged by platform, and stamped with update/URL anchors so `rebuild-ledger` can reconstruct your entire ledger directly from NotebookLM if local files are ever lost:
+
+![Synced NotebookLM Knowledge Base Demo](docs/images/notebooklm-workspace-demo.png)
+
 ---
 
 ## Why This Exists
@@ -69,9 +85,14 @@ flowchart LR
 notebooklm-chat-sync/
 ├── .claude-plugin/
 │   └── plugin.json                        # Claude Plugin manifest
+├── docs/
+│   └── images/
+│       ├── review-spreadsheet-demo.png    # Classification review workbook preview
+│       └── notebooklm-workspace-demo.png  # Synced knowledge base & anchor preview
 ├── skills/
 │   └── notebooklm-chat-sync/
-│       ├── SKILL.md                       # Complete Agent runbook, safety rules & recovery SOP (Traditional Chinese)
+│       ├── SKILL.md                       # Complete Agent runbook, safety rules & recovery SOP (English)
+│       ├── SKILL.zh-TW.md                 # Complete Agent runbook (Traditional Chinese)
 │       └── scripts/
 │           ├── claude_sync.py             # Core CLI (doctor, init, rebuild-ledger, plan, assign, upload, pending, delete-pending)
 │           ├── gemini_snippet.js          # Gemini extractor (v2.2: CFG, 9-point self-test, Canvas/chosen checks, IndexedDB)
