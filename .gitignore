@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Sync data, ledgers, exports, logs (NEVER commit personal chats!)
+exports/
+scratch/
+claude-chats-all/
+uploaded_ledger.json
+uploaded_ledger.csv
+classification.json
+*.assign.json
+review.xlsx
+nb_list.json
+*.log
+*.log.err
+*.tmp
+
+# Secrets & OS
+.env
+.env.*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,191 @@
+// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.2
+// 只抓 NEW + CHANGED。每篇讀完立刻存進瀏覽器的 IndexedDB（gemSync），頁面重整或卡死也不會掉資料，重跑會接續。
+// 用的是 Gemini 網頁內部 RPC，不是公開 API，Google 改版可能失效。
+// v2.1：正式抓之前一定先跑自我檢查（window.__gemSelfTest），任何一項不過就停，不會「默默抓到 0 篇」。
+// v2.2：自我檢查改成「前幾篇裡找到 1 篇完整問答就算過」（避免最新一篇剛好是空白或只傳圖片），
+//       並加驗「畫面上那個回答的指標 t[3][3]」和「Canvas 欄位 c[30]」；正式跑時也統計這兩種異常。
+// 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
+
+const SELFTEST_ONLY = false;
+const KNOWN = {/* 貼上 python gemini_sync.py known 的輸出 */};
+
+// ===== 改版時只改這一區：RPC 代號、參數格式、回傳欄位位置（實測 2026-12-08）=====
+const CFG = {
+  ENDPOINT: '/_/BardChatUi/data/batchexecute',
+  TOKENS: { at: 'SNlM0e', bl: 'cfb2h', sid: 'FdrFJe' },          // window.WIZ_global_data 裡的變數名稱
+  LIST_RPC: 'MaZiqc',                                                // 對話清單
+  READ_RPC: 'hNvQHb',                                                // 讀一篇
+  listPayload: (tok, kind) => [100, tok, [kind, null, 1]],           // kind：1 = 釘選、0 = 一般；每頁 100
+  readPayload: (id, tok) => [id, 1000, tok, 1, [0], [4], null, 1],   // 一次最多 100 回合，有 token 就往更舊的翻
+  LIST_KINDS: [1, 0],
+  list: {                                                            // 清單回傳 r，每篇 c
+    items: r => (r && r[2]) || [], next: r => (r && r[1]) || null,
+    id: c => c[0], title: c => c[1], pinned: c => !!c[2], ts: c => c[5], gem: c => c[7] || null,
+  },
+  read: {                                                            // 讀一篇回傳 r，每回合 t（由新到舊），候選回答 c
+    turns: r => (r && r[0]) || [], next: r => (r && r[1]) || null,
+    user: t => (t[2] && t[2][0]) || [],                              // u[0] = 使用者文字、u[4] = 附件
+    cands: t => (t[3] && t[3][0]) || [], chosen: t => t[3] && t[3][3],  // 畫面上顯示的是 chosen 那個候選
+    time: t => (t[4] ? t[4][0] : null),
+    reply: c => (c[1] && c[1][0]) || '',
+    canvas: c => (Array.isArray(c[30]) ? c[30] : []),                // Canvas：d[0] 檔名、d[2] 標題、d[32][2] 全文
+    chips: c => (c[12] && c[12][0] && c[12][0]['57']) || [],         // Canvas 晶片
+  },
+  ID_RE: /^c_[0-9a-f]{16}$/,
+  CANVAS_MARK: /googleusercontent\.com\/immersive_entry_chip\/\d+/,   // 回答裡出現這個 = 這回合有 Canvas
+  PROBE_CHATS: 5,                                                    // 自我檢查最多試讀幾篇
+  MIN_SEC: Date.UTC(2023, 0, 1) / 1000,                              // 時間合理範圍的下限（Gemini/Bard 之前不會有對話）
+  MIN_RATIO: 0.5,                                                    // 清單篇數 < 已上傳篇數 × 0.5 就停（正常浮動實測 647↔747）
+};
+// ===== 以上 =====
+
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open('gemSync', 1); r.onupgradeneeded = () => r.result.createObjectStore('chats', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const idbAll = async () => { const db = await idb(); return new Promise(ok => { const q = db.transaction('chats').objectStore('chats').getAll(); q.onsuccess = () => ok(q.result); }); };
+const idbPut = async v => { const db = await idb(); return new Promise((ok, no) => { const tx = db.transaction('chats', 'readwrite'); tx.objectStore('chats').put(v); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const W = () => window.WIZ_global_data || {};
+const okSec = s => typeof s === 'number' && s >= CFG.MIN_SEC && s <= Date.now() / 1000 + 2 * 86400;
+const ms = ts => (Array.isArray(ts) && typeof ts[0] === 'number') ? ts[0] * 1000 + Math.floor((ts[1] || 0) / 1e6) : NaN;
+
+const rpc = async (id, payload, log) => {
+  const w = W();
+  for (let i = 0; i < 5; i++) {
+    const q = new URLSearchParams({ rpcids: id, 'source-path': '/app', bl: w[CFG.TOKENS.bl], 'f.sid': w[CFG.TOKENS.sid], hl: 'zh-TW', _reqid: String(Math.floor(Math.random() * 900000) + 100000), rt: 'c' });
+    const body = new URLSearchParams({ 'f.req': JSON.stringify([[[id, JSON.stringify(payload), null, 'generic']]]), at: w[CFG.TOKENS.at] });
+    const r = await fetch(CFG.ENDPOINT + '?' + q, { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' } });
+    if (r.status === 429 || r.status >= 500) { log && log.push(`${r.status} 等待重試 ${id}`); await sleep(15000 * (i + 1)); continue; }
+    if (r.status >= 400) throw new Error(`${id} 回 HTTP ${r.status}（可能改版或登入失效）`);
+    const t = await r.text();
+    for (const line of t.split('\n')) { if (!line.startsWith('[["wrb.fr"')) continue; const hit = JSON.parse(line).find(x => x[0] === 'wrb.fr' && x[1] === id); if (hit) return hit[2] ? JSON.parse(hit[2]) : null; }
+    await sleep(5000 * (i + 1));
+  }
+  throw new Error('重試用完 ' + id + '（回應裡找不到這個代號，可能改版）');
+};
+
+// Canvas 的 HTML 在頁面裡先轉成純文字（DOMParser 被 TrustedTypes 擋，所以用 regex）
+const strip = h => !/^\s*<(!doctype|html)/i.test(h) ? h : h.replace(/<(style|script|svg|head)\b[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h\d|section|article|table|pre|ul|ol)>/gi, '\n').replace(/<li[^>]*>/gi, '- ').replace(/<h([1-3])[^>]*>/gi, (m, n) => '#'.repeat(+n) + ' ').replace(/<t[dh][^>]*>/gi, ' | ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+const longest = x => { let best = ''; const walk = y => { if (typeof y === 'string') { if (y.length > best.length && !/^https?:\/\//.test(y)) best = y; } else if (Array.isArray(y)) y.forEach(walk); }; walk(x); return best; };
+const R = CFG.read;
+// an = 異常統計：chosenMiss = 找不到畫面上那個回答（會退回第一個候選）；canvasMiss = 回答提到 Canvas 但 c[30] 是空的
+const extract = (turns, an) => turns.slice().reverse().map(t => {
+  const u = R.user(t); const files = [];
+  try { (u[4] || []).forEach(a => ((a && a[4]) || []).forEach(f => f && f[2] && files.push(f[2]))); } catch (e) {}
+  const cands = R.cands(t); const hit = cands.find(x => x && x[0] === R.chosen(t)); const c = hit || cands[0] || [];
+  if (an && cands.length) { an.turns++; if (!hit) an.chosenMiss++; }
+  const chips = []; try { R.chips(c).forEach(x => chips.push({ url: x[0][0], file: x[1], title: x[3] })); } catch (e) {}
+  const canv = []; R.canvas(c).forEach(d => { if (Array.isArray(d)) { const raw = (d[32] && typeof d[32][2] === 'string') ? d[32][2] : longest(d); const s = strip(raw); canv.push({ file: d[0], title: d[2], content: s, plain: s !== raw }); } });
+  if (an && CFG.CANVAS_MARK.test(String(R.reply(c)))) { an.marks++; if (!canv.length) an.canvasMiss++; }
+  return { time: R.time(t), user: typeof u[0] === 'string' ? u[0] : '', files, reply: typeof R.reply(c) === 'string' ? R.reply(c) : '', chips, canv };
+});
+const newAn = () => ({ turns: 0, chosenMiss: 0, marks: 0, canvasMiss: 0 });
+const readAll = async (id, log) => { let raw = [], tok = null, pages = 0; do { const r = await rpc(CFG.READ_RPC, CFG.readPayload(id, tok), log); raw = raw.concat(R.turns(r)); tok = R.next(r); pages++; if (tok) await sleep(1000); } while (tok && pages < 30); const an = newAn(); return { turns: extract(raw, an), more: !!tok, an }; };
+const hasText = turns => turns.some(t => (t.user || '').trim() || (t.reply || '').trim() || t.canv.length);
+
+// ===== 自我檢查：任何一項不過，ok = false =====
+window.__gemSelfTest = async () => {
+  const checks = []; const add = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail }); return !!ok; };
+  const out = () => ({ ok: checks.every(c => c.ok), version: '2.2', checks, sample });
+  let sample = null;
+  const w = W(); const miss = Object.entries(CFG.TOKENS).filter(([, k]) => !w[k]).map(([n, k]) => `${n}=${k}`);
+  if (!add('1 登入憑證變數', !miss.length, miss.length ? `找不到 ${miss.join(', ')}（沒登入，或 Google 換了變數名稱）` : '三個都在')) return out();
+  let items = [];
+  try { for (const kind of [0, 1]) { items = CFG.list.items(await rpc(CFG.LIST_RPC, CFG.listPayload(null, kind))); if (items.length) break; } }
+  catch (e) { add('2 清單 RPC 有回應', false, e.message); return out(); }
+  if (!add('2 清單第一頁有資料', items.length > 0, `${items.length} 篇`)) return out();
+  const head = items.slice(0, 5);
+  const badId = head.filter(c => !CFG.ID_RE.test(String(CFG.list.id(c))));
+  add('3 對話 ID 格式', !badId.length, badId.length ? `不符合 c_+16 碼：${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `例：${CFG.list.id(head[0])}`);
+  const badTitle = head.filter(c => typeof CFG.list.title(c) !== 'string');
+  add('4 標題是文字', !badTitle.length, badTitle.length ? '標題欄位不是文字' : `例：${CFG.list.title(head[0])}`);
+  const badTs = head.filter(c => !okSec((CFG.list.ts(c) || [])[0]));
+  add('5 時間在合理範圍', !badTs.length, badTs.length ? `時間欄位異常：${JSON.stringify(CFG.list.ts(badTs[0])).slice(0, 80)}` : new Date(ms(CFG.list.ts(head[0]))).toISOString());
+  if (badId.length) return out();
+  // 讀一篇：前幾篇（不在 Gemini 原生筆記本的）逐篇試，找到 1 篇「有回合、有使用者文字、有回答、時間合理」就算過。
+  // 最新一篇可能剛好是空白或只傳圖片（實測 746 篇裡有 7 篇沒有使用者文字），只看 1 篇會誤判停機。
+  const pool = items.filter(c => CFG.ID_RE.test(String(CFG.list.id(c))) && !String(CFG.list.gem(c) || '').startsWith('notebooks/')).slice(0, CFG.PROBE_CHATS);
+  const tried = []; const an = newAn(); let good = null;
+  for (const c of pool) {
+    let x; try { x = await readAll(CFG.list.id(c)); } catch (e) { tried.push(`${CFG.list.title(c)}：${e.message}`); continue; }
+    an.turns += x.an.turns; an.chosenMiss += x.an.chosenMiss; an.marks += x.an.marks; an.canvasMiss += x.an.canvasMiss;
+    const t = x.turns; const why = [];
+    if (!t.length) why.push('0 回合'); if (!t.some(z => (z.user || '').trim())) why.push('沒有使用者文字');
+    if (!t.some(z => (z.reply || '').trim() || z.canv.length)) why.push('沒有回答文字');
+    if (!(t.every(z => z.time == null || okSec(z.time)) && t.some(z => okSec(z.time)))) why.push('回合時間不合理');
+    tried.push(`${CFG.list.title(c)}：${why.length ? why.join('、') : 'OK'}`);
+    if (!why.length) { good = { c, t }; break; }
+  }
+  add('6–9 讀一篇有完整問答', !!good, `試了 ${tried.length} 篇｜${tried.join('｜')}`.slice(0, 400));
+  if (good) {
+    const first = good.t.find(z => (z.user || '').trim()) || {}; const rep = good.t.find(z => (z.reply || '').trim()) || {};
+    sample = { id: CFG.list.id(good.c), title: CFG.list.title(good.c), turns: good.t.length, first_user: (first.user || '').slice(0, 80), reply_head: (rep.reply || '').slice(0, 120) };
+  }
+  // 10：畫面上那個回答的指標 t[3][3] 要對得到候選清單（實測 416/416 回合都對得到）。對不到時程式會默默退回第一個候選。
+  add('10 回答指標 t[3][3]', an.turns > 0 && an.chosenMiss === 0, an.turns ? `${an.turns - an.chosenMiss}/${an.turns} 回合對得到` : '沒有可驗的回合');
+  // 11：回答裡有 Canvas 標記，c[30] 就不能是空的（實測 22/22 對得上）。試讀的幾篇剛好沒有 Canvas 時略過，正式跑時再驗。
+  add('11 Canvas 欄位 c[30]', an.canvasMiss === 0, an.marks ? `${an.marks - an.canvasMiss}/${an.marks} 個 Canvas 抓得到內容` : '試讀的幾篇沒有 Canvas，略過；正式跑時再驗');
+  return out();
+};
+
+window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skipped_notebook: [] };
+(async () => {
+  const S = window.__gem;
+  try {
+    S.status = 'selftest';
+    S.selftest = await window.__gemSelfTest();
+    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gem.selftest，照 SKILL.md「網頁改版時」處理）'; return; }
+    if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
+    S.status = 'running';
+    const list = new Map();
+    for (const kind of CFG.LIST_KINDS) {
+      let tok = null, pages = 0;
+      do { const r = await rpc(CFG.LIST_RPC, CFG.listPayload(tok, kind), S.log); CFG.list.items(r).forEach(c => { const id = CFG.list.id(c); if (!list.has(id)) list.set(id, { id, title: CFG.list.title(c), pinned: CFG.list.pinned(c), ts: CFG.list.ts(c), gem: CFG.list.gem(c) }); }); tok = CFG.list.next(r); pages++; await sleep(500); } while (tok && pages < 50);
+    }
+    S.total = list.size;
+    const known = {}; for (const [snap, ids] of Object.entries(KNOWN)) ids.split(' ').filter(Boolean).forEach(i => known[i] = Date.parse(snap));
+    S.known = Object.keys(known).length;
+    // 清單篇數防呆：比已上傳的少一半以上，或時間欄位算不出來，就停
+    if (S.total === 0) { S.status = 'error: 清單抓到 0 篇，停止（可能改版）'; return; }
+    if (S.known && S.total < S.known * CFG.MIN_RATIO) { S.status = `error: 清單只有 ${S.total} 篇，已上傳過 ${S.known} 篇，少太多，停止（可能改版或清單沒抓完）`; return; }
+    const badTs = [...list.values()].filter(c => Number.isNaN(ms(c.ts))).length;
+    if (badTs > list.size * 0.05) { S.status = `error: ${badTs} 篇的時間欄位讀不出來，停止（可能改版）`; return; }
+    const saved = {}; (await idbAll()).forEach(x => saved[x.id] = ms(x.ts));
+    let todo = [...list.values()].filter(c => !(c.id in known) || ms(c.ts) > known[c.id]);
+    S.skipped_notebook = todo.filter(c => String(c.gem || '').startsWith('notebooks/')).map(c => c.title);   // 已在 Gemini 筆記本裡：原生同步，不重複
+    todo = todo.filter(c => !String(c.gem || '').startsWith('notebooks/'));
+    S.todo = todo.map(c => [c.id, c.title, (c.id in known) ? 'CHANGED' : 'NEW']);
+    S.todoIds = todo.map(c => c.id);
+    const queue = todo.filter(c => !(c.id in saved) || ms(c.ts) > saved[c.id]);   // 上次跑到一半的，已存好的不重抓
+    S.resumed = todo.length - queue.length;
+    S.anomaly = { ...newAn(), canvasMissChats: [] };
+    const worker = async () => { while (queue.length) { const c = queue.shift(); try {
+      let x = await readAll(c.id, S.log);
+      if (!hasText(x.turns) || x.an.canvasMiss) { await sleep(4000); x = await readAll(c.id, S.log); }   // 空的或 Canvas 對不上：重讀一次
+      const A = S.anomaly; A.turns += x.an.turns; A.chosenMiss += x.an.chosenMiss; A.marks += x.an.marks; A.canvasMiss += x.an.canvasMiss;
+      if (!x.turns.length) S.failed.push([c.id, c.title, '讀不到任何內容']);
+      else if (!hasText(x.turns)) S.failed.push([c.id, c.title, `${x.turns.length} 回合但文字全空（可能改版）`]);
+      else if (x.an.canvasMiss) { A.canvasMissChats.push(c.title); S.failed.push([c.id, c.title, `[改版?] 回答提到 ${x.an.marks} 個 Canvas，其中 ${x.an.canvasMiss} 個抓不到內容`]); }
+      else await idbPut({ ...c, more: x.more, turns: x.turns });
+    } catch (e) { S.failed.push([c.id, c.title, e.message]); } S.done++; await sleep(800); } };
+    await Promise.all([worker(), worker()]);   // 兩條同時讀，實測 0 次 429
+    // 失敗太多也算異常：超過 1/5 就標示出來，不要當成正常完成
+    const A = S.anomaly;
+    if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length}/${todo.length} 篇失敗，比例過高（可能改版），先別上傳`;
+    else if (A.turns && A.chosenMiss > A.turns * 0.05) S.status = `error: ${A.chosenMiss}/${A.turns} 回合對不到畫面上那個回答（t[3][3] 可能改版），先別上傳`;
+    else if (A.canvasMissChats.length) S.status = `error: ${A.canvasMissChats.length} 篇的 Canvas 抓不到內容（c[30] 可能改版），先別上傳；看 failed 裡標 [改版?] 的`;
+    else S.status = 'done';
+  } catch (e) { S.status = 'error: ' + e.message; }
+})();
+
+// 打包：只包這次 todo 的對話 → gzip → base64，切成 240,000 字一段（遠端工具單次輸出上限約 262KB）
+window.__gemPackAll = async () => {
+  const want = new Set(window.__gem.todoIds || []);
+  const all = (await idbAll()).filter(x => want.has(x.id));
+  const json = JSON.stringify({ total: all.length, data: all });
+  const gz = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  const u8 = new Uint8Array(gz); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  window.__gemB64 = btoa(bin); window.__CH = 240000;
+  window.__gemTag = 'gem-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14);   // 批次標籤：避免跟之前的分段混在一起
+  return { chats: all.length, chars: json.length, b64: window.__gemB64.length, chunks: Math.ceil(window.__gemB64.length / window.__CH), tag: window.__gemTag };
+};
+window.__gemChunk = i => 'CHUNK:' + window.__gemTag + ':' + i + '|' + window.__gemB64.slice(i * window.__CH, (i + 1) * window.__CH);
+'started v2.2: 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';
