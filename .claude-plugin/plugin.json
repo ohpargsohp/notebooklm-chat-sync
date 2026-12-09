@@ -1,6 +1,6 @@
 {
   "name": "notebooklm-chat-sync",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "Incrementally sync Claude, ChatGPT, and Gemini conversations into Google NotebookLM with pre-flight browser self-tests, GenUI/markup linting, cross-source deduplication, IndexedDB slimming & rate-limit cooldown, AI classification review, and safe source replacement.",
   "author": {
     "name": "Gregory"

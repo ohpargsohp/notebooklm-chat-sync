@@ -1,6 +1,6 @@
 # NotebookLM Chat Sync
 
-[![Release: v3.4.0](https://img.shields.io/badge/Release-v3.4.0-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release: v3.4.1](https://img.shields.io/badge/Release-v3.4.1-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![Claude Plugin](https://img.shields.io/badge/Claude-Plugin%20%2F%20Skill-D97757.svg)](.claude-plugin/plugin.json)
@@ -13,7 +13,15 @@ An open-source incremental sync pipeline and Claude Plugin / Skill that archives
 
 ---
 
-## What's New in v3.4.0
+## What's New in v3.4.1
+
+- **Safe Cross-Source Duplicate Cleanup (`remove-dupes`)**:
+  - New `python claude_sync.py remove-dupes <ids.txt> [--yes]` command removes confirmed cross-platform duplicate sources from NotebookLM **one by one** (dry run by default; requires explicit `--yes`).
+  - Records an audit entry in ledger `history` and marks deleted duplicates as `removed_dupe` so subsequent syncs skip them automatically — while still surfacing them as `CHANGED` if the conversation is later updated.
+- **True vs. Diverged Duplicate Guidance**:
+  - Updated `SKILL.md` / `SKILL.zh-TW.md` to distinguish true duplicates (≤ 500 chars diff, such as attachment names/formatting) from diverged copies (> 500 extra chars where chatting continued on another platform, kept by default).
+
+### Highlights from v3.4.0
 
 - **Shared Web-UI Markup Cleanup & Pre-Upload Linter (`claude_sync.py` 2.6)**:
   - Strips ChatGPT/Gemini GenUI tags (`<box>`, `<Cite/>`, `{#each}`, `<table-row>`, `<CodeBlock>`) and invisible private-use citation glyphs (`U+E200..U+E206`) while leaving fenced ```` ``` ```` code blocks untouched.
@@ -89,13 +97,13 @@ flowchart LR
 ```text
 notebooklm-chat-sync/
 ├── .claude-plugin/
-│   └── plugin.json                        # Claude Plugin manifest (v3.4.0)
+│   └── plugin.json                        # Claude Plugin manifest (v3.4.1)
 ├── skills/
 │   └── notebooklm-chat-sync/
 │       ├── SKILL.md                       # Complete Agent runbook, safety rules & recovery SOP (English)
 │       ├── SKILL.zh-TW.md                 # Complete Agent runbook (Traditional Chinese)
 │       └── scripts/
-│           ├── claude_sync.py             # Core CLI v2.6 (doctor, init, rebuild-ledger, lint, dupes, plan, assign, upload, pending, delete-pending)
+│           ├── claude_sync.py             # Core CLI v2.6 (doctor, init, rebuild-ledger, lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending)
 │           ├── gemini_snippet.js          # Gemini extractor v2.3 (CFG, 11-point self-test, Canvas/chosen checks, IndexedDB, #PAD)
 │           ├── gemini_sync.py             # Gemini -> standard JSON converter v1.1 (Canvas dedup, shared clean_markup)
 │           ├── export_snippet.js          # Claude extractor v2.1 (CFG, 7-point self-test, IndexedDB, #PAD)
@@ -175,9 +183,11 @@ python claude_sync.py upload standard_gemini.json standard_gemini.assign.json --
 python claude_sync.py upload standard_gemini.json standard_gemini.assign.json
 # Use --reupload id1,id2,... to refresh already-uploaded sources after converter upgrades
 
-# 9. Review and safely delete superseded old sources one by one
+# 9. Review and safely delete superseded old sources or confirmed cross-source duplicates
 python claude_sync.py pending
 python claude_sync.py delete-pending
+python claude_sync.py remove-dupes dupe_ids.txt        # dry run first
+python claude_sync.py remove-dupes dupe_ids.txt --yes  # delete one-by-one and mark removed_dupe
 ```
 
 ---

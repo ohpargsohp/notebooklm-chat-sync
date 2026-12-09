@@ -131,6 +131,8 @@ Try in this order:
    - `lint` scans outside ```` ``` ```` code fences for leftover GenUI tags, template syntax, and private-use citation marks. Flags any chat with ≥ 5 hits and exits non-zero if > 2% of conversations are flagged.
 2. **Plan & Cross-Source Dedup**: Run `python claude_sync.py plan <standard.json>` to compute `NEW` / `CHANGED` / `UNCHANGED` and generate `.assign.json`.
    - When syncing ≥ 2 AI platforms, run **`python claude_sync.py dupes <current.json> <other.json> ...`** to detect cross-platform duplicates (compares first 600 normalized body characters, outputs `<file>.dupes.json`) and ask the user whether to keep both, skip duplicates, or remove the other copy.
+   - **Distinguish true duplicates from diverged copies**: Matching opening text does not guarantee identical endings. Compare unique trailing text: differences ≤ 500 chars (e.g., attachment names or minor formatting) count as true duplicates; copies with > 500 extra chars (e.g., continued in the other AI) should be listed for the user and kept by default.
+   - **Removing confirmed duplicates (`remove-dupes`)**: After explicit user approval, run `python claude_sync.py remove-dupes <ids.txt>` (defaults to dry run), then re-run with `--yes`. Sources are deleted one by one and marked `removed_dupe` in the ledger so future syncs skip them unless the chat is updated later (which triggers `CHANGED`).
    - **Stop and inspect if `NEW` or `CHANGED` spikes into dozens or hundreds**: Platforms occasionally batch-reset timestamps, or a batch of chats may have been imported from another AI platform.
 3. **Classify**: Inspect each `NEW` chat's title and opening user message semantically (never rely on keyword rules) and write `classification.json` (`{chat_id: notebook_title}`).
    - Blank, trivial, exploratory custom-GPT ("what can you do?") chats, or unwanted chats → `"（建議不匯入）"`.
@@ -255,7 +257,7 @@ Use directly for shared notebooks, or replace the prefix per platform (e.g., `Ge
 
 | Script | Version | Target Location | Purpose |
 | :--- | :---: | :--- | :--- |
-| `claude_sync.py` | 2.6 | `<root>/sync/` | Core engine (`doctor`, `init`, `rebuild-ledger`, `known`, `import-official`, **`lint`**, **`dupes`**, `plan`, `assign`, `upload` with `--limit` / `--reupload` / auto-lint, `pending`, `delete-pending`) + shared `clean_markup()` |
+| `claude_sync.py` | 2.6 | `<root>/sync/` | Core engine (`doctor`, `init`, `rebuild-ledger`, `known`, `import-official`, **`lint`**, **`dupes`**, **`remove-dupes`**, `plan`, `assign`, `upload` with `--limit` / `--reupload` / auto-lint, `pending`, `delete-pending`) + shared `clean_markup()` |
 | `export_snippet.js` | 2.1 | `<root>/sync/` | Claude browser extractor (`CFG`, 7-point self-test, IndexedDB, `#PAD` chunking) |
 | `chatgpt_sync.py` | 1.2 | `<root>/sync/` | ChatGPT export/browser payload → standard format (shared GenUI & inline-mark cleanup) |
 | `chatgpt_snippet.js` | 1.2 | `<root>/sync/` | ChatGPT browser extractor (`CFG`, 6-point self-test, 429 auto-cooldown, on-the-fly slimming, pack tracking, `#PAD` chunking) |

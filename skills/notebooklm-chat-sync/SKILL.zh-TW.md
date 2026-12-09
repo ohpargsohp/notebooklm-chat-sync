@@ -108,6 +108,8 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
    - 實測 2026-12-08（ChatGPT 551 篇）：沒清 GenUI 時 150 篇（27%）；清了 GenUI 還有 85 篇（15%，看不見的引用符號）；兩種都清完 0 篇。
 2. **規劃**：`python claude_sync.py plan <標準格式.json>` → 列出 NEW／CHANGED／UNCHANGED，產生 `.assign.json`。
    - **跨來源重複檢查**：同步過兩個以上的來源時，跑 `python claude_sync.py dupes <這次的標準格式.json> <其他來源的標準格式.json> …`。它比對對話開頭 600 字（去掉標題、時間、說話者標籤），一樣的列出來並存成 `<檔名>.dupes.json`。有重複就問使用者：兩邊都留、這次跳過、還是刪掉另一邊（刪要另外問）。
+   - **「重複」要再分兩種**：開頭一樣，不代表後面一樣。比對時看副本裡有多少字是另一邊沒有的：只差附件檔名、幾行排版（500 字以內）的算真重複；多出 500 字以上的（例如在另一個 AI 裡又接著聊）要列給使用者看，預設留著。實測 2026-12-08：487 篇裡 441 篇完全相同、38 篇只差小地方、8 篇有實質差異。
+   - 使用者同意刪副本後：`python claude_sync.py remove-dupes <ids.txt>` 先看 dry run，再加 `--yes`。它一份一份刪，並把上傳紀錄的狀態記成 `removed_dupe`，之後同步會跳過；那篇對話如果之後又更新，會被當成 CHANGED 重新傳。
    - 實測 2026-12-08：Gemini 746 篇裡有 482–487 篇跟 ChatGPT 的對話一字不差，全部是 2026-12-04 出現的。最可能是使用者把 ChatGPT 的紀錄匯入了 Gemini（推論，未跟使用者確認）。
    - **CHANGED 或 NEW 突然出現幾十、幾百篇就先停下來查**：可能是來源網站大量重設了時間戳記，也可能是使用者從別的 AI 匯入了舊紀錄。實測：Gemini 2026-12-04 一次多了約 540 篇，其中 481 篇其實是 ChatGPT 的舊對話（見上面的重複檢查）。
 3. **分類**：列出每篇 NEW 的標題和使用者第一句話，由你逐篇判斷（不要用關鍵字規則），寫成 `classification.json`：`{對話ID: 筆記本名稱}`。
@@ -300,7 +302,7 @@ description: 把 Claude、ChatGPT、Gemini（或其他 AI）的對話增量同�
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 放哪裡 | 作用 |
 |---|---|---|---|
-| `claude_sync.py` | 2.6 | `<root>\sync\` | 核心：doctor、init、rebuild-ledger、known、import-official、**lint**、**dupes**、plan、assign、upload（`--limit`、`--reupload`、上傳前自動 lint）、pending、delete-pending；網頁標記清理 `clean_markup()` 也在這裡 |
+| `claude_sync.py` | 2.6 | `<root>\sync\` | 核心：doctor、init、rebuild-ledger、known、import-official、**lint**、**dupes**、**remove-dupes**、plan、assign、upload（`--limit`、`--reupload`、上傳前自動 lint）、pending、delete-pending；網頁標記清理 `clean_markup()` 也在這裡 |
 | `export_snippet.js` | 2.1 | `<root>\sync\` | 在 claude.ai 頁面執行，抓 Claude 對話 |
 | `chatgpt_sync.py` | 1.2 | `<root>\sync\` | ChatGPT 官方匯出或瀏覽器資料 → 標準格式（清 GenUI 標記和引用符號） |
 | `chatgpt_snippet.js` | 1.2 | `<root>\sync\` | 在 chatgpt.com 頁面執行：自我檢查、限流自動休息、邊抓邊瘦身、打包追蹤 |

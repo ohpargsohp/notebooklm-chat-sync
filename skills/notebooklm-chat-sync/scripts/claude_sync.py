@@ -5,6 +5,8 @@
   plan <export.json> | assign <assign.json> <classification.json> [--create]
   upload <export.json> <assign.json> [--limit N] [--delete-old] [--reupload id1,id2] [--skip-lint]
   pending | delete-pending
+  remove-dupes <ids.txt> [--yes]                  delete the NotebookLM sources of these conversations one by one and mark
+                                                   them removed_dupe (sync skips them until they change); no --yes = dry run
 Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Data/Claude) that has a ledger.
 """
 import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections
@@ -425,7 +427,7 @@ def main():
         for x in X:
             a = A.get(x["id"]); e = idx.get(x["id"])
             if not a: continue
-            if e and x["updated_at"] <= e["snapshot_at"] and e["status"] in ("uploaded", "skipped_empty") and x["id"] not in force:
+            if e and x["updated_at"] <= e["snapshot_at"] and e["status"] in ("uploaded", "skipped_empty", "removed_dupe") and x["id"] not in force:
                 continue
             if x.get("msgs", 1) == 0:
                 ne = {"id": x["id"], "name": x["name"], "status": "skipped_empty", "snapshot_at": x["updated_at"], "via": "sync"}
@@ -474,6 +476,21 @@ def main():
             print(("REPLACED " if old else "NEW ") + titles[nb], "|", x["name"], f"({len(parts)} part)", flush=True)
         print("DONE"); return
 
+    if cmd == "remove-dupes" and len(sys.argv) > 2:
+        want = [i for i in re.split(r"[,\s]+", open(sys.argv[2], encoding="utf-8-sig").read()) if i]
+        todo = [idx[i] for i in want if i in idx and idx[i]["status"] == "uploaded"]
+        print(f"REMOVE-DUPES {len(todo)} of {len(want)} ids are uploaded ({sum(len(e.get('sources', [])) for e in todo)} sources)")
+        if "--yes" not in sys.argv:
+            for e in todo[:10]: print("WOULD DELETE", e["name"], [s["id"][:8] for s in e.get("sources", [])])
+            print("DRY RUN: add --yes after the user said yes"); return
+        n = 0
+        for e in todo:
+            gone, left = delete_each(e.get("sources", []))
+            e.setdefault("history", []).append({"deleted_at": now(), "deleted_dupe": gone})
+            if left: e["sources"] = left; print("FAIL", e["name"], len(left))
+            else: e["status"] = "removed_dupe"; e["sources"] = []; n += 1
+            save(L, LEDGER)
+        print(f"REMOVED {n}/{len(todo)} conversations"); return
     if cmd in ("pending", "delete-pending"):
         todo = [(e, s) for e in L["conversations"] for s in e.get("pending_delete", [])]
         for e, s in todo: print("PENDING", e["name"], "|", s["title"], s["id"])
