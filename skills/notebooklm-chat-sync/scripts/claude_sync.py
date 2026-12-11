@@ -294,10 +294,11 @@ LINT_RE = re.compile(
     r"|[\ue200-\ue206]|\bcite\u2060?turn\d|turn\d+(search|news|view|fetch)\d+"
     r"|googleusercontent\.com/immersive_entry_chip")
 FENCE_RE = re.compile(r"```.*?(```|\Z)", re.S)
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")   # 2026-12-11: discussing `<box>` in inline code was flagged as leftover markup
 def lint_scan(X, min_hits=5):
     bad = []
     for x in X:
-        t = FENCE_RE.sub("", x.get("text") or "")
+        t = INLINE_CODE_RE.sub("", FENCE_RE.sub("", x.get("text") or ""))   # a chat that DISCUSSES `<box>` is not leftover markup
         hits = [m.group(0) for m in LINT_RE.finditer(t)]
         if len(hits) >= min_hits: bad.append((x, hits))
     return bad

@@ -128,7 +128,7 @@ Try in this order:
 ## Shared Pipeline (Once Raw Data Is in `<root>/exports/<source>/`)
 
 1. **Normalize & Lint**: Run `python <source>_sync.py import <file>` (skip for Claude browser exports, which already output standard format), then `stats`, then **`python claude_sync.py lint <standard.json>`**.
-   - `lint` scans outside ```` ``` ```` code fences for leftover GenUI tags, template syntax, and private-use citation marks. Flags any chat with ≥ 5 hits and exits non-zero if > 2% of conversations are flagged.
+   - `lint` scans outside ```` ``` ```` code fences and single-backtick inline code (e.g. `` `<box>` ``) for leftover GenUI tags, template syntax, and private-use citation marks — preventing false positives when a chat merely *discusses* those tags (especially impactful in small incremental batches). Flags any chat with ≥ 5 hits and exits non-zero if > 2% of conversations are flagged.
 2. **Plan & Cross-Source Dedup**: Run `python claude_sync.py plan <standard.json>` to compute `NEW` / `CHANGED` / `UNCHANGED` and generate `.assign.json`.
    - When syncing ≥ 2 AI platforms, run **`python claude_sync.py dupes <current.json> <other.json> ...`** to detect cross-platform duplicates (compares first 600 normalized body characters, outputs `<file>.dupes.json`) and ask the user whether to keep both, skip duplicates, or remove the other copy.
    - **Distinguish true duplicates from diverged copies**: Matching opening text does not guarantee identical endings. Compare unique trailing text: differences ≤ 500 chars (e.g., attachment names or minor formatting) count as true duplicates; copies with > 500 extra chars (e.g., continued in the other AI) should be listed for the user and kept by default.

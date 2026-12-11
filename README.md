@@ -1,6 +1,6 @@
 # NotebookLM Chat Sync
 
-[![Release: v3.4.1](https://img.shields.io/badge/Release-v3.4.1-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release: v3.4.2](https://img.shields.io/badge/Release-v3.4.2-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![Claude Plugin](https://img.shields.io/badge/Claude-Plugin%20%2F%20Skill-D97757.svg)](.claude-plugin/plugin.json)
@@ -13,7 +13,12 @@ An open-source incremental sync pipeline and Claude Plugin / Skill that archives
 
 ---
 
-## What's New in v3.4.1
+## What's New in v3.4.2
+
+- **Fix Inline-Code False Positives in `lint` (`claude_sync.py`)**:
+  - `lint_scan()` now ignores single-backtick inline code (e.g., `` `<box>` ``) in addition to fenced ```` ``` ```` code blocks, preventing conversations that *discuss* markup tags from falsely tripping the 2% lint threshold (especially in small incremental sync batches), while preserving full detection of real leftover markup.
+
+### Highlights from v3.4.1
 
 - **Safe Cross-Source Duplicate Cleanup (`remove-dupes`)**:
   - New `python claude_sync.py remove-dupes <ids.txt> [--yes]` command removes confirmed cross-platform duplicate sources from NotebookLM **one by one** (dry run by default; requires explicit `--yes`).
@@ -97,7 +102,7 @@ flowchart LR
 ```text
 notebooklm-chat-sync/
 ├── .claude-plugin/
-│   └── plugin.json                        # Claude Plugin manifest (v3.4.1)
+│   └── plugin.json                        # Claude Plugin manifest (v3.4.2)
 ├── skills/
 │   └── notebooklm-chat-sync/
 │       ├── SKILL.md                       # Complete Agent runbook, safety rules & recovery SOP (English)
