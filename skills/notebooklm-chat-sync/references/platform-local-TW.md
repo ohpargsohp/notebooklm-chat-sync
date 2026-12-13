@@ -7,7 +7,7 @@
 | SKILL.md 說的能力 | 在這裡用什麼 |
 |---|---|
 | 在使用者電腦執行指令 | 平台本身的終端機／指令工具 |
-| 在已登入的頁面跑 JS | 平台的瀏覽器工具（如果它能在**使用者已登入**的頁面執行自訂 JS）；不行就請使用者自己貼到 Console（見下面 B） |
+| 在已登入的頁面跑 JS | 平台的瀏覽器工具（如果它能在**使用者已登入**的頁面執行自訂 JS，方式 A）；不行的話，agent 能加 MCP 伺服器就用 Chrome DevTools MCP（方式 A2）；都不行就請使用者自己貼到 Console（方式 B） |
 | 檔案從瀏覽器到 Python | 腳本自己下載 → `python claude_sync.py find-download <來源>` |
 | 問使用者 | 平台的提問介面；沒有就用文字問，等他回答再往下 |
 | 排程回來驗收 | 平台有排程功能就用（內容只寫事實，見鐵則 16）；沒有就告訴使用者：「之後回來說『看上傳進度』，我會跑 `bg-status`。」 |
@@ -18,7 +18,8 @@
    → 產生 `<root>/scratch/<來源>_snippet_ready.js`（已經填好「哪些已經傳過」、包好 `{ }`、跑完會自己下載）。
 2. 在**使用者已登入**的頁面執行這個檔案的全部內容，二選一：
    - **A. 平台的瀏覽器工具能在已登入頁面跑 JS**：讓它執行整個檔案內容。可以的話，之後讀 `window.__cl`／`__gpt`／`__gem` 的 `status` 看進度。
-   - **B. 不行（或使用者比較放心自己來）**：請使用者自己貼。步驟用白話講給他聽：
+   - **A2. agent 能加 MCP 伺服器**：透過 Chrome DevTools MCP 操作 Chrome，見下面「方式 A2」。用模式 2 可以完全自動。
+   - **B. 都不行（或使用者比較放心自己來）**：請使用者自己貼。步驟用白話講給他聽：
      1. 用平常的 Chrome（或 Edge）打開 claude.ai／chatgpt.com／gemini.google.com，確認已登入。
      2. 打開 `<來源>_snippet_ready.js`，全選、複製。
      3. 在那個分頁按 F12 → 「Console」分頁。第一次貼程式碼時，Chrome 會要求先輸入 `allow pasting` 再按 Enter。
@@ -29,6 +30,29 @@
 4. `python claude_sync.py find-download <來源>`：從下載資料夾找到最新的檔，複製到 `<root>/exports/<來源>/`，比對 SHA256，告訴你下一步指令。找不到時：檔案可能還沒下載完，或瀏覽器存到別的地方，用 `--dir <資料夾>` 指給它。
 5. 接著照 SKILL.md 的共用流程（轉換 → lint → plan → 分類確認 → 上傳）。
 
+## 方式 A2：Chrome DevTools MCP（任何能加 MCP 伺服器的本機 agent）
+Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent 一個 `evaluate_script` 工具，可以在 Chrome 頁面裡執行一個函式。需要 Node.js（`npx`）和 Chrome 144 以上。腳本要產生成函式版：`python claude_sync.py snippet <來源> --auto-download --as-function` → `<root>/scratch/<來源>_snippet_fn.js`，輸出裡還會附一個 `poll_function`。
+
+有兩種連法，先問使用者要哪一種：
+
+| | 模式 1：使用者自己的 Chrome（`--autoConnect`） | 模式 2：同步專用的 Chrome（`--browser-url`） |
+|---|---|---|
+| 登入 | 本來就有（使用者平常用的 Chrome） | 使用者在那個視窗自己登入一次，之後會保留 |
+| 每次執行 | **每次建立新的除錯連線，Chrome 都會請使用者按允許。** 這是 Chrome 的安全設計，絕對不要想辦法避開 | 不會跳視窗，可以完全自動 |
+| 連線期間 agent 碰得到什麼 | 使用者平常 Chrome 裡所有分頁和網站（網銀、公司系統…） | 只有這個設定檔，裡面只登入了 AI 網站 |
+| 風險 | 低：每次連線都要使用者點一下 | 同步用的 Chrome 開著時，這台電腦上任何程式都能控制它。這個設定檔只拿來同步，用完就關掉 |
+
+**模式 1 設定**：在 Chrome 打開 `chrome://inspect/#remote-debugging` 並啟用；MCP 伺服器參數 `["chrome-devtools-mcp@latest", "--autoConnect"]`。2026-12-13 實測（Antigravity，Windows）：伺服器找得到 Chrome，接著等使用者按允許；沒人按「允許」的話，大約 60 秒後連線逾時（那個對話框可能被其他視窗蓋住）。
+
+**模式 2 設定**（Chrome 不允許在使用者的預設設定檔開遠端除錯，所以要用另一個設定檔）：
+1. `python claude_sync.py sync-chrome` 會用 `<root>/chrome-sync-profile` 這個設定檔啟動 Chrome，遠端除錯開在 `127.0.0.1:9222`（要換就用 `--port`），並印出 MCP 參數 `["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]`。
+2. 只有第一次：使用者**自己**在那個視窗登入 gemini.google.com／chatgpt.com／claude.ai。不要替他輸入密碼。網站如果跳出人機驗證，由使用者自己完成，絕對不要想辦法繞過（鐵則 7）。
+3. 每次執行：`sync-chrome`（已經開著就沿用）→ 下面的步驟 → `python claude_sync.py sync-chrome --stop`。
+
+**執行（兩種模式都一樣）**：在來源網站開一個分頁或選取現有分頁（`new_page`／`select_page`）→ 用 `evaluate_script` 執行整個 `_snippet_fn.js`（它會馬上回傳 `started …`，工作在頁面裡繼續跑）→ 每 30–60 秒用 `poll_function` 執行一次 `evaluate_script`，直到 `status` 開頭是 `done`、`paused` 或 `error`（遇到 `error` 就停，照 `sources-TW.md` 的「網頁改版時」處理）→ `find-download <來源>`。不要透過工具把資料傳回來：一次匯出可能超過 10 MB，所以讓腳本自己下載。如果 `find-download` 找不到檔案，問使用者那個 Chrome 把下載存在哪裡，再用 `--dir` 指定。
+
+狀態：模式 1 的連線實測到跳出允許視窗為止；`--as-function` 和 `sync-chrome` 在 Linux 用假的程式測過（2026-12-14）。兩種模式都還沒有跑過完整的同步；模式 2 各網站會不會保留登入是推論。
+
 **安全說明（跟使用者講清楚）**：腳本用的是那個網站自己的內部 API，在使用者自己的瀏覽器、自己的登入狀態下讀他自己的對話，結果只存成他電腦上的檔案，不會送到別的地方。腳本是開放的文字檔，使用者可以先打開看。
 
 ## 各平台備註（未實測的都標了，第一次用請先做 SKILL.md 第 0 步 k 的冒煙測試）
@@ -36,7 +60,7 @@
 - 安裝位置：專案層級 `<專案>/.agents/skills/notebooklm-chat-sync/`（舊版也認 `.agent/skills/`）。全域位置官方文件寫法不一致：`~/.gemini/antigravity/skills/` 和 `~/.gemini/config/skills/` 都出現過。**驗證方法**：放好之後問 agent「列出你可用的 skills」，看有沒有 `notebooklm-chat-sync`。
 - 用 skills CLI 安裝（2026-12-13 實測，Windows、skills CLI 1.10.1）：`npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` 把整個資料夾（含 `scripts/`、`references/`）裝到 `~/.gemini/config/skills/`，開新的 Antigravity 對話就列得出這個 skill。Windows 上要加 `--copy`（有人回報捷徑方式在 Windows 上不能用）。沒加 `-g` 會裝在目前所在的資料夾。
 - 如果 `nlm` 報 `uv trampoline failed to canonicalize script path`，最可能是它在 Windows 上透過 Claude 桌面版安裝的（見 `platform-claude-TW.md`「Windows：Claude 桌面版是 MSIX 程式」），`doctor` 會說怎麼處理。這不是登入問題：不要更新登入，也不要用 `--force` 重裝（2026-12-13 實測）。
-- 瀏覽器：`/browser` 子 agent 會操作本機 Chrome，能在頁面執行自訂 JS，但預設每次都要使用者核准（設定裡的 Browser JavaScript Execution Policy）。它開的 Chrome 不一定有使用者的登入（推論）：自我檢查第 1 項（登入）沒過就改走 B。
+- 瀏覽器（2026-12-13 實測，Windows 版 Antigravity App）：內建瀏覽器用的是另一個設定檔，沒有使用者的登入；瀏覽器代理也不能在頁面執行自訂 JS，所以方式 A 在這裡行不通。請用方式 A2（Antigravity App 可以加 MCP 伺服器，加上 `chrome-devtools-mcp` 後不用重開就生效）或方式 B。Antigravity IDE 的文件提到一個「Browser JavaScript Execution」設定，每次執行前會先問，這個版本沒測過。
 
 ### ChatGPT Work（ChatGPT 桌面版）
 - **只有「本機（Local）模式」能用**：雲端 Work 和網頁版碰不到使用者的電腦、檔案和 nlm，這個 skill 在那裡跑不起來，要直接跟使用者說明。

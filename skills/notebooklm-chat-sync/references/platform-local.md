@@ -7,7 +7,7 @@ This is simpler than the Claude cloud: **no chunked return, and no writing files
 | Capability named in SKILL.md | What to use here |
 |---|---|
 | Run commands on the user's computer | The platform's own terminal / command tool |
-| Run JS in a signed-in page | The platform's browser tool, if it can run custom JS in a page **where the user is signed in**; otherwise ask the user to paste the script into the Console themselves (option B below) |
+| Run JS in a signed-in page | The platform's browser tool, if it can run custom JS in a page **where the user is signed in** (option A); otherwise Chrome DevTools MCP if the agent can add MCP servers (option A2); otherwise the user pastes the script into the Console (option B) |
 | Get the file from the browser to Python | The script downloads it → `python claude_sync.py find-download <source>` |
 | Ask the user | The platform's question UI; if there is none, ask in plain text and wait for the answer |
 | Schedule a follow-up check | Use the platform's scheduling feature if it has one (facts only; see rule 16). If not, tell the user: "Come back later and say 'check the upload progress', and I'll run `bg-status`." |
@@ -18,7 +18,8 @@ This is simpler than the Claude cloud: **no chunked return, and no writing files
    → writes `<root>/scratch/<source>_snippet_ready.js` (already filled in with what has been uploaded before, wrapped in `{ }`, and set to download its own result when finished).
 2. Run the whole content of that file in a page **where the user is signed in**, in one of two ways:
    - **A. The platform's browser tool can run JS in a signed-in page**: have it run the whole file. If possible, read `status` on `window.__cl` / `__gpt` / `__gem` afterwards to follow progress.
-   - **B. It can't (or the user prefers to do it themselves)**: ask the user to paste it. Walk them through it in plain words:
+   - **A2. The agent can add MCP servers**: drive Chrome through Chrome DevTools MCP; see "Option A2" below. Fully automatic in mode 2.
+   - **B. Neither works (or the user prefers to do it themselves)**: ask the user to paste it. Walk them through it in plain words:
      1. Open claude.ai / chatgpt.com / gemini.google.com in their usual Chrome (or Edge) and make sure they are signed in.
      2. Open `<source>_snippet_ready.js`, select all, and copy.
      3. In that tab press F12 → the "Console" tab. The first time code is pasted, Chrome asks you to type `allow pasting` and press Enter.
@@ -29,6 +30,29 @@ This is simpler than the Claude cloud: **no chunked return, and no writing files
 4. `python claude_sync.py find-download <source>`: finds the newest file in the Downloads folder, copies it to `<root>/exports/<source>/`, compares SHA256 and tells you the next command. If nothing is found, the download may not be finished yet, or the browser saves somewhere else: point it there with `--dir <folder>`.
 5. Continue with the shared workflow in SKILL.md (convert → lint → plan → classification review → upload).
 
+## Option A2: Chrome DevTools MCP (any local agent that can add MCP servers)
+Chrome DevTools MCP (`chrome-devtools-mcp`, by the Chrome team) gives the agent an `evaluate_script` tool that runs a function in a Chrome page. It needs Node.js (`npx`) and Chrome 144 or newer. Generate the script in function form: `python claude_sync.py snippet <source> --auto-download --as-function` → `<root>/scratch/<source>_snippet_fn.js`, plus a `poll_function` in the output.
+
+Two ways to connect; ask the user which they want:
+
+| | Mode 1: the user's own Chrome (`--autoConnect`) | Mode 2: a sync-only Chrome (`--browser-url`) |
+|---|---|---|
+| Sign-in | Already there (the user's everyday Chrome) | The user signs in once in that window; it is kept |
+| Per run | **Chrome asks the user to allow every new debugging connection.** This prompt is a Chrome security feature: never try to avoid it | No prompt: fully automatic |
+| What the agent can reach while connected | Every tab and site in the user's everyday Chrome (bank, work…) | Only that profile, which holds just the AI sites |
+| Risk | Low: each connection needs the user's click | While the sync Chrome runs, any program on this computer can control it. Use that profile for syncing only, and stop it afterwards |
+
+**Mode 1 setup**: in Chrome open `chrome://inspect/#remote-debugging` and enable it; MCP server args `["chrome-devtools-mcp@latest", "--autoConnect"]`. Tested 2026-12-13 (Antigravity, Windows): the server found Chrome and then waited for the user's click; a connection attempt times out after about 60 seconds if nobody clicks "Allow" (the dialog can be hidden behind other windows).
+
+**Mode 2 setup** (Chrome refuses remote debugging on the user's default profile, so this uses a separate one):
+1. `python claude_sync.py sync-chrome` starts Chrome with the profile `<root>/chrome-sync-profile` and remote debugging on `127.0.0.1:9222` (`--port` to change), and prints the MCP args `["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]`.
+2. First time only: the user signs in to gemini.google.com / chatgpt.com / claude.ai **in that window, themselves**. Do not type passwords for them. If a site shows a human check, the user solves it; never try to get around it (rule 7).
+3. Each run: `sync-chrome` (reuses a running one) → steps below → `python claude_sync.py sync-chrome --stop`.
+
+**Run (both modes)**: open or select a tab on the source site (`new_page` / `select_page`) → `evaluate_script` with the whole `_snippet_fn.js` as the function (it returns `started …` at once and keeps working in the page) → every 30–60 s `evaluate_script` with `poll_function` until `status` starts with `done`, `paused` or `error` (stop on `error` and follow "When the site changes" in `sources.md`) → `find-download <source>`. Do not return the data through the tool: an export can be over 10 MB, so the script downloads it. If `find-download` finds nothing, ask where that Chrome saves downloads and pass `--dir`.
+
+Status: Mode 1 connection tested up to the permission prompt; `--as-function` and `sync-chrome` tested on Linux with stubs (2026-12-14). A full sync through either mode is not tested yet, and whether the sites keep the sign-in in mode 2 is inferred.
+
 **Safety note (explain this to the user)**: the script uses the site's own internal API to read the user's own chats in their own browser, under their own sign-in, and saves the result only as a file on their computer; nothing is sent anywhere else. The script is a plain, readable text file the user can open and inspect first.
 
 ## Platform notes (untested items are marked; on first use run the smoke test in SKILL.md Step 0, item k)
@@ -36,7 +60,7 @@ This is simpler than the Claude cloud: **no chunked return, and no writing files
 - Install location: project level `<project>/.agents/skills/notebooklm-chat-sync/` (older versions also read `.agent/skills/`). The official docs are inconsistent about the global location: both `~/.gemini/antigravity/skills/` and `~/.gemini/config/skills/` have appeared. **How to verify**: after installing, ask the agent "list the skills you can use" and check that `notebooklm-chat-sync` appears.
 - Install with the skills CLI (tested 2026-12-13, Windows, skills CLI 1.10.1): `npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` put the whole folder (including `scripts/` and `references/`) in `~/.gemini/config/skills/`, and a new Antigravity conversation listed the skill. Use `--copy` on Windows (links into the skills folder are reported not to work there). Without `-g` it installs into the current folder.
 - If `nlm` fails with `uv trampoline failed to canonicalize script path`, it was most likely installed through Claude Desktop on Windows (see `platform-claude.md`, "Windows: Claude Desktop is an MSIX app") and `doctor` says what to do. It is not a sign-in problem: do not refresh the sign-in or reinstall with `--force` (tested 2026-12-13).
-- Browser: the `/browser` subagent drives a local Chrome and can run custom JS in a page, but by default asks the user to approve each run (the Browser JavaScript Execution Policy setting). The Chrome it opens may not have the user's sign-ins (inferred): if self-test item 1 (sign-in) fails, use option B.
+- Browser (tested 2026-12-13, Antigravity app on Windows): its built-in browser uses a separate profile without the user's sign-ins, and its browser agent cannot run custom JS in a page, so option A does not work there. Use option A2 (the Antigravity app can add MCP servers and picked up `chrome-devtools-mcp` without a restart) or option B. The Antigravity IDE documents a "Browser JavaScript Execution" setting that asks before each run; that variant is untested.
 
 ### ChatGPT Work (ChatGPT desktop)
 - **Only Local mode works**: cloud Work and the web app cannot reach the user's computer, files or nlm, so this skill cannot run there; tell the user directly.

@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.0.1"
+  version: "4.1.0"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.0.1，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.1.0，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -46,7 +46,7 @@ metadata:
 
 | 段 | 在哪裡 | 做什麼 | 用的檔案 |
 |---|---|---|---|
-| 1 抓取 | 使用者已登入的瀏覽器 | 用網頁自己的內部 API 只抓 NEW + CHANGED | `claude_sync.py snippet` 產生的腳本（細節 `references/sources.md`） |
+| 1 抓取 | 使用者已登入的瀏覽器（agent 的瀏覽器工具、Chrome DevTools MCP，或使用者自己貼到 Console） | 用網頁自己的內部 API 只抓 NEW + CHANGED | `claude_sync.py snippet` 產生的腳本（細節 `references/sources.md`） |
 | 2 搬運 | 瀏覽器 → 使用者電腦 | 本機平台：腳本自己下載 → `find-download`；Claude 雲端：分段回傳 | 看你的 `platform-*.md` |
 | 3 轉換 | 使用者電腦 | 轉成標準格式 | `chatgpt_sync.py import`／`gemini_sync.py import`（Claude 的已是標準格式） |
 | 4 分類確認 | agent + 使用者 | 逐篇分類，做成試算表給使用者確認 | `build_review_xlsx.py`、`claude_sync.py assign` |
@@ -115,7 +115,7 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.9.2 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、upload、pending、delete-pending、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `claude_sync.py` | 2.9.3 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、upload、pending、delete-pending、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
 | `chatgpt_sync.py` | 1.3 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
 | `gemini_sync.py` | 1.2 | Gemini 瀏覽器資料 → 標準格式 |
 | `export_snippet.js` | 2.2 | 在 claude.ai 執行，抓 Claude 對話 |

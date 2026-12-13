@@ -1,9 +1,15 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.2
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.3
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
-  snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only]
+  snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
                                                    write the browser script with KNOWN already filled in
                                                    -> <root>/scratch/<source>_snippet_ready.js (run it in the logged-in page)
+                                                   --as-function (2.9.3): <source>_snippet_fn.js, one async function for a
+                                                   "run a function in the page" tool (Chrome DevTools MCP evaluate_script)
+  sync-chrome [--port 9222] [--chrome PATH] | sync-chrome --stop
+                                                   (2.9.3) start / stop a Chrome with its own sync-only profile
+                                                   (<root>/chrome-sync-profile) and remote debugging on 127.0.0.1:<port>,
+                                                   for Chrome DevTools MCP --browser-url (no per-connection prompt)
   find-download <claude|chatgpt|gemini> [--dir D] [--since-min 240]
                                                    newest file the snippet downloaded -> <root>/exports/<source>/ (+ sha256)
   doctor | init [--root DIR] | rebuild-ledger [--root DIR] [--force] | known | import-official <zip|json>
@@ -26,7 +32,7 @@ Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Da
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob
-VERSION = "2.9.2"
+VERSION = "2.9.3"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -620,6 +626,7 @@ def bg_stop(name):
 # ---------- 2.8: browser snippets for agents that can't return data in chunks (Antigravity, ChatGPT Work, a user's own Console) ----------
 SNIPPETS = {"claude": ("export_snippet.js", "claude_sync_"), "chatgpt": ("chatgpt_snippet.js", "chatgpt_sync_"),
             "gemini": ("gemini_snippet.js", "gemini_sync_")}
+STATE_VAR = {"claude": "__cl", "chatgpt": "__gpt", "gemini": "__gem"}   # 2.9.3: progress object each snippet keeps on window
 NEXT_STEP = {"claude": "claude_sync.py plan", "chatgpt": "chatgpt_sync.py import", "gemini": "gemini_sync.py import"}
 
 def known_for(src, L):
@@ -648,10 +655,80 @@ def make_snippet(src, L):
     if "--selftest-only" in sys.argv: js = js.replace("const SELFTEST_ONLY = false;", "const SELFTEST_ONLY = true;", 1)
     out = os.path.join(paths(ROOT)["scratch"], f"{src}_snippet_ready.js"); os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh: fh.write("{\n" + js + "\n}\n")   # block scope: running it twice does not clash
-    print(json.dumps({"snippet": out, "bytes": os.path.getsize(out), "known_conversations": sum(len(v.split()) for v in K.values()),
-                      "auto_download": "--auto-download" in sys.argv, "selftest_only": "--selftest-only" in sys.argv,
-                      "run_in": {"claude": "https://claude.ai", "chatgpt": "https://chatgpt.com", "gemini": "https://gemini.google.com/app"}[src],
-                      "then": f"python claude_sync.py find-download {src}"}, ensure_ascii=False, indent=1))
+    v = STATE_VAR[src]
+    info = {"snippet": out, "bytes": os.path.getsize(out), "known_conversations": sum(len(v_.split()) for v_ in K.values()),
+            "auto_download": "--auto-download" in sys.argv, "selftest_only": "--selftest-only" in sys.argv,
+            "run_in": {"claude": "https://claude.ai", "chatgpt": "https://chatgpt.com", "gemini": "https://gemini.google.com/app"}[src],
+            "then": f"python claude_sync.py find-download {src}"}
+    if "--as-function" in sys.argv:
+        # 2.9.3: tools such as Chrome DevTools MCP's evaluate_script take one function, not a script. Same code, wrapped in an
+        # async function whose return value is the snippet's own "started …" line. The work keeps running in the page after it returns.
+        lines = js.rstrip().split("\n")
+        i = max(k for k, ln in enumerate(lines) if ln.startswith("'started"))
+        lines[i] = "return " + lines[i]
+        fn = os.path.join(paths(ROOT)["scratch"], f"{src}_snippet_fn.js")
+        with open(fn, "w", encoding="utf-8") as fh: fh.write("async () => {\n" + "\n".join(lines) + "\n}\n")
+        info.update({"function": fn, "function_bytes": os.path.getsize(fn),
+                     "poll_function": (f"() => {{ const s = window.{v}; return s ? {{ status: s.status, done: s.done, "
+                                       f"todo: (s.todo || []).length, failed: (s.failed || []).length, downloaded: s.downloaded || null }} : 'not started'; }}"),
+                     "note": "pass the whole file as the function; poll every 30-60 s until status starts with done / paused / error"})
+    print(json.dumps(info, ensure_ascii=False, indent=1))
+
+def find_chrome():
+    """2.9.3: Google Chrome's executable on this OS (None if not found)."""
+    if OS == "windows":
+        c = [os.path.join(os.environ.get(e, ""), "Google", "Chrome", "Application", "chrome.exe")
+             for e in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(e)]
+    elif OS == "macos":
+        c = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+             os.path.expanduser("~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")]
+    else:
+        c = [shutil.which(n) for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")]
+    return next((x for x in c if x and os.path.exists(x)), None)
+
+def devtools_up(port):
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as r: return json.loads(r.read().decode("utf-8"))
+    except Exception: return None
+
+def sync_chrome():
+    """2.9.3: a Chrome with a profile used only for syncing (the user signs in to the AI sites there once), started with
+    remote debugging on 127.0.0.1 so Chrome DevTools MCP can attach with --browser-url and no per-connection prompt.
+    Chrome refuses remote debugging on the user's default profile (Chrome 136+), which is why this profile is separate."""
+    root = ROOT or default_new_root(); port = int(arg("--port") or 9222)
+    prof = os.path.join(root, "chrome-sync-profile"); pidf = os.path.join(root, "scratch", "sync-chrome.pid")
+    if "--stop" in sys.argv:
+        if not os.path.exists(pidf): return print(json.dumps({"stopped": False, "reason": "no sync-chrome.pid (not started by sync-chrome)"}))
+        pid = int(open(pidf).read().strip() or 0)
+        if OS == "windows": subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        else:
+            try: os.kill(pid, 15)
+            except ProcessLookupError: pass
+        os.remove(pidf)
+        return print(json.dumps({"stopped": True, "pid": pid, "devtools_still_up": bool(devtools_up(port))}))
+    up = devtools_up(port)
+    if up:
+        return print(json.dumps({"running": True, "port": port, "browser": up.get("Browser"), "profile": prof,
+                                 "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"]}, indent=1))
+    exe = arg("--chrome") or find_chrome()
+    if not exe: sys.exit("STOP: Google Chrome not found. Pass --chrome <path to chrome executable>.")
+    os.makedirs(prof, exist_ok=True); os.makedirs(os.path.dirname(pidf), exist_ok=True)
+    cmdl = [exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1", f"--user-data-dir={prof}",
+            "--no-first-run", "--no-default-browser-check", "https://gemini.google.com/app"]
+    kw = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if OS == "windows": kw["creationflags"] = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    else: kw["start_new_session"] = True
+    p = subprocess.Popen(cmdl, **kw); open(pidf, "w").write(str(p.pid))
+    for _ in range(30):
+        up = devtools_up(port)
+        if up: break
+        time.sleep(0.5)
+    print(json.dumps({"running": bool(up), "pid": p.pid, "port": port, "browser": (up or {}).get("Browser"), "profile": prof,
+                      "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"],
+                      "first_time": "the user signs in to gemini.google.com / chatgpt.com / claude.ai in THIS window themselves, once",
+                      "security": "while it runs, any program on this computer can control this Chrome: use it only for syncing, "
+                                  "and stop it afterwards (sync-chrome --stop)"}, ensure_ascii=False, indent=1))
 
 def download_dirs():
     h = os.path.expanduser("~")
@@ -698,6 +775,7 @@ def main():
     if cmd == "bg-stop" and len(sys.argv) > 2: return bg_stop(sys.argv[2])
     if cmd == "sha256" and len(sys.argv) > 2: return sha256(sys.argv[2:])
     if cmd == "find-download" and len(sys.argv) > 2: return find_download(sys.argv[2])
+    if cmd == "sync-chrome": return sync_chrome()
     if cmd == "nlm":
         if not NLM: sys.exit("STOP: nlm not found. Run: python claude_sync.py doctor")
         a = sys.argv[2:]

@@ -1,6 +1,6 @@
 # NotebookLM Chat Sync
 
-[![Release: v4.0.1](https://img.shields.io/badge/Release-v4.0.1-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release: v4.1.0](https://img.shields.io/badge/Release-v4.1.0-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Agent Skills](https://img.shields.io/badge/Cross--Platform-Agent%20Skill-6366f1.svg)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -45,7 +45,8 @@ This skill requires a **desktop AI agent that can run commands on your computer*
 
 ## Key Features
 
-- **Cross-Platform Agent Skill (v4.0)**: Auto-detects whether your agent runs locally or via a cloud-to-desktop bridge and adapts transfer, download, and background jobs automatically.
+- **Cross-Platform Agent Skill (v4.1)**: Auto-detects whether your agent runs locally or via a cloud-to-desktop bridge and adapts transfer, download, and background jobs automatically.
+- **Flexible Browser Automation (Built-in, Chrome DevTools MCP, or Console)**: Supports agent browser tools, automated fetching via **Chrome DevTools MCP** (with an isolated `sync-chrome` profile or `--autoConnect`), or a simple DevTools Console paste fallback.
 - **Pre-Flight Self-Tests**: Verifies sign-in, endpoints, and response fields before fetching — stops loudly on website changes instead of uploading broken or empty chats.
 - **Crash-Resilient Fetching**: Saves each chat to browser `IndexedDB` as it goes, slims large ChatGPT payloads on the fly, and automatically cools down and retries on HTTP 429 rate limits.
 - **Quality & Duplicate Guardrails**: Built-in markup linter blocks dirty uploads automatically; cross-source duplicate detection catches chats imported across platforms; canary `--limit 3` mode lets you verify formatting before full batches.
