@@ -58,31 +58,57 @@ This skill requires a **desktop AI agent that can run commands on your computer*
 
 ## Architecture
 
+The pipeline adapts automatically to how your desktop agent runs — **Cloud + Bridge** (Claude Desktop) vs. **Local Agent** (Google Antigravity, Claude Code, Codex CLI, ChatGPT Work Local) — and merges both paths into the same local sync engine:
+
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Sources["1. Your AI Chat History"]
-        CL["Claude\n(claude.ai)"]
-        GPT["ChatGPT\n(chatgpt.com)"]
-        GEM["Gemini\n(gemini.google.com)"]
+        direction LR
+        CL["Claude (claude.ai)"]
+        GPT["ChatGPT (chatgpt.com)"]
+        GEM["Gemini (gemini.google.com)"]
     end
 
-    subgraph Agent["2. Cross-Platform Desktop Agent"]
-        EXT["Fetch & Self-Test\n(Browser / Official Export)"]
-        CLN["Normalize, Lint & Dedup\n(Unified JSON + Ledger Diff)"]
-        REV["AI Classify & User Review\n(review.xlsx Dropdowns)"]
-        UP["Background Upload & Verify\n(Canary -> Batch -> Safe Cleanup)"]
+    subgraph CloudPath["Path A: Cloud + Computer Bridge (Claude Desktop)"]
+        C1["In-App Browser JS\nSelf-Test + IndexedDB"]
+        C2["Tagged Chunked Transfer\ncollect_chunks.py -> device_commit_files"]
+        C1 --> C2
+    end
+
+    subgraph LocalPath["Path B: Local Desktop Agent (Antigravity / Claude Code / Codex / ChatGPT Work)"]
+        L1["Chrome DevTools MCP (sync-chrome / --autoConnect)\nor DevTools Console Paste"]
+        L2["Direct File Download\nclaude_sync.py find-download (No Chunking)"]
+        L1 --> L2
+    end
+
+    subgraph Core["2. Shared Local Sync Engine (claude_sync.py)"]
+        N1["Normalize, Lint & Dedup\nUnified JSON + Ledger Diff"]
+        N2["AI Classify & Review\nreview.xlsx / In-Chat Sheets"]
+        N3["Background Upload & Verify\nCanary -> Batch -> Safe Cleanup"]
+        N1 --> N2 --> N3
     end
 
     subgraph Target["3. Google NotebookLM"]
-        NB["Organized Notebooks\nSearchable · Cited · Up to Date"]
+        NB["Organized Notebooks\nSearchable · Cited · Always Up to Date"]
     end
 
-    CL --> EXT
-    GPT --> EXT
-    GEM --> EXT
-    EXT --> CLN --> REV --> UP --> NB
-    NB -. "rebuild-ledger\n(Disaster Recovery)" .-> CLN
+    Sources --> CloudPath
+    Sources --> LocalPath
+    C2 --> N1
+    L2 --> N1
+    N3 --> NB
+    NB -. "rebuild-ledger (Disaster Recovery)" .-> N1
 ```
+
+### Claude Desktop vs. Local Agents (e.g., Google Antigravity)
+
+| Aspect | Claude Desktop (Cloud + Bridge) | Local Agents (Antigravity / Claude Code / Codex) |
+| :--- | :--- | :--- |
+| **Execution Model** | Cloud agent bridged to your PC (Windows MSIX container) | Runs directly on your OS shell and filesystem |
+| **Browser Extraction** | Built-in browser JS tool (cannot download directly) | **Chrome DevTools MCP** (`sync-chrome` / `--autoConnect`) or Console paste |
+| **Data Transfer** | Gzip + Base64 chunked transfer → cloud reassembly → bridge writeback | Direct browser download → `find-download` (no chunking) |
+| **Category Review** | `review.xlsx` or in-chat Sheets editing | Local `review.xlsx` → `build_review_xlsx.py --read` |
+| **Install & Gotchas** | Upload `.zip` in Skills; install `nlm` in a normal terminal on Windows (MSIX isolation) | One-line `npx skills add ... --copy` (Antigravity) or drop into skills folder; zero MSIX issues |
 
 ---
 
