@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.3
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.4
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -32,7 +32,7 @@ Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Da
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob
-VERSION = "2.9.3"
+VERSION = "2.9.4"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -62,6 +62,23 @@ def find_nlm():
     return next((p for p in c if p and os.path.exists(p)), None)
 NLM = find_nlm()
 UV_TOOL = "notebooklm-mcp-cli"
+
+def appdata_redirect():
+    """2.9.4 (Windows): is this process's %APPDATA% silently redirected into an MSIX app's private folder?
+    Tested 2026-12-14 under Claude Desktop: the process has NO package identity (GetCurrentPackageFullName says
+    "not packaged"), yet a file written to %APPDATA% lands in %LOCALAPPDATA%\\Packages\\Claude_…\\LocalCache\\Roaming.
+    Asking Windows is therefore useless; the only reliable test is to write a tiny file and see where it lands.
+    Returns the package folder name, or None. The probe file is removed right away."""
+    if os.name != "nt" or not os.environ.get("APPDATA") or not os.environ.get("LOCALAPPDATA"): return None
+    name = f"nlm_sync_probe_{os.getpid()}.tmp"; probe = os.path.join(os.environ["APPDATA"], name)
+    try:
+        with open(probe, "w") as fh: fh.write("probe")
+        hits = glob.glob(os.path.join(os.environ["LOCALAPPDATA"], "Packages", "*", "LocalCache", "Roaming", name))
+        return hits[0].split(os.sep + "Packages" + os.sep, 1)[1].split(os.sep, 1)[0] if hits else None
+    except OSError: return None
+    finally:
+        try: os.remove(probe)
+        except OSError: pass
 
 def msix_nlm_copies():
     """2.9.2 (Windows): copies of nlm that live in an MSIX app's private AppData.
@@ -161,9 +178,20 @@ def doctor():
                         "macos": "zsh", "linux": "bash"}[OS],
          "package_managers": [m for m in ("winget", "brew", "apt-get", "dnf", "uv") if shutil.which(m)]}
     r["nlm"] = NLM
+    redirect = appdata_redirect()
+    if OS == "windows": r["appdata_redirected"] = redirect or False
     if not NLM:
-        r["fix_nlm"] = (("" if shutil.which("uv") else f"first: {install_hint('uv')}  then: ") + install_hint("nlm")
-                        + "   (ask the user before installing; --python 3.12 matters: 3.10 failed)")
+        cmd = ("" if shutil.which("uv") else f"first: {install_hint('uv')}  then: ") + install_hint("nlm")
+        if redirect:
+            # 2.9.4: anything this agent runs (any shell, any child process) writes %APPDATA% into the app's private folder,
+            # so an install from here would only work inside that app (see platform-claude.md, MSIX section).
+            r["fix_nlm"] = (f"This agent runs inside {redirect}, whose writes to %APPDATA% are redirected into its private folder, "
+                            "so do NOT install nlm from here. Ask the user to open a normal PowerShell window themselves "
+                            "(Start menu > PowerShell, not through this agent) and run: " + cmd +
+                            "   Then run doctor again. Installed that way, nlm works for every agent on this computer, "
+                            "this one included, and survives the app being reset or uninstalled.")
+        else:
+            r["fix_nlm"] = cmd + "   (ask the user before installing; --python 3.12 matters: 3.10 failed)"
     else:
         # 2.9.2: first check that nlm starts at all. Before, every failure showed up as nlm_auth_ok=false and agents
         # went off to refresh the sign-in or reinstall nlm when the real cause was the environment (see msix_nlm_copies).
@@ -193,7 +221,8 @@ def doctor():
             r["nlm_starts"] = True
             r["nlm_version"] = out.strip().splitlines()[-1][:80] if out.strip() else ""
             if msix: r["note_nlm_msix"] = ("nlm also exists in an MSIX app's private storage (nlm_msix_copies). If other agents "
-                                           "on this computer report 'canonicalize' errors, see platform-claude.md.")
+                                           "on this computer report 'canonicalize' errors, see platform-claude.md. "
+                                           "A copy installed from a normal PowerShell window works for every agent.")
             rc, out = run(["login", "--check"], timeout=120)
             r["nlm_auth_ok"] = rc == 0
             if rc != 0:

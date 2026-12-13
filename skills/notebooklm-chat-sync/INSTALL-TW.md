@@ -8,7 +8,7 @@ Syncs your Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by c
 - 一個**能在你電腦上執行指令**的桌面 AI agent：Claude 桌面版或 Claude Code、Google Antigravity、ChatGPT 桌面版的 Work（本機模式）、Codex 等。
   網頁版、純聊天或雲端執行的 agent **不能用**：上傳工具和你的 Google 登入都在你的電腦上。
 - Python 3.10 以上（沒有的話 agent 會問你要不要裝）。
-- nlm（`notebooklm-mcp-cli`）：第三方的 NotebookLM 指令列工具，會用你自己的 Google 登入（agent 會問你要不要裝）。
+- nlm（`notebooklm-mcp-cli`）：第三方的 NotebookLM 指令列工具，會用你自己的 Google 登入（agent 會問你要不要裝）。**Windows 加 Claude 桌面版**：agent 會請你自己開一般的 PowerShell 視窗執行安裝指令，因為 Claude 桌面版裝在 `AppData` 底下的東西，只有 Claude 自己看得到。這樣裝的話，你電腦上每個 AI App 都能用。
 - 已經登入 claude.ai／chatgpt.com／gemini.google.com 的 Chrome 或 Edge。
 
 ## 安裝

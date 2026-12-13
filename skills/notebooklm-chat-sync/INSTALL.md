@@ -8,7 +8,7 @@ A Traditional Chinese version of this guide is in `INSTALL-TW.md`.
 - A desktop AI agent that **can run commands on your computer**: Claude desktop or Claude Code, Google Antigravity, ChatGPT desktop's Work (local mode), Codex, and so on.
   Web apps, plain chat and agents that run in the cloud **will not work**: the upload tool and your Google sign-in live on your computer.
 - Python 3.10 or newer (if it is missing, the agent will ask before installing it).
-- nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it).
+- nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it). **Windows with Claude Desktop**: the agent will ask you to run the install command yourself in a normal PowerShell window, because anything Claude Desktop installs under `AppData` is visible only inside Claude. Installed that way, it works for every AI app on your computer.
 - Chrome or Edge, signed in to claude.ai / chatgpt.com / gemini.google.com.
 
 ## Install

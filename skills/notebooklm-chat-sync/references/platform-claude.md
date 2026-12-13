@@ -36,13 +36,16 @@ Run `python claude_sync.py snippet <claude|chatgpt|gemini>` (**without** `--auto
 ## Windows: Claude Desktop is an MSIX app (tested 2026-12-13)
 Claude Desktop for Windows is installed as an MSIX package. Every command it runs on the computer through the bridge runs inside that package's container, and Windows silently redirects whatever the container writes to `%APPDATA%` into the package's private folder `%LOCALAPPDATA%\Packages\<package>\LocalCache\Roaming\`.
 
+Tested 2026-12-14: a shell started through the bridge (Claude → cmd → node → PowerShell) reports **no package identity** (`GetCurrentPackageFullName` says "not packaged"), yet a file it writes to `%APPDATA%` lands in `Claude_…\LocalCache\Roaming\`, and inside the container both copies show up as one merged `%APPDATA%`. So asking Windows "am I packaged?" does not detect this; `doctor` writes a tiny probe file instead, removes it at once, and reports the result as `appdata_redirected`.
+
 What this does to `nlm` when it is installed from Claude (`uv tool install …`):
 - The tool environment lands in `…\LocalCache\Roaming\uv\tools\notebooklm-mcp-cli\`, while `~\.local\bin\nlm.exe` (not under `AppData`) stays on the real disk. `nlm.exe` is a small launcher with the path `%APPDATA%\uv\tools\notebooklm-mcp-cli\Scripts\python.exe` written into it.
 - Inside Claude that path resolves (the container redirects it), so everything works. Anywhere else on the same computer (Antigravity, a normal PowerShell, another agent) the path does not exist, and `nlm` fails with `uv trampoline failed to canonicalize script path`.
 - The Google sign-in is stored in `~\.notebooklm-mcp-cli\`, which is outside `AppData`, so it is shared and nobody needs to sign in again.
 
 What to do:
-- If the user wants other agents on this computer to use the skill too, install `nlm` from a **normal terminal**, not through Claude.
+- **Standard step on Windows (also for users who only use Claude)**: before the first sync, ask the user to open a normal PowerShell window themselves (Start menu → PowerShell) and install `nlm` there; `doctor`'s `fix_nlm` gives the exact command when `appdata_redirected` is set. Nothing the agent runs can do this for them: every process it starts is redirected (tested). Installed that way, `nlm` lives on the real disk, works for every agent on the computer, and survives Claude being reset or uninstalled (which empties `LocalCache`). Claude still reaches it through the merged view (inferred from the probe above; not yet tested on a computer without a private copy). This costs the user one or two pasted lines, once.
+- macOS / Linux: Claude Desktop is not MSIX there, so none of this applies; the agent installs `nlm` as usual after asking.
 - If it was already installed through Claude, `doctor` reports `nlm_cause` and `fix_nlm` when run elsewhere. The fix (copying the folder to the real `%APPDATA%`, or a junction) **must be run outside Claude**: run from Claude's own shell, the writes are redirected back into the private copy and nothing changes on the real disk (inferred, consistent with the tests above). Never reinstall with `--force` and never refresh the sign-in for this error.
 - **Lesson for diagnosing**: what Claude's bridge shell sees in `%APPDATA%` is the container's view, not the real disk. Before concluding that a file exists or is missing, check from outside the container too.
 

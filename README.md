@@ -1,6 +1,6 @@
 # NotebookLM Chat Sync
 
-[![Release: v4.1.0](https://img.shields.io/badge/Release-v4.1.0-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release: v4.1.1](https://img.shields.io/badge/Release-v4.1.1-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Agent Skills](https://img.shields.io/badge/Cross--Platform-Agent%20Skill-6366f1.svg)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)

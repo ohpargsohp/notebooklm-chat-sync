@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT and Gemini chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, and asks the user to confirm the categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "4.1.0"
+  version: "4.1.1"
 ---
 
-# AI chats → NotebookLM incremental sync (v4.1.0, works across AI agents)
+# AI chats → NotebookLM incremental sync (v4.1.1, works across AI agents)
 
 Supports Claude, ChatGPT and Gemini; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
@@ -64,7 +64,7 @@ Without a browser, Claude and ChatGPT can also be synced from their official dat
 | b | Python ≥ 3.10 | Try `python3 --version`, `python --version`, `py -3 --version` in that order and use the first that is ≥ 3.10. **This is the only command you ever have to guess**: afterwards always use the `python_cmd` that `doctor` reports | After asking: Windows `winget install -e --id Python.Python.3.12`; macOS `brew install python@3.12`; Linux `sudo apt-get install -y python3` (inferred, not tested) |
 | c | Folder and scripts | Look for `<root>/sync/claude_sync.py` | Missing, or `doctor`'s `script_version` is older than the skill's → run the skill's `scripts/claude_sync.py init --root <root>`, which copies all scripts over (the ledger and policy.json are left alone) |
 | d | Overall check | `python claude_sync.py doctor` → JSON: OS, `python_cmd`, package managers, versions, nlm (and whether it starts), sign-in, notebook count, data location, ledger size, notebook prefixes, background jobs | Act on the `fix_*` fields. If `bg_died` lists anything, a background job was interrupted (sleep, reboot, app closed); rerunning the same command resumes it |
-| e | nlm (notebooklm-mcp-cli) | `doctor`'s `nlm` is null, or `nlm_starts` is false | `nlm` is null → after asking, install with the command in `doctor`'s `fix_nlm`. `--python 3.12` is required (tested: the default picked Python 3.10 and the install failed). `nlm_starts` false → nlm is installed but cannot run here: show `nlm_error` / `nlm_cause` to the user and follow `fix_nlm`; never reinstall with `--force` or refresh the sign-in for it (tested: on Windows this is usually nlm installed through Claude Desktop, see `platform-claude.md`) |
+| e | nlm (notebooklm-mcp-cli) | `doctor`'s `nlm` is null, or `nlm_starts` is false | `nlm` is null → after asking, install with the command in `doctor`'s `fix_nlm`. If `appdata_redirected` is set (Windows, Claude Desktop), do not install it yourself: `fix_nlm` says to ask the user to run the command in a normal PowerShell window (see `platform-claude.md`). `--python 3.12` is required (tested: the default picked Python 3.10 and the install failed). `nlm_starts` false → nlm is installed but cannot run here: show `nlm_error` / `nlm_cause` to the user and follow `fix_nlm`; never reinstall with `--force` or refresh the sign-in for it (tested: on Windows this is usually nlm installed through Claude Desktop, see `platform-claude.md`) |
 | f | NotebookLM sign-in | `doctor`'s `nlm_auth_ok` | If false → first run `python claude_sync.py nlm auth refresh` (reuses the saved Google sign-in; tested to work), then `python claude_sync.py nlm login --check`. Only if that still fails, run `python claude_sync.py bg nlm login` and ask the user to sign in themselves in the browser window that opens. The cookies expire after roughly 2–4 weeks |
 | g | Upload ledger | `doctor`'s `root` and `ledger_entries` | `root` is null: synced before (`doctor`'s `sync_notebooks` lists notebooks) → `python claude_sync.py bg rebuild-ledger --root <root_proposed>` (about 40 minutes for a few dozen notebooks); never synced → `init --root <root_proposed>`, which creates an empty ledger only when NotebookLM is confirmed to have no synced notebooks (rule 6). If the user's synced notebooks use their own prefixes, add those prefixes to `owned_notebook_prefixes` in `policy.json` before rebuilding |
 | h | Signed in to the source site | Item 1 of the script's self-test checks it | If it fails → ask the user to sign in in that browser |
@@ -117,7 +117,7 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `claude_sync.py` | 2.9.3 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending, bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
+| `claude_sync.py` | 2.9.4 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending, bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
 | `chatgpt_sync.py` | 1.3 | ChatGPT official export or browser data → standard format |
 | `gemini_sync.py` | 1.2 | Gemini browser data → standard format |
 | `export_snippet.js` | 2.2 | Runs on claude.ai and fetches Claude chats |
