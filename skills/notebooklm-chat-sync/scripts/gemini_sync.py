@@ -1,4 +1,4 @@
-"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.1
+"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.2
   import <json|folder> [--root DIR]   output of gemini_snippet.js (a list, or {"data":[...]} batches; a folder merges
                                       every gemini_part_*.json / gemini_sync_*.json in it)
                                       -> <root>/exports/gemini/gemini_YYYYMMDD.json  (same shape as the Claude export)
@@ -12,7 +12,7 @@ from html.parser import HTMLParser
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.1"
+VERSION = "1.2"
 PREFIX = "gem-"
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 CHIP_RE = re.compile(r"https?://googleusercontent\.com/immersive_entry_chip/\d+")
@@ -71,7 +71,7 @@ def load_raw(src):
         files = [src]
     best = {}
     for f in files:
-        d = json.load(open(f, encoding="utf-8"))
+        d = cs.lj(f)   # 1.2: UTF-8 / BOM / UTF-16 all fine
         if isinstance(d, dict): d = d.get("data") or []
         for c in d:
             if isinstance(c, dict) and c.get("id") and c.get("turns") is not None:

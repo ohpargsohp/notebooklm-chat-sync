@@ -1,0 +1,44 @@
+# notebooklm-chat-sync: installation guide (for people)
+
+Syncs your Claude, ChatGPT and Gemini chat history into NotebookLM notebooks, sorted by category. Later runs upload only new chats, and chats you have continued since are replaced with their new version. Before anything is uploaded, the categories are shown to you as a spreadsheet to confirm.
+
+A Traditional Chinese version of this guide is in `INSTALL-TW.md`.
+
+## What you need
+- A desktop AI agent that **can run commands on your computer**: Claude desktop or Claude Code, Google Antigravity, ChatGPT desktop's Work (local mode), Codex, and so on.
+  Web apps, plain chat and agents that run in the cloud **will not work**: the upload tool and your Google sign-in live on your computer.
+- Python 3.10 or newer (if it is missing, the agent will ask before installing it).
+- nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it).
+- Chrome or Edge, signed in to claude.ai / chatgpt.com / gemini.google.com.
+
+## Install
+The folder must be named `notebooklm-chat-sync`, with `SKILL.md` directly inside it.
+
+| Platform | How to install |
+|---|---|
+| Claude desktop | Zip the whole folder and upload it in Claude's Skills settings |
+| Claude Code | Put it at `~/.claude/skills/notebooklm-chat-sync/` |
+| Google Antigravity | Put it in your project at `.agents/skills/notebooklm-chat-sync/`. To make it available in every project, put it in the global skills folder (the official docs have shown both `~/.gemini/antigravity/skills/` and `~/.gemini/config/skills/`; use whichever your version reads) |
+| ChatGPT desktop (Work) | Skills → Create → Upload from your computer; use it in Work's Local mode |
+| Codex CLI | Put it at `~/.agents/skills/notebooklm-chat-sync/` |
+| Other tools that support Agent Skills | Put it in that tool's skills folder |
+
+Once installed, ask the agent "list the skills you can use" and check that `notebooklm-chat-sync` is there.
+
+## First run
+Tell the agent: "sync my ChatGPT chats to NotebookLM" (or Claude, or Gemini). It will:
+1. Check the environment (Python, nlm, NotebookLM sign-in) and ask you before installing anything that is missing.
+2. Ask whether chats from different AIs should share one set of notebooks or each get their own, and which categories to use (it starts from a generic example).
+3. Produce a browser script. If the agent's browser tool can run it, the agent does; if not, it shows you how to paste it into your browser's Console (F12) yourself.
+4. Show you the categories in a spreadsheet, and upload only after you approve.
+5. Always ask you before deleting any old version of a source.
+
+## Safety and privacy
+- The browser script uses each site's own internal API to read **your own** chats in **your own browser, under your own sign-in**, and saves the result only as a file on your computer. The script is plain text, so you can open and read it first.
+- Your chats are uploaded to your own NotebookLM. They also pass through the AI agent you use (it reads the titles to classify them).
+- NotebookLM has no trash, so deletion is permanent. Every delete step in this skill needs your explicit consent, and the code itself refuses to delete without `--yes`.
+- When a site changes, the script may stop working. It runs a self-test first and stops if anything fails, so it never uploads broken data.
+
+## Where things are stored
+- Data goes to `D:/Data/Claude` by default (Windows, on the first non-system drive) or `~/Data/Claude` (macOS / Linux). Change it with the environment variable `CLAUDE_SYNC_ROOT`.
+- Your settings (shared or separate notebooks, categories, notebook-name prefixes) are in `<data folder>/sync/policy.json`.

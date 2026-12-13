@@ -1,5 +1,10 @@
-"""Build the classification review workbook (any source). Runs in Claude's workspace; needs openpyxl.  VERSION 1.0
+"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.2
+Runs wherever Python runs: the agent's workspace or the user's computer (any agent platform).
 usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide id1,id2]
+       python3 build_review_xlsx.py --read <review.xlsx> <classification.json>
+                       (1.2) copies every filled "改成" cell into classification.json (old file kept as .bak) and prints
+                       what changed. The user can edit the .xlsx in Excel, Numbers, LibreOffice or Google Sheets
+                       (download it back as .xlsx); on Claude a Sheets artifact works too.
   export.json          a standard export (list of {id, name, text, ...}) from claude/chatgpt/gemini import
   classification.json  {conversation id: notebook title or "（建議不匯入）"}; ids may omit the gem-/gpt- prefix
   nb_list.json         optional output of `nlm notebook list --json` (adds "existing sources" per notebook)
@@ -22,14 +27,21 @@ def first_user_line(text):
     s = re.sub(r"【附件：[^】]*】", "", m.group(1)) if m else ""
     return re.sub(r"\s+", " ", s).strip()[:60]
 
+def rt(p):
+    """UTF-8, UTF-8 BOM or UTF-16 (a PowerShell `>` redirect) all read the same (1.1)."""
+    b = open(p, "rb").read()
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"): return b.decode("utf-16")
+    if len(b) >= 4 and b[1:4:2] == b"\x00\x00" and b[0] and b[2]: return b.decode("utf-16-le")
+    return b.decode("utf-8-sig", errors="replace")
+
 def main():
-    X = json.load(open(sys.argv[1], encoding="utf-8"))
-    C = json.load(open(sys.argv[2], encoding="utf-8"))
+    X = json.loads(rt(sys.argv[1]))
+    C = json.loads(rt(sys.argv[2]))
     out = sys.argv[3]
     hide = set((arg("--hide") or "").split(",")) - {""}
     existing = {}
     if arg("--existing"):
-        t = open(arg("--existing"), encoding="utf-8-sig", errors="replace").read()
+        t = rt(arg("--existing"))
         existing = {n["title"]: n.get("source_count", 0) for n in json.loads(t[t.index("["):])}
     def look(cid):
         for k in (cid, cid[4:] if cid[:4] in ("gem-", "gpt-") else None):
@@ -63,8 +75,9 @@ def main():
     d.append(["要放入的筆記本", "標題", "第一句話", "改成（要改才填）", "對話 ID"])
     for r in rows: d.append([r[0], r[1], r[2], None, r[3]])
     n = d.max_row
-    s = wb.create_sheet("選項"); [s.append([o]) for o in order]; s.sheet_state = "hidden"
-    dv = DataValidation(type="list", formula1=f"選項!$A$1:$A${len(order)}", allow_blank=True)
+    opts = order + sorted(t for t in existing if t not in order)   # 1.2: existing notebooks are choices too
+    s = wb.create_sheet("選項"); [s.append([o]) for o in opts]; s.sheet_state = "hidden"
+    dv = DataValidation(type="list", formula1=f"選項!$A$1:$A${len(opts)}", allow_blank=True)
     d.add_data_validation(dv); dv.add(f"D2:D{n}")
     for c, w in zip("ABCDE", (32, 40, 46, 30, 26)): d.column_dimensions[c].width = w
     d.freeze_panes = "A2"
@@ -72,5 +85,25 @@ def main():
     wb.save(out)
     print("REVIEW", out, "| rows", n - 1, "| notebooks", len(order) - (SKIP in cnt), "| skipped", cnt.get(SKIP, 0))
 
+def read_back(xlsx, cls_path):
+    from openpyxl import load_workbook
+    ws = load_workbook(xlsx, data_only=True)["明細"]
+    head = [str(c.value or "").strip() for c in ws[1]]
+    try: i_new, i_id, i_title = head.index("改成（要改才填）"), head.index("對話 ID"), head.index("標題")
+    except ValueError: sys.exit(f"STOP: sheet 明細 does not have the expected columns: {head}")
+    C = json.loads(rt(cls_path)); changes = []
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        new, cid = (row[i_new] or ""), (row[i_id] or "")
+        new, cid = str(new).strip(), str(cid).strip()
+        if not new or not cid: continue
+        key = cid if cid in C else (cid[4:] if cid[:4] in ("gem-", "gpt-") and cid[4:] in C else cid)
+        if C.get(key) != new: changes.append((key, C.get(key), new, row[i_title])); C[key] = new
+    if changes:
+        with open(cls_path + ".bak", "w", encoding="utf-8") as fh: fh.write(rt(cls_path))
+        with open(cls_path, "w", encoding="utf-8") as fh: json.dump(C, fh, ensure_ascii=False, indent=1)
+    for k, old, new, t in changes: print(f"CHANGED {k[:12]} {t} : {old} -> {new}")
+    print("READ-BACK", len(changes), "changes ->", cls_path if changes else "(nothing to save)")
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 3 and sys.argv[1] == "--read": read_back(sys.argv[2], sys.argv[3])
+    else: main()

@@ -1,4 +1,4 @@
-// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.3
+// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.4
 // 只抓 NEW + CHANGED。每篇讀完立刻存進瀏覽器的 IndexedDB（gemSync），頁面重整或卡死也不會掉資料，重跑會接續。
 // 用的是 Gemini 網頁內部 RPC，不是公開 API，Google 改版可能失效。
 // v2.1：正式抓之前一定先跑自我檢查（window.__gemSelfTest），任何一項不過就停，不會「默默抓到 0 篇」。
@@ -8,7 +8,11 @@
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
 const SELFTEST_ONLY = false;
-const KNOWN = {/* 貼上 python gemini_sync.py known 的輸出 */};
+// v2.4：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
+// 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
+// claude_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
+const AUTO_DOWNLOAD = false;
+const KNOWN = {/* 用 python claude_sync.py snippet <來源> 產生填好的版本；手動時貼上 python gemini_sync.py known 的輸出 */};
 
 // ===== 改版時只改這一區：RPC 代號、參數格式、回傳欄位位置（實測 2026-12-08）=====
 const CFG = {
@@ -133,7 +137,7 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
   try {
     S.status = 'selftest';
     S.selftest = await window.__gemSelfTest();
-    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gem.selftest，照 SKILL.md「網頁改版時」處理）'; return; }
+    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gem.selftest，照 references/sources.md「網頁改版時」處理）'; return; }
     if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
     S.status = 'running';
     const list = new Map();
@@ -192,4 +196,18 @@ window.__gemChunk = i => {
   const c = 'CHUNK:' + window.__gemTag + ':' + i + '|' + window.__gemB64.slice(i * window.__CH, (i + 1) * window.__CH);
   return c.length < 200000 ? c + '#PAD' + '#'.repeat(200000 - c.length) : c;   // 太短的段工具會直接顯示、不存檔；補 #PAD（collect_chunks.py 1.2 會切掉）
 };
-'started v2.2: 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';
+// v2.4：Gemini 也能直接下載（格式跟 __gemPackAll 一樣是 {total, data}，gemini_sync.py import 直接吃）
+window.__gemDownload = async () => {
+  const want = new Set(window.__gem.todoIds || []);
+  const all = (await idbAll()).filter(x => want.has(x.id));
+  const name = `gemini_sync_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ total: all.length, data: all })], { type: 'application/json' }));
+  a.download = name; a.click(); return name;
+};
+// AUTO_DOWNLOAD：等跑完（done，或 ChatGPT 限流暫停 paused）就自己下載；error 一律不下載（鐵則：寧可停下）
+if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
+  while (!/^(done|error|paused)/.test(String(window.__gem.status))) await new Promise(r => setTimeout(r, 3000));
+  if (/^(done|paused)/.test(window.__gem.status)) { window.__gem.downloaded = await window.__gemDownload(); console.log('[sync] 已下載', window.__gem.downloaded); }
+  else console.warn('[sync] 沒有下載：', window.__gem.status);
+})();
+'started v2.4: 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';

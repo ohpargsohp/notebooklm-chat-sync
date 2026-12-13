@@ -1,0 +1,41 @@
+# 測試狀態
+
+**什麼時候讀這份**：使用者問「這在我的平台測過嗎」、或第一次在新平台／新作業系統使用時。
+
+## 各 AI 平台
+| 平台 | 狀態 |
+|---|---|
+| Claude 桌面版（雲端＋電腦橋接） | 作者環境全流程實測（三個來源） |
+| Claude Code／Claude 本機模式 | 未實測（流程同 `platform-local.md`） |
+| Google Antigravity | 未實測：安裝位置、`/browser` 能否在已登入頁面跑 JS 都要驗；保底是使用者自己貼 Console |
+| ChatGPT Work 本機模式 | 未實測：上傳格式、Chrome plugin 能否跑頁面 JS 都要驗；保底同上 |
+| 其他支援 Agent Skills 的工具 | 未實測 |
+
+在新平台第一次用，建議順序：`doctor` → 第 0 步 k 冒煙測試 → `snippet <來源> --selftest-only` 在頁面跑、確認 `selftest-passed` → 少量同步（`upload --limit 3`）。
+
+## 功能（作者環境）
+- **實測過**：
+  - `doctor`、`init`、`known`、`plan`、找不到清單會停住、自動偵測 claude.ai 帳號。
+  - ChatGPT 全流程（2026-12-08）：真實帳號數百篇抓取（遇限流、休息續抓）、瘦身、分段搬運、轉換、分類確認、背景上傳。
+  - `lint`：同一批 551 篇，沒清標記 27%、只清 GenUI 15%、全清 0%。Gemini 746 篇清理前 9.2%、清理後 0%；Claude 272 篇本來就 0%（沒有誤報）。
+  - 清理前後比對（鐵則 14 的四項）：ChatGPT 551 篇、Gemini 746 篇，每行純文字都在（只有上面說的 1 個迴圈小標籤）、沒有黏住的程式碼區塊、回合數不變。
+  - `dupes`：Gemini 對 ChatGPT 找到 487 篇重複。`upload --limit`、`upload` 前的 lint 檢查、`--reupload`：用假的 nlm 測過。
+  - `chatgpt_snippet.js` 1.2：用假回應測過限流休息後補抓（20/20 篇）、一直被擋會停在 `paused-429`、瘦身後轉換逐字相同、只打包未搬走的、`#PAD`。
+  - `rebuild-ledger` 重建 310/310。
+  - 自我檢查（2026-12-08）：
+    - Gemini v2.2、Claude v2.0：真實頁面通過。
+    - ChatGPT v1.1：真實帳號通過（v1.2 的自我檢查沒改）。
+    - 三支都用假回應測過改版情境會停，`collect_chunks.py` 測過帶 tag 只收同一批、組回來給 `plan`／`import` 都接得上。
+  - Gemini 全流程：數百篇抓取、分段搬運、轉換、分類確認、背景上傳（2026-12-08，約 18 秒一份、前 60 份 0 失敗）。
+  - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
+  - `build_review_xlsx.py`：用 746 篇真資料測過。
+  - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
+- **未實測**：Windows 的 `bg`（`DETACHED_PROCESS`、`CREATE_BREAKAWAY_FROM_JOB`）、`bg-stop`（`taskkill`）、`SetThreadExecutionState` 防睡眠；macOS 的 `caffeinate`；Linux 實體機的 `systemd-inhibit`（測試的容器裡沒有 systemd，所以只測到「失敗也不擋流程」）。第一次在這些環境用，先做第 0 步 k。
+- **未實測（舊的）**：自動安裝指令、`import-official` 的格式、ChatGPT 官方匯出 zip、`chatgpt_snippet.js` 的休息機制在真實頁面跑、真實 Chrome 的下載。第一次用要先小量驗證。
+- **v4.0 新增（2026-12-13，Linux、用假的 nlm 和 node 模擬瀏覽器）**：`init` 把全部腳本複製過去並寫入通用 `policy.json`；`snippet` 三個來源填入的 `KNOWN` 跟各轉換器自己的 `known` 輸出一致、產生的檔通過 `node --check`；`AUTO_DOWNLOAD` 在 `done`／ChatGPT `paused-429` 時下載、`error` 時不下載（三支腳本）；`find-download` 挑最新的檔、壞掉的 JSON 會停、找不到會停；`build_review_xlsx.py --read` 讀回改成欄並留 `.bak`；`assign --create` 擋下不符合筆記本開頭的新筆記本；`delete-pending` 沒 `--yes` 只列不刪、`upload --delete-old` 沒 `--yes` 會停。
+- **2026-12-13 Windows 實機（Claude 雲端＋電腦橋接）**：`bg upload` 背景上傳 205 篇、0 失敗，`SetThreadExecutionState` 防睡眠生效；Gemini 增量 221 篇抓取（自我檢查 11 項全過、0 失敗）→ 分段回傳 12 段 → 轉換 → lint 0% → 分類 → 上傳，各筆記本來源數與預期完全一致；`nlm … --out` 寫出的 UTF-8 檔中文正確。同一天也確認：PowerShell 的 `| Out-File` 會把 Python 輸出的中文用 cp950 轉成亂碼（所以一律用 `--out`）。
+- **v4.0 未實測**：真實頁面上的自動下載、使用者自己貼 Console 的流程、Antigravity 與 ChatGPT Work 上的整套流程。
+- 重建清單的快照時間用來源開頭「最後更新」日期的 23:59:59Z。同一個 UTC 日之後又更新的，可能漏接（推論，機率低）。
+- 同一份對話也被使用者手動放進別的筆記本時，重建以 `policy.json` 的 `owned_notebook_prefixes` 開頭的筆記本為主，其他記成 duplicates，不會刪。
+- 大檔（超過約 3 MB 的 PDF）用 `nlm source add --file`，或先用 qpdf 壓縮。
+- 舊版的 `scratch/build_ledger_INITIAL_ONLY.py` 不可再跑；要重建一律用 `rebuild-ledger`。

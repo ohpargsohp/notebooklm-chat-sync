@@ -1,23 +1,54 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.6
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9
+Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
+Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
+  snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only]
+                                                   write the browser script with KNOWN already filled in
+                                                   -> <root>/scratch/<source>_snippet_ready.js (run it in the logged-in page)
+  find-download <claude|chatgpt|gemini> [--dir D] [--since-min 240]
+                                                   newest file the snippet downloaded -> <root>/exports/<source>/ (+ sha256)
   doctor | init [--root DIR] | rebuild-ledger [--root DIR] [--force] | known | import-official <zip|json>
+  bg <command> [args…] [--name N] [--no-keep-awake]  run any command of this file (or "gemini_sync.py …" /
+                                                   "chatgpt_sync.py …") detached in the background; log + status in
+                                                   <root>/scratch/bg/. Keeps the computer from sleeping while it runs.
+  bg-status [name] [--lines 15]                    running / done / died, exit code, last log lines
+  nlm <args…> [--out FILE]                        run nlm (found even when it is not on PATH), e.g. nlm source list <nb> --json
+                                                   --out: write nlm's output to FILE as UTF-8 (2.9; never use the shell's > / Out-File:
+                                                   PowerShell re-decodes it with the console code page, e.g. cp950, and breaks Chinese)
+  sha256 <file>…                                  same hash on every OS (no Get-FileHash / shasum / sha256sum)
   lint <export.json> [--max-ratio 0.02]          leftover web-UI markup (GenUI tags, templates, cite marks)?
   dupes <export.json> <other_export.json>...     same conversation already in another source's export? (ids -> <export>.dupes.json)
   plan <export.json> | assign <assign.json> <classification.json> [--create]
-  upload <export.json> <assign.json> [--limit N] [--delete-old] [--reupload id1,id2] [--skip-lint]
-  pending | delete-pending
+  upload <export.json> <assign.json> [--limit N] [--delete-old --yes] [--reupload id1,id2] [--skip-lint]
+  pending | delete-pending --yes                   (2.8: deleting needs --yes, after the user said yes)
   remove-dupes <ids.txt> [--yes]                  delete the NotebookLM sources of these conversations one by one and mark
                                                    them removed_dupe (sync skips them until they change); no --yes = dry run
 Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Data/Claude) that has a ledger.
+Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
-import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections
-VERSION = "2.6"
+import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time
+VERSION = "2.9"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
-env = dict(os.environ, PYTHONIOENCODING="utf-8")
+env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+# Print UTF-8 whatever the console is (Windows cp950 / PowerShell): no PYTHONIOENCODING tricks needed by the caller.
+for _s in (sys.stdout, sys.stderr):
+    try: _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception: pass
+OS = {"Windows": "windows", "Darwin": "macos"}.get(platform.system(), "linux")
 safe = lambda s: re.sub(r'[\\/:*?"<>|\r\n\t]', "_", s).strip()[:60] or "untitled"
 now = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 PART_RE = re.compile(r"（第(\d+)部分，共(\d+)部分）$")
-SYNC_NB_RE = r"^(Claude｜|GCP｜|AI Claude|ChatGPT｜|Gemini｜)"   # notebook titles this workflow owns
+DEFAULT_PREFIXES = ["Claude｜", "ChatGPT｜", "Gemini｜", "AI｜"]   # 2.8: overridable in policy.json "owned_notebook_prefixes"
+DEFAULT_CATEGORIES = [   # 2.8: a generic starting point; the user's own list lives in policy.json "categories"
+    {"name": "工作與專案", "covers": "工作任務、專案、會議、報告、主管與同事溝通"},
+    {"name": "程式與技術", "covers": "寫程式、除錯、系統架構、雲端、資料庫、IT 維運"},
+    {"name": "AI 與工具", "covers": "AI 使用技巧、提示詞、各種軟體與自動化工具"},
+    {"name": "學習與研究", "covers": "課程、考試、證照、讀書筆記、知識性問題"},
+    {"name": "寫作與溝通", "covers": "文章、翻譯、Email、簡報文字、潤稿"},
+    {"name": "商業與理財", "covers": "投資、記帳、職涯、創業、市場分析"},
+    {"name": "生活與興趣", "covers": "旅遊、美食、居家、3C、娛樂、運動"},
+    {"name": "健康與個人", "covers": "健康、心理、感情、家庭（敏感，單獨一本方便整本刪除）"},
+]
 
 def find_nlm():
     c = [os.environ.get("NLM_EXE"), shutil.which("nlm"),
@@ -47,7 +78,14 @@ ROOT = arg("--root") or find_root()
 def run(a, timeout=600):
     p = subprocess.run([NLM] + a, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
     return p.returncode, (p.stdout or "") + (p.stderr or "")
-def lj(p): return json.load(open(p, encoding="utf-8"))
+def rt(p):
+    """Read a text file whatever wrote it: UTF-8, UTF-8 with BOM (Notepad / Excel), or UTF-16
+    (PowerShell 5 `>` redirect, e.g. `nlm notebook list --json > nb.json`)."""
+    with open(p, "rb") as fh: b = fh.read()
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"): return b.decode("utf-16")
+    if len(b) >= 4 and b[1:4:2] == b"\x00\x00" and b[0] and b[2]: return b.decode("utf-16-le")   # UTF-16 without BOM
+    return b.decode("utf-8-sig")
+def lj(p): return json.loads(rt(p))
 def arr(out): return json.loads(out[out.index("["):])
 def sources(nb):
     rc, out = run(["source", "list", nb, "--json"]); return arr(out) if rc == 0 else None
@@ -56,6 +94,18 @@ def notebooks():
 def paths(root):
     return {"ledger": os.path.join(root, LEDGER_REL), "md": os.path.join(root, "claude-chats-all", "_sync"),
             "exports": os.path.join(root, "exports"), "scratch": os.path.join(root, "scratch"), "sync": os.path.join(root, "sync")}
+
+def policy(root=None):
+    """<root>/sync/policy.json (written by init, edited by the user / agent). Missing keys fall back to defaults."""
+    root = root or ROOT
+    p = os.path.join(paths(root)["sync"], "policy.json") if root else None
+    d = lj(p) if p and os.path.exists(p) else {}
+    d.setdefault("owned_notebook_prefixes", DEFAULT_PREFIXES)
+    d.setdefault("categories", DEFAULT_CATEGORIES)
+    return d
+def owned(title, root=None):
+    """Is this a notebook this workflow manages? (prefixes from policy.json; rebuild-ledger and doctor rely on it)"""
+    return any(title.startswith(x) for x in policy(root)["owned_notebook_prefixes"])
 
 def save(L, ledger):
     L["updated_at"] = now()
@@ -68,22 +118,41 @@ def save(L, ledger):
             w.writerow([e["id"], e["name"], e["status"], e.get("notebook", ""), len(e.get("sources", [])),
                         e["snapshot_at"], len(e.get("pending_delete", []))])
 
+def install_hint(what):
+    """The install command for this OS, picked from the package managers that are actually here (ask the user first)."""
+    have = {m: bool(shutil.which(m)) for m in ("winget", "brew", "apt-get", "dnf", "uv")}
+    py = f'"{sys.executable}"'
+    if what == "uv":
+        if OS == "windows" and have["winget"]: return "winget install -e --id astral-sh.uv"
+        if OS == "macos" and have["brew"]: return "brew install uv"
+        return f"{py} -m pip install --user uv"
+    if what == "nlm":
+        uv = "uv" if have["uv"] else f"{py} -m uv"
+        return f"{uv} tool install --python 3.12 notebooklm-mcp-cli"
+    if what == "openpyxl": return f"{py} -m pip install --user openpyxl" + (" --break-system-packages" if OS == "linux" else "")
+
 def doctor():
-    r = {"script_version": VERSION, "os": os.name, "python": sys.version.split()[0], "python_ok": sys.version_info >= (3, 10)}
+    r = {"script_version": VERSION, "os": OS, "os_detail": platform.platform(), "python": sys.version.split()[0],
+         "python_ok": sys.version_info >= (3, 10),
+         "python_cmd": sys.executable,   # use exactly this to run the other scripts: no python / python3 / py guessing
+         "shell_hint": {"windows": "PowerShell or cmd: quote paths with spaces; '/' works in paths",
+                        "macos": "zsh", "linux": "bash"}[OS],
+         "package_managers": [m for m in ("winget", "brew", "apt-get", "dnf", "uv") if shutil.which(m)]}
     r["nlm"] = NLM
     if not NLM:
-        r["fix_nlm"] = ("uv tool install --python 3.12 notebooklm-mcp-cli   "
-                        "(no uv? Windows: winget install -e --id astral-sh.uv ; macOS: brew install uv ; "
-                        "or: python -m pip install --user uv)")
+        r["fix_nlm"] = (("" if shutil.which("uv") else f"first: {install_hint('uv')}  then: ") + install_hint("nlm")
+                        + "   (ask the user before installing; --python 3.12 matters: 3.10 failed)")
     else:
         rc, out = run(["login", "--check"], timeout=120)
         r["nlm_auth_ok"] = rc == 0
-        if rc != 0: r["fix_auth"] = "user must run: nlm login   (Chrome opens, the user signs in to Google themselves)"
+        if rc != 0: r["fix_auth"] = ("first: python claude_sync.py nlm auth refresh  (reuses the saved Google sign-in), "
+                                     "then nlm login --check; only if that fails: bg nlm login and the user signs in themselves")
         else:
             try:
                 nbs = notebooks(); r["notebooks"] = len(nbs)
                 if len(nbs) >= 95: r["warn_notebook_cap"] = "near the 100-notebook limit (RESOURCE_EXHAUSTED at 100 observed)"
-                r["sync_notebooks"] = sorted(t for t in nbs.values() if re.match(SYNC_NB_RE, t))
+                r["sync_notebooks"] = sorted(t for t in nbs.values() if owned(t))
+                r["owned_notebook_prefixes"] = policy()["owned_notebook_prefixes"]
             except Exception as ex: r["notebook_list_error"] = str(ex)[:200]
     r["root"] = ROOT
     if ROOT:
@@ -92,20 +161,46 @@ def doctor():
         r["root_proposed"] = default_new_root()
         r["fix_root"] = ("no ledger found on this machine. If NotebookLM already has synced notebooks: "
                          "python claude_sync.py rebuild-ledger --root <root_proposed>. Otherwise: init --root <root_proposed>.")
+    if os.path.isdir(os.path.join(ROOT or default_new_root(), "scratch", "bg")):
+        r["bg_running"] = [j["name"] for j in jobs() if j["state"] in ("running", "starting")]
+        r["bg_died"] = [j["name"] for j in jobs()[-10:] if j["state"] == "died"]   # killed by sleep / reboot / closed app?
+    try: import openpyxl; r["openpyxl"] = True        # only needed where build_review_xlsx.py runs
+    except ImportError: r["openpyxl"] = False
     print(json.dumps(r, ensure_ascii=False, indent=1))
 
 def init(root):
     P = paths(root)
     for k in ("exports", "scratch", "sync", "md"): os.makedirs(P[k], exist_ok=True)
-    me = os.path.abspath(__file__)
-    if os.path.normcase(os.path.dirname(me)) != os.path.normcase(P["sync"]):
-        shutil.copy2(me, os.path.join(P["sync"], "claude_sync.py"))
+    me = os.path.abspath(__file__); src_dir = os.path.dirname(me)
+    if os.path.normcase(src_dir) != os.path.normcase(P["sync"]):
+        # 2.8: copy every script of the skill (converters, browser snippets), not only this file
+        for f in sorted(os.listdir(src_dir)):
+            if f.endswith((".py", ".js")): shutil.copy2(os.path.join(src_dir, f), os.path.join(P["sync"], f))
+        print("COPIED scripts ->", P["sync"])
     pol = os.path.join(P["sync"], "policy.json")
     if not os.path.exists(pol):
         json.dump({"storage_root": root, "new_conversations": "upload, classified into an existing notebook",
                    "changed_conversations": "replace: upload new version, verify, then delete old source(s)",
                    "old_source_deletion": "ask the user once per run before deleting (permanent)",
-                   "empty_conversations": "skip"}, open(pol, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                   "empty_conversations": "skip",
+                   "owned_notebook_prefixes": DEFAULT_PREFIXES, "categories": DEFAULT_CATEGORIES},
+                  open(pol, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    if not os.path.exists(P["ledger"]):
+        # 2.7: a first-time setup gets an empty ledger, otherwise plan/upload stop with "no ledger" right after init.
+        # Only when NotebookLM has none of this workflow's notebooks; if it has some, rebuild-ledger is the safe path.
+        synced = None   # unknown until NotebookLM answers: never guess "empty" (rule 6: would re-upload everything)
+        if NLM:
+            try: synced = [t for t in notebooks().values() if owned(t, root)]
+            except Exception: pass
+        if synced is None:
+            print("INIT: could not list NotebookLM notebooks (nlm missing or not signed in), so no ledger was created. "
+                  "Fix nlm (doctor), then run init again.")
+        elif synced:
+            print(f"INIT: NotebookLM already has {len(synced)} synced notebooks (e.g. {synced[:3]}): "
+                  "NOT creating an empty ledger. Run: python claude_sync.py rebuild-ledger --root " + root)
+        else:
+            save({"schema": 1, "created_at": now(), "note": "empty ledger from init (no synced notebooks found)",
+                  "conversations": []}, P["ledger"])
     print("INIT OK", root, "| ledger exists:", os.path.exists(P["ledger"]))
 
 def rebuild(root, force):
@@ -114,7 +209,7 @@ def rebuild(root, force):
         sys.exit("STOP: ledger already exists; use --force only if you really want to replace it.")
     init(root)
     titles = notebooks(); conv = {}; later = []; scanned = 0
-    sync_first = sorted(titles.items(), key=lambda kv: not re.match(SYNC_NB_RE, kv[1]))  # sync notebooks win duplicates
+    sync_first = sorted(titles.items(), key=lambda kv: not owned(kv[1], root))  # sync notebooks win duplicates
     for nb, title in sync_first:
         for s in sources(nb) or []:
             ty = str(s.get("type", "")).lower()
@@ -331,8 +426,247 @@ def dupes(path, others):
     out = path[:-5] + ".dupes.json"; json.dump({x["id"]: y["id"] for x, y in hit}, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("IDS", out, "-> ask the user: keep both / skip these / remove the other copy (deleting needs a yes)")
 
+# ---------- background jobs, keep-awake, hashing: the OS-specific parts live only here (2.7) ----------
+HERE = os.path.dirname(os.path.abspath(__file__))
+WRITERS = {"upload", "delete-pending", "remove-dupes", "rebuild-ledger", "assign", "init"}   # commands that write the ledger / assign file
+
+def bg_dir():
+    d = os.path.join(ROOT or default_new_root(), "scratch", "bg"); os.makedirs(d, exist_ok=True); return d
+
+def pid_alive(pid):
+    if not pid: return False
+    if OS == "windows":
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.OpenProcess.restype = ctypes.c_void_p     # a HANDLE is pointer-sized on 64-bit Windows
+        k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h: return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code)); k.CloseHandle(h)
+        return bool(ok) and code.value == 259     # STILL_ACTIVE
+    try: os.kill(int(pid), 0)
+    except PermissionError: return True
+    except OSError: return False
+    try:   # Linux: a killed process nobody reaped yet is a zombie ("Z") but still answers kill(0)
+        with open(f"/proc/{int(pid)}/stat") as fh: return fh.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError: return True
+
+def job_state(j):
+    if j.get("status") == "stopped": return "stopped"
+    if "exit_code" in j: return "done" if j["exit_code"] == 0 else "failed"
+    return "running" if pid_alive(j.get("wrapper_pid")) else ("starting" if j.get("status") == "starting" else "died")
+
+def jobs():
+    out = []
+    for f in sorted(os.listdir(bg_dir())):
+        if f.endswith(".json"):
+            try: j = lj(os.path.join(bg_dir(), f)); j["state"] = job_state(j); out.append(j)
+            except Exception: pass
+    return sorted(out, key=lambda j: j.get("started_at", ""))
+
+def save_job(j):
+    p = os.path.join(bg_dir(), j["name"] + ".json"); tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh: json.dump(j, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+
+def target_argv(a):
+    """'upload x y' -> this file; 'gemini_sync.py import f' -> that script next to this file."""
+    if a and a[0].endswith(".py"): return [sys.executable, "-u", os.path.join(HERE, os.path.basename(a[0]))] + a[1:]
+    return [sys.executable, "-u", os.path.abspath(__file__)] + a
+
+def bg(a):
+    name, keep = arg("--name"), "--no-keep-awake" not in a
+    a = [x for i, x in enumerate(a) if x != "--no-keep-awake" and x != "--name" and not (i and a[i - 1] == "--name")]
+    if not a: sys.exit("usage: bg <command> [args…]   e.g. bg upload <export.json> <assign.json>")
+    if a[0] in WRITERS:
+        busy = [j["name"] for j in jobs() if j["state"] in ("running", "starting") and j["argv"] and j["argv"][0] in WRITERS]
+        if busy: sys.exit(f"STOP: {busy} is still running and also writes the ledger. Wait (bg-status) or bg-stop it first.")
+    name = name or f'{re.sub(r"[^A-Za-z0-9_-]", "_", os.path.splitext(a[0])[0])}_{datetime.datetime.now():%Y%m%d_%H%M%S}'
+    j = {"name": name, "argv": a, "cmd": target_argv(a), "cwd": os.getcwd(),   # caller's folder: relative paths mean what the caller meant
+         "log": os.path.join(bg_dir(), name + ".log"),
+         "started_at": now(), "keep_awake": keep, "status": "starting", "os": OS}
+    save_job(j)
+    kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=os.getcwd(), env=env, close_fds=True)
+    wrap = [sys.executable, "-u", os.path.abspath(__file__), "_bgwrap", os.path.join(bg_dir(), name + ".json")]
+    if OS == "windows":
+        # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP (+ CREATE_BREAKAWAY_FROM_JOB so closing the calling shell does not kill it)
+        try: subprocess.Popen(wrap, creationflags=0x8 | 0x200 | 0x01000000, **kw)
+        except OSError: subprocess.Popen(wrap, creationflags=0x8 | 0x200, **kw)   # the caller's job object forbids breakaway
+    else:
+        subprocess.Popen(wrap, start_new_session=True, **kw)
+    for _ in range(20):
+        time.sleep(0.25); j = lj(os.path.join(bg_dir(), name + ".json"))
+        if j.get("keep_awake_how") or "exit_code" in j: break
+    print(json.dumps({"started": name, "state": job_state(j), "log": j["log"], "keep_awake": j.get("keep_awake_how"),
+                      "check": f"python claude_sync.py bg-status {name}"}, ensure_ascii=False, indent=1))
+
+def keep_awake(child_pid):
+    """Stop the computer sleeping while child_pid runs. Returns (how, cleanup)."""
+    if OS == "windows":
+        import ctypes   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED, held by this (waiting) thread until reset
+        if ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x1):
+            return "SetThreadExecutionState", lambda: ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+        return "failed", lambda: None
+    waiter = [sys.executable, "-c", f"import os,time\nwhile True:\n try: os.kill({child_pid},0)\n except OSError: break\n time.sleep(20)"]
+    if OS == "macos" and shutil.which("caffeinate"): cmd, how = ["caffeinate", "-i", "-w", str(child_pid)], "caffeinate"
+    elif OS == "linux" and shutil.which("systemd-inhibit"):
+        cmd, how = ["systemd-inhibit", "--what=sleep:idle", "--who=notebooklm-chat-sync", "--why=sync running", "--mode=block"] + waiter, "systemd-inhibit"
+    else: return "unavailable", lambda: None
+    try:
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+        if p.poll() not in (None, 0): return f"failed ({how} exit {p.returncode})", lambda: None
+        return how, lambda: p.poll() is None and p.terminate()
+    except OSError as ex: return f"failed ({ex})", lambda: None
+
+def bgwrap(jp):
+    j = lj(jp); j.update(status="running", wrapper_pid=os.getpid()); save_job(j)
+    with open(j["log"], "a", encoding="utf-8", buffering=1) as log:
+        log.write(f"# {now()} start {' '.join(j['argv'])}  (os={OS}, python={sys.executable})\n")
+        try:
+            child = subprocess.Popen(j["cmd"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, cwd=j["cwd"],
+                                     env=dict(env, CLAUDE_SYNC_BG_JOB=j["name"]))
+        except OSError as ex:
+            log.write(f"# could not start: {ex}\n"); j.update(exit_code=127, ended_at=now(), status="ended"); save_job(j); return
+        how, undo = keep_awake(child.pid) if j.get("keep_awake") else ("off", lambda: None)
+        j.update(child_pid=child.pid, keep_awake_how=how); save_job(j)
+        rc = child.wait(); undo()
+        log.write(f"# {now()} exit {rc}\n")
+    j.update(exit_code=rc, ended_at=now(), status="ended"); save_job(j)
+
+def bg_status(name, lines):
+    J = jobs()
+    if not J: print("NO BACKGROUND JOBS in", bg_dir()); return
+    pick = next((j for j in J if j["name"] == name), None) if name else J[-1]
+    if name and not pick: sys.exit(f"STOP: no job named {name}. Jobs: {[j['name'] for j in J][-10:]}")
+    print("JOBS"); [print(f'  {j["state"]:8} {j["name"]:40} {" ".join(j["argv"])[:70]}') for j in J[-10:]]
+    tail, counts = [], collections.Counter()
+    if os.path.exists(pick["log"]):
+        txt = rt(pick["log"]).splitlines(); tail = txt[-lines:]
+        for l in txt:
+            m = re.match(r"(NEW|REPLACED|FAIL|EMPTY|WARN|LIMIT|DONE|STOP)\b", l)
+            if m: counts[m.group(1)] += 1
+    print(json.dumps({"job": pick["name"], "state": pick["state"], "exit_code": pick.get("exit_code"),
+                      "started_at": pick.get("started_at"), "ended_at": pick.get("ended_at"),
+                      "keep_awake": pick.get("keep_awake_how"), "log": pick["log"], "log_counts": dict(counts)},
+                     ensure_ascii=False, indent=1))
+    print(f"--- last {len(tail)} log lines ---"); print("\n".join(tail))
+
+def bg_stop(name):
+    j = next((j for j in jobs() if j["name"] == name), None)
+    if not j: sys.exit(f"STOP: no job named {name}")
+    if j["state"] not in ("running", "starting"): print("NOT RUNNING", name, j["state"]); return
+    for pid in (j.get("child_pid"), j.get("wrapper_pid")):
+        if not pid or not pid_alive(pid): continue
+        if OS == "windows": subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        else:
+            import signal
+            try: os.kill(int(pid), signal.SIGTERM)
+            except OSError: pass
+    time.sleep(1)
+    j = lj(os.path.join(bg_dir(), name + ".json"))
+    if "exit_code" not in j: j.update(exit_code=-15, ended_at=now(), status="stopped"); save_job(j)
+    print("STOPPED", name, "| already-written ledger entries stay; rerun the same command to continue (done items are skipped)")
+
+# ---------- 2.8: browser snippets for agents that can't return data in chunks (Antigravity, ChatGPT Work, a user's own Console) ----------
+SNIPPETS = {"claude": ("export_snippet.js", "claude_sync_"), "chatgpt": ("chatgpt_snippet.js", "chatgpt_sync_"),
+            "gemini": ("gemini_snippet.js", "gemini_sync_")}
+NEXT_STEP = {"claude": "claude_sync.py plan", "chatgpt": "chatgpt_sync.py import", "gemini": "gemini_sync.py import"}
+
+def known_for(src, L):
+    """Exactly what `known` / chatgpt_sync known / gemini_sync known print, so the snippet skips what is already uploaded."""
+    g = {}
+    for e in L["conversations"]:
+        if e["status"] == "failed": continue
+        i = e["id"]
+        if src == "claude": k = i[:8]
+        elif src == "chatgpt" and i.startswith("gpt-"): k = i[4:][:8]
+        elif src == "gemini" and i.startswith("gem-"): k = i[4:]
+        else: continue
+        g.setdefault(e["snapshot_at"], []).append(k)
+    return {k: " ".join(v) for k, v in g.items()}
+
+def make_snippet(src, L):
+    if src not in SNIPPETS: sys.exit(f"STOP: source must be one of {list(SNIPPETS)}")
+    fn = os.path.join(HERE, SNIPPETS[src][0])
+    if not os.path.exists(fn): sys.exit(f"STOP: {fn} not found (run init so every script is copied next to claude_sync.py)")
+    js = rt(fn); K = known_for(src, L)
+    js, n = re.subn(r"const KNOWN = \{[^\n]*\};", lambda m: "const KNOWN = " + json.dumps(K, ensure_ascii=False) + ";", js, count=1)
+    if n != 1: sys.exit("STOP: could not find the KNOWN line in " + fn)
+    if "--auto-download" in sys.argv: js = js.replace("const AUTO_DOWNLOAD = false;", "const AUTO_DOWNLOAD = true;", 1)
+    if "--selftest-only" in sys.argv: js = js.replace("const SELFTEST_ONLY = false;", "const SELFTEST_ONLY = true;", 1)
+    out = os.path.join(paths(ROOT)["scratch"], f"{src}_snippet_ready.js"); os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh: fh.write("{\n" + js + "\n}\n")   # block scope: running it twice does not clash
+    print(json.dumps({"snippet": out, "bytes": os.path.getsize(out), "known_conversations": sum(len(v.split()) for v in K.values()),
+                      "auto_download": "--auto-download" in sys.argv, "selftest_only": "--selftest-only" in sys.argv,
+                      "run_in": {"claude": "https://claude.ai", "chatgpt": "https://chatgpt.com", "gemini": "https://gemini.google.com/app"}[src],
+                      "then": f"python claude_sync.py find-download {src}"}, ensure_ascii=False, indent=1))
+
+def download_dirs():
+    h = os.path.expanduser("~")
+    c = [arg("--dir")] if arg("--dir") else []
+    c += [os.path.join(h, "Downloads"), os.path.join(h, "下載"), os.path.join(h, "下载"), os.path.join(h, "ダウンロード")]
+    return [d for d in c if d and os.path.isdir(d)]
+
+def find_download(src):
+    if src not in SNIPPETS: sys.exit(f"STOP: source must be one of {list(SNIPPETS)}")
+    pre, since = SNIPPETS[src][1], float(arg("--since-min") or 240)
+    cut = time.time() - since * 60
+    hits = sorted((os.path.join(d, f) for d in download_dirs() for f in os.listdir(d)
+                   if f.startswith(pre) and f.endswith(".json") and os.path.getmtime(os.path.join(d, f)) >= cut),
+                  key=os.path.getmtime)
+    if not hits:
+        sys.exit(f"STOP: no {pre}*.json newer than {since:g} min in {download_dirs() or 'any Downloads folder'}. "
+                 "Did the snippet finish (status done) and did the browser save the file? Pass --dir if it saves elsewhere.")
+    f = hits[-1]
+    try: d = lj(f)
+    except Exception as ex: sys.exit(f"STOP: {f} is not valid JSON (download cut off?): {ex}")
+    n = len(d["data"]) if isinstance(d, dict) and "data" in d else (len(d) if isinstance(d, list) else 0)
+    dst_dir = os.path.join(paths(ROOT or default_new_root())["exports"], src); os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, f"{pre}{datetime.datetime.fromtimestamp(os.path.getmtime(f)):%Y%m%d_%H%M%S}.json")
+    shutil.copy2(f, dst)
+    h1, h2 = (hashlib.sha256(open(x, "rb").read()).hexdigest() for x in (f, dst))
+    if h1 != h2: sys.exit("STOP: copy differs from the download (sha256); nothing to import")
+    print(json.dumps({"found": f, "copied_to": dst, "conversations": n, "sha256": h1, "older_candidates": len(hits) - 1,
+                      "next": f"python {NEXT_STEP[src]} {dst}"}, ensure_ascii=False, indent=1))
+    if n == 0: print("WARN: the file holds 0 conversations (nothing new, or the snippet stopped early)")
+
+def sha256(files):
+    for f in files:
+        h = hashlib.sha256()
+        with open(f, "rb") as fh:
+            for b in iter(lambda: fh.read(1 << 20), b""): h.update(b)
+        print(h.hexdigest(), os.path.getsize(f), f)
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "_bgwrap": return bgwrap(sys.argv[2])
+    if cmd == "bg": return bg(sys.argv[2:])
+    if cmd == "bg-status": return bg_status(next((a for a in sys.argv[2:] if not a.startswith("--") and a != arg("--lines")), None),
+                                            int(arg("--lines") or 15))
+    if cmd == "bg-stop" and len(sys.argv) > 2: return bg_stop(sys.argv[2])
+    if cmd == "sha256" and len(sys.argv) > 2: return sha256(sys.argv[2:])
+    if cmd == "find-download" and len(sys.argv) > 2: return find_download(sys.argv[2])
+    if cmd == "nlm":
+        if not NLM: sys.exit("STOP: nlm not found. Run: python claude_sync.py doctor")
+        a = sys.argv[2:]
+        if "--out" in a:   # 2.9: Python writes the file itself, so the shell never re-encodes the text
+            i = a.index("--out"); out = a[i + 1] if i + 1 < len(a) else sys.exit("STOP: --out needs a file name")
+            a = a[:i] + a[i + 2:]
+            p = subprocess.run([NLM] + a, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            body = p.stdout
+            if "--json" in a and body.lstrip()[:1] not in ("[", "{"):   # drop any banner lines before the JSON
+                k = min([j for j in (body.find("["), body.find("{")) if j >= 0] or [0]); body = body[k:]
+            with open(out, "w", encoding="utf-8") as fh: fh.write(body)
+            print(f"WROTE {out} ({len(body)} chars, exit {p.returncode})")
+            if p.stderr.strip(): print(p.stderr.strip()[-800:])
+            sys.exit(p.returncode)
+        sys.exit(subprocess.run([NLM] + a, env=env).returncode)
+    if cmd in WRITERS and not os.environ.get("CLAUDE_SYNC_BG_JOB") and os.path.isdir(os.path.join(ROOT or default_new_root(), "scratch", "bg")):
+        busy = [j["name"] for j in jobs() if j["state"] in ("running", "starting") and j["argv"] and j["argv"][0] in WRITERS]
+        if busy: sys.exit(f"STOP: background job {busy} is writing the ledger right now. Wait for it (bg-status) or bg-stop it.")
     if cmd == "doctor": return doctor()
     if cmd == "dupes" and len(sys.argv) > 3: return dupes(sys.argv[2], [a for a in sys.argv[3:] if not a.startswith("--")])
     if cmd == "lint" and len(sys.argv) > 2: return lint(sys.argv[2], float(arg("--max-ratio") or 0.02))
@@ -349,6 +683,7 @@ def main():
     P = paths(ROOT); LEDGER = P["ledger"]
     L = lj(LEDGER); idx = {e["id"]: e for e in L["conversations"]}
 
+    if cmd == "snippet" and len(sys.argv) > 2: return make_snippet(sys.argv[2], L)
     if cmd == "known":
         g = {}
         for e in L["conversations"]:
@@ -393,6 +728,11 @@ def main():
         if bad: sys.exit(f"STOP: {len(bad)} conversations have no classification; nothing saved. First: {bad[:5]}")
         if not out and not keep: sys.exit("STOP: nothing to assign; nothing saved")
         need = sorted({t for _, t in out.values()} - set(by_title))
+        unowned = [t for t in need if not owned(t)]
+        if unowned and "--allow-unowned" not in sys.argv:   # 2.8: rebuild-ledger / doctor only recognise owned prefixes
+            sys.exit(f"STOP: new notebooks {unowned} don't start with any prefix in policy.json owned_notebook_prefixes "
+                     f"{policy()['owned_notebook_prefixes']}: rebuild-ledger would not find them later. Rename them, or add "
+                     "the prefix to policy.json (ask the user), or rerun with --allow-unowned. Nothing saved.")
         if need:
             if not create: sys.exit(f"STOP: notebooks not found (ask the user, then rerun with --create): {need}")
             if len(titles) + len(need) > 95:
@@ -411,6 +751,8 @@ def main():
 
     if cmd == "upload":
         X = lj(sys.argv[2]); A = lj(sys.argv[3])["conversations"]; delete_old = "--delete-old" in sys.argv
+        if delete_old and "--yes" not in sys.argv:   # 2.8: deletion is permanent; the flag alone is not consent
+            sys.exit("STOP: --delete-old deletes the old NotebookLM sources permanently. Ask the user first, then add --yes.")
         # --reupload id1,id2,…: upload these again even if unchanged (e.g. the converter got better);
         # their old sources go to pending_delete exactly like a CHANGED conversation (deleted only with --delete-old or delete-pending)
         force = set(filter(None, (arg("--reupload") or "").split(",")))
@@ -495,7 +837,10 @@ def main():
     if cmd in ("pending", "delete-pending"):
         todo = [(e, s) for e in L["conversations"] for s in e.get("pending_delete", [])]
         for e, s in todo: print("PENDING", e["name"], "|", s["title"], s["id"])
-        if cmd == "delete-pending" and todo:
+        if cmd == "delete-pending" and todo and "--yes" not in sys.argv:   # 2.8: never delete without the user's yes
+            print(f"DRY RUN: {len(todo)} old sources would be deleted permanently (NotebookLM has no trash). "
+                  "Show the list to the user; after a clear yes run: delete-pending --yes")
+        if cmd == "delete-pending" and todo and "--yes" in sys.argv:
             for e in L["conversations"]:
                 if e.get("pending_delete"):
                     gone, left = delete_each(e.pop("pending_delete"))

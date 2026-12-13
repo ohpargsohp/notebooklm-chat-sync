@@ -1,4 +1,4 @@
-// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。VERSION 1.2
+// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。VERSION 1.3
 // 只抓「新的」和「有更新的」ChatGPT 對話，背景執行，進度放在 window.__gpt。
 // v1.1：IndexedDB、自我檢查、打包分段回傳。
 // v1.2（實測 2026-12-08，551 篇）：
@@ -12,7 +12,11 @@
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
 const SELFTEST_ONLY = false;
-const KNOWN = {/* 貼上 python chatgpt_sync.py known 的輸出 */};
+// v1.3：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
+// 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
+// claude_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
+const AUTO_DOWNLOAD = false;
+const KNOWN = {/* 用 python claude_sync.py snippet <來源> 產生填好的版本；手動時貼上 python chatgpt_sync.py known 的輸出 */};
 
 // ===== 改版或調整節奏時只改這一區 =====
 const CFG = {
@@ -136,7 +140,7 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
   try {
     S.status = 'selftest';
     S.selftest = await window.__gptSelfTest();
-    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gpt.selftest，照 SKILL.md「網頁改版時」處理）'; return; }
+    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gpt.selftest，照 references/sources.md「網頁改版時」處理）'; return; }
     if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
     S.status = 'listing';
     const list = new Map();
@@ -246,4 +250,10 @@ window.__gptDownload = async (opt = {}) => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(await gptRecords(opt))], { type: 'application/json' }));
   a.download = name; a.click(); return name;
 };
-'started v1.2: 先自我檢查，再輪詢 window.__gpt.status / done / todo.length / failed / cooldowns';
+// AUTO_DOWNLOAD：等跑完（done，或 ChatGPT 限流暫停 paused）就自己下載；error 一律不下載（鐵則：寧可停下）
+if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
+  while (!/^(done|error|paused)/.test(String(window.__gpt.status))) await new Promise(r => setTimeout(r, 3000));
+  if (/^(done|paused)/.test(window.__gpt.status)) { window.__gpt.downloaded = await window.__gptDownload(); console.log('[sync] 已下載', window.__gpt.downloaded); }
+  else console.warn('[sync] 沒有下載：', window.__gpt.status);
+})();
+'started v1.3: 先自我檢查，再輪詢 window.__gpt.status / done / todo.length / failed / cooldowns';
