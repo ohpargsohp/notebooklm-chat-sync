@@ -34,6 +34,8 @@ This is simpler than the Claude cloud: **no chunked return, and no writing files
 ## Platform notes (untested items are marked; on first use run the smoke test in SKILL.md Step 0, item k)
 ### Google Antigravity
 - Install location: project level `<project>/.agents/skills/notebooklm-chat-sync/` (older versions also read `.agent/skills/`). The official docs are inconsistent about the global location: both `~/.gemini/antigravity/skills/` and `~/.gemini/config/skills/` have appeared. **How to verify**: after installing, ask the agent "list the skills you can use" and check that `notebooklm-chat-sync` appears.
+- Install with the skills CLI (tested 2026-12-13, Windows, skills CLI 1.10.1): `npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` put the whole folder (including `scripts/` and `references/`) in `~/.gemini/config/skills/`, and a new Antigravity conversation listed the skill. Use `--copy` on Windows (links into the skills folder are reported not to work there). Without `-g` it installs into the current folder.
+- If `nlm` fails with `uv trampoline failed to canonicalize script path`, it was most likely installed through Claude Desktop on Windows (see `platform-claude.md`, "Windows: Claude Desktop is an MSIX app") and `doctor` says what to do. It is not a sign-in problem: do not refresh the sign-in or reinstall with `--force` (tested 2026-12-13).
 - Browser: the `/browser` subagent drives a local Chrome and can run custom JS in a page, but by default asks the user to approve each run (the Browser JavaScript Execution Policy setting). The Chrome it opens may not have the user's sign-ins (inferred): if self-test item 1 (sign-in) fails, use option B.
 
 ### ChatGPT Work (ChatGPT desktop)

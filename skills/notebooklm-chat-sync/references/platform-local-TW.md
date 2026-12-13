@@ -34,6 +34,8 @@
 ## 各平台備註（未實測的都標了，第一次用請先做 SKILL.md 第 0 步 k 的冒煙測試）
 ### Google Antigravity
 - 安裝位置：專案層級 `<專案>/.agents/skills/notebooklm-chat-sync/`（舊版也認 `.agent/skills/`）。全域位置官方文件寫法不一致：`~/.gemini/antigravity/skills/` 和 `~/.gemini/config/skills/` 都出現過。**驗證方法**：放好之後問 agent「列出你可用的 skills」，看有沒有 `notebooklm-chat-sync`。
+- 用 skills CLI 安裝（2026-12-13 實測，Windows、skills CLI 1.10.1）：`npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` 把整個資料夾（含 `scripts/`、`references/`）裝到 `~/.gemini/config/skills/`，開新的 Antigravity 對話就列得出這個 skill。Windows 上要加 `--copy`（有人回報捷徑方式在 Windows 上不能用）。沒加 `-g` 會裝在目前所在的資料夾。
+- 如果 `nlm` 報 `uv trampoline failed to canonicalize script path`，最可能是它在 Windows 上透過 Claude 桌面版安裝的（見 `platform-claude-TW.md`「Windows：Claude 桌面版是 MSIX 程式」），`doctor` 會說怎麼處理。這不是登入問題：不要更新登入，也不要用 `--force` 重裝（2026-12-13 實測）。
 - 瀏覽器：`/browser` 子 agent 會操作本機 Chrome，能在頁面執行自訂 JS，但預設每次都要使用者核准（設定裡的 Browser JavaScript Execution Policy）。它開的 Chrome 不一定有使用者的登入（推論）：自我檢查第 1 項（登入）沒過就改走 B。
 
 ### ChatGPT Work（ChatGPT 桌面版）

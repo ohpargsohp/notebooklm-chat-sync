@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.2
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only]
@@ -25,8 +25,8 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
 Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Data/Claude) that has a ledger.
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
-import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time
-VERSION = "2.9"
+import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob
+VERSION = "2.9.2"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -55,6 +55,22 @@ def find_nlm():
          os.path.expanduser(os.path.join("~", ".local", "bin", "nlm.exe" if os.name == "nt" else "nlm"))]
     return next((p for p in c if p and os.path.exists(p)), None)
 NLM = find_nlm()
+UV_TOOL = "notebooklm-mcp-cli"
+
+def msix_nlm_copies():
+    """2.9.2 (Windows): copies of nlm that live in an MSIX app's private AppData.
+    Tested: Claude Desktop for Windows is an MSIX app, so `uv tool install` run from its computer bridge writes
+    %APPDATA%\\uv into %LOCALAPPDATA%\\Packages\\<app>\\LocalCache\\Roaming\\uv, while ~/.local/bin/nlm.exe stays on the
+    real disk. nlm then works inside that app only; everywhere else it fails with
+    'uv trampoline failed to canonicalize script path'."""
+    if os.name != "nt" or not os.environ.get("LOCALAPPDATA"): return []
+    out = []
+    for d in sorted(glob.glob(os.path.join(os.environ["LOCALAPPDATA"], "Packages", "*", "LocalCache", "Roaming", "uv", "tools", UV_TOOL))):
+        pkg = d.split(os.sep + "Packages" + os.sep, 1)[1].split(os.sep, 1)[0]
+        di = glob.glob(os.path.join(d, "Lib", "site-packages", "notebooklm_mcp_cli-*.dist-info"))
+        ver = os.path.basename(di[0])[len("notebooklm_mcp_cli-"):-len(".dist-info")] if di else None
+        out.append({"package": pkg, "path": d, "version": ver})
+    return out
 
 def root_candidates():
     c = []
@@ -143,17 +159,48 @@ def doctor():
         r["fix_nlm"] = (("" if shutil.which("uv") else f"first: {install_hint('uv')}  then: ") + install_hint("nlm")
                         + "   (ask the user before installing; --python 3.12 matters: 3.10 failed)")
     else:
-        rc, out = run(["login", "--check"], timeout=120)
-        r["nlm_auth_ok"] = rc == 0
-        if rc != 0: r["fix_auth"] = ("first: python claude_sync.py nlm auth refresh  (reuses the saved Google sign-in), "
-                                     "then nlm login --check; only if that fails: bg nlm login and the user signs in themselves")
+        # 2.9.2: first check that nlm starts at all. Before, every failure showed up as nlm_auth_ok=false and agents
+        # went off to refresh the sign-in or reinstall nlm when the real cause was the environment (see msix_nlm_copies).
+        try: rc, out = run(["--version"], timeout=60)
+        except Exception as ex: rc, out = -1, repr(ex)
+        msix = msix_nlm_copies()
+        if msix: r["nlm_msix_copies"] = msix
+        if rc != 0:
+            r["nlm_starts"] = False
+            r["nlm_error"] = out.strip()[-300:]
+            if msix and re.search(r"trampoline|canonicaliz", out, re.I):
+                src = msix[0]["path"]; ver = msix[0]["version"] or "<same version>"
+                r["nlm_cause"] = (f"nlm was installed from inside the MSIX app {msix[0]['package']} (e.g. Claude Desktop's "
+                                  "computer bridge), so its files are only visible inside that app. Not a sign-in problem and "
+                                  "nlm is not broken: do NOT run auth refresh / login, and do NOT reinstall with --force.")
+                r["fix_nlm"] = ("Ask the user to pick one; it must be run from a normal terminal OUTSIDE that app "
+                                "(inside it, writes to %APPDATA% are redirected back into the app's private copy): "
+                                f'(A, recommended) copy:  robocopy "{src}" "%APPDATA%\\uv\\tools\\{UV_TOOL}" /E  '
+                                f'(B) junction:  cmd /c mklink /J "%APPDATA%\\uv" "{os.path.dirname(os.path.dirname(src))}"  '
+                                "(breaks if that app is uninstalled or reset)  "
+                                f"(C) a separate install:  uv tool install {UV_TOOL}=={ver}  "
+                                "Then run doctor again. Details: references/platform-claude.md, 'Windows: Claude Desktop is an MSIX app'.")
+            else:
+                r["fix_nlm"] = ("nlm is installed but does not start (see nlm_error). Show the error to the user before changing "
+                                "anything; do not reinstall with --force without asking. Not a sign-in problem, so auth refresh will not help.")
         else:
-            try:
-                nbs = notebooks(); r["notebooks"] = len(nbs)
-                if len(nbs) >= 95: r["warn_notebook_cap"] = "near the 100-notebook limit (RESOURCE_EXHAUSTED at 100 observed)"
-                r["sync_notebooks"] = sorted(t for t in nbs.values() if owned(t))
-                r["owned_notebook_prefixes"] = policy()["owned_notebook_prefixes"]
-            except Exception as ex: r["notebook_list_error"] = str(ex)[:200]
+            r["nlm_starts"] = True
+            r["nlm_version"] = out.strip().splitlines()[-1][:80] if out.strip() else ""
+            if msix: r["note_nlm_msix"] = ("nlm also exists in an MSIX app's private storage (nlm_msix_copies). If other agents "
+                                           "on this computer report 'canonicalize' errors, see platform-claude.md.")
+            rc, out = run(["login", "--check"], timeout=120)
+            r["nlm_auth_ok"] = rc == 0
+            if rc != 0:
+                r["fix_auth"] = ("first: python claude_sync.py nlm auth refresh  (reuses the saved Google sign-in), "
+                                 "then nlm login --check; only if that fails: bg nlm login and the user signs in themselves")
+                r["nlm_auth_error"] = out.strip()[-300:]
+            else:
+                try:
+                    nbs = notebooks(); r["notebooks"] = len(nbs)
+                    if len(nbs) >= 95: r["warn_notebook_cap"] = "near the 100-notebook limit (RESOURCE_EXHAUSTED at 100 observed)"
+                    r["sync_notebooks"] = sorted(t for t in nbs.values() if owned(t))
+                    r["owned_notebook_prefixes"] = policy()["owned_notebook_prefixes"]
+                except Exception as ex: r["notebook_list_error"] = str(ex)[:200]
     r["root"] = ROOT
     if ROOT:
         r["ledger_entries"] = len(lj(paths(ROOT)["ledger"])["conversations"]) if os.path.exists(paths(ROOT)["ledger"]) else 0
@@ -581,7 +628,9 @@ def known_for(src, L):
     for e in L["conversations"]:
         if e["status"] == "failed": continue
         i = e["id"]
-        if src == "claude": k = i[:8]
+        if src == "claude":
+            if i.startswith(("gpt-", "gem-")): continue   # 2.9.1: other sources' IDs never match a Claude UUID; they only bloat the script
+            k = i[:8]
         elif src == "chatgpt" and i.startswith("gpt-"): k = i[4:][:8]
         elif src == "gemini" and i.startswith("gem-"): k = i[4:]
         else: continue

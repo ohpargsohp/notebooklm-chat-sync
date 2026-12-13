@@ -7,7 +7,7 @@
 |---|---|
 | Claude 桌面版（雲端＋電腦橋接） | 作者環境全流程實測（三個來源） |
 | Claude Code／Claude 本機模式 | 未實測（流程同 `platform-local.md`） |
-| Google Antigravity | 未實測：安裝位置、`/browser` 能否在已登入頁面跑 JS 都要驗；保底是使用者自己貼 Console |
+| Google Antigravity | 安裝已實測（2026-12-13，Windows，`npx skills add … -g -a antigravity --copy` → `~/.gemini/config/skills/`，新對話列得出來）。在它裡面跑 `nlm` 時發現了 `platform-claude-TW.md` 的 MSIX 問題。整套同步流程、`/browser` 能否在已登入頁面跑 JS 都還沒測；保底是使用者自己貼 Console |
 | ChatGPT Work 本機模式 | 未實測：上傳格式、Chrome plugin 能否跑頁面 JS 都要驗；保底同上 |
 | 其他支援 Agent Skills 的工具 | 未實測 |
 
@@ -30,7 +30,8 @@
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
   - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
-- **未實測**：Windows 的 `bg`（`DETACHED_PROCESS`、`CREATE_BREAKAWAY_FROM_JOB`）、`bg-stop`（`taskkill`）、`SetThreadExecutionState` 防睡眠；macOS 的 `caffeinate`；Linux 實體機的 `systemd-inhibit`（測試的容器裡沒有 systemd，所以只測到「失敗也不擋流程」）。第一次在這些環境用，先做第 0 步 k。
+  - **2.9.1／2.9.2（2026-12-13）**：Claude 的瀏覽器腳本不再帶入 ChatGPT／Gemini 的 ID（作者的帳本從 81 KB 降到 18 KB，真實同步 5 篇 Claude 對話）；`doctor` 分得出「nlm 起不來」和「沒登入」，並指出 MSIX 原因（在 Linux 用三種假 nlm 測過；MSIX 原因本身是在 Windows 實機從 Antigravity 觀察到的）。
+- **未實測**：Windows 的 `bg-stop`（`taskkill`）；macOS 的 `caffeinate`；Linux 實體機的 `systemd-inhibit`（測試的容器裡沒有 systemd，所以只測到「失敗也不擋流程」）。第一次在這些環境用，先做第 0 步 k。
 - **未實測（舊的）**：自動安裝指令、`import-official` 的格式、ChatGPT 官方匯出 zip、`chatgpt_snippet.js` 的休息機制在真實頁面跑、真實 Chrome 的下載。第一次用要先小量驗證。
 - **v4.0 新增（2026-12-13，Linux、用假的 nlm 和 node 模擬瀏覽器）**：`init` 把全部腳本複製過去並寫入通用 `policy.json`；`snippet` 三個來源填入的 `KNOWN` 跟各轉換器自己的 `known` 輸出一致、產生的檔通過 `node --check`；`AUTO_DOWNLOAD` 在 `done`／ChatGPT `paused-429` 時下載、`error` 時不下載（三支腳本）；`find-download` 挑最新的檔、壞掉的 JSON 會停、找不到會停；`build_review_xlsx.py --read` 讀回改成欄並留 `.bak`；`assign --create` 擋下不符合筆記本開頭的新筆記本；`delete-pending` 沒 `--yes` 只列不刪、`upload --delete-old` 沒 `--yes` 會停。
 - **2026-12-13 Windows 實機（Claude 雲端＋電腦橋接）**：`bg upload` 背景上傳 205 篇、0 失敗，`SetThreadExecutionState` 防睡眠生效；Gemini 增量 221 篇抓取（自我檢查 11 項全過、0 失敗）→ 分段回傳 12 段 → 轉換 → lint 0% → 分類 → 上傳，各筆記本來源數與預期完全一致；`nlm … --out` 寫出的 UTF-8 檔中文正確。同一天也確認：PowerShell 的 `| Out-File` 會把 Python 輸出的中文用 cp950 轉成亂碼（所以一律用 `--out`）。

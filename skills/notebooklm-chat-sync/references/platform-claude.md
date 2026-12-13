@@ -33,5 +33,18 @@ Run `python claude_sync.py snippet <claude|chatgpt|gemini>` (**without** `--auto
 3. **Do not use the clipboard** (tested): `navigator.clipboard` is refused, and `execCommand('copy')` only works on a real click by the user. Pushing 12 MB at once also froze the page and lost all the data.
 4. **Do not open a localhost receiver** or use any other way around security features (rule 7).
 
+## Windows: Claude Desktop is an MSIX app (tested 2026-12-13)
+Claude Desktop for Windows is installed as an MSIX package. Every command it runs on the computer through the bridge runs inside that package's container, and Windows silently redirects whatever the container writes to `%APPDATA%` into the package's private folder `%LOCALAPPDATA%\Packages\<package>\LocalCache\Roaming\`.
+
+What this does to `nlm` when it is installed from Claude (`uv tool install …`):
+- The tool environment lands in `…\LocalCache\Roaming\uv\tools\notebooklm-mcp-cli\`, while `~\.local\bin\nlm.exe` (not under `AppData`) stays on the real disk. `nlm.exe` is a small launcher with the path `%APPDATA%\uv\tools\notebooklm-mcp-cli\Scripts\python.exe` written into it.
+- Inside Claude that path resolves (the container redirects it), so everything works. Anywhere else on the same computer (Antigravity, a normal PowerShell, another agent) the path does not exist, and `nlm` fails with `uv trampoline failed to canonicalize script path`.
+- The Google sign-in is stored in `~\.notebooklm-mcp-cli\`, which is outside `AppData`, so it is shared and nobody needs to sign in again.
+
+What to do:
+- If the user wants other agents on this computer to use the skill too, install `nlm` from a **normal terminal**, not through Claude.
+- If it was already installed through Claude, `doctor` reports `nlm_cause` and `fix_nlm` when run elsewhere. The fix (copying the folder to the real `%APPDATA%`, or a junction) **must be run outside Claude**: run from Claude's own shell, the writes are redirected back into the private copy and nothing changes on the real disk (inferred, consistent with the tests above). Never reinstall with `--force` and never refresh the sign-in for this error.
+- **Lesson for diagnosing**: what Claude's bridge shell sees in `%APPDATA%` is the container's view, not the real disk. Before concluding that a file exists or is missing, check from outside the container too.
+
 ## Install
 Zip the whole `notebooklm-chat-sync` folder (or use the `.skill` file) and upload it in Claude's Skills settings. Claude Code: put it at `~/.claude/skills/notebooklm-chat-sync/`.

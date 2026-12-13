@@ -1,6 +1,6 @@
 {
   "name": "notebooklm-chat-sync",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Cross-platform Agent Skill to incrementally sync Claude, ChatGPT, and Gemini chat history into organized Google NotebookLM notebooks — with AI classification, spreadsheet confirmation, and safe updates.",
   "author": {
     "name": "Gregory"

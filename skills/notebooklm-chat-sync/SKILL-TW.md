@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.0"
+  version: "4.0.1"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.0，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.0.1，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -61,8 +61,8 @@ metadata:
 | a | 能在使用者電腦執行指令 | 照「第一步」判斷 | 不能 → 停，跟使用者說明 |
 | b | Python ≥ 3.10 | 依序試 `python3 --version`、`python --version`、`py -3 --version`，第一個 ≥ 3.10 的就用。**這是唯一需要猜指令的地方**：之後一律用 `doctor` 回報的 `python_cmd` | 問過後裝：Windows `winget install -e --id Python.Python.3.12`；macOS `brew install python@3.12`；Linux `sudo apt-get install -y python3`（推論，未實測） |
 | c | 資料夾與程式 | 找 `<root>/sync/claude_sync.py` | 沒有，或 `doctor` 的 `script_version` 比 skill 裡的舊 → 跑 skill 裡的 `scripts/claude_sync.py init --root <root>`，它會把全部程式複製過去（不動清單和 policy.json） |
-| d | 總檢查 | `python claude_sync.py doctor` → JSON：作業系統、`python_cmd`、套件管理工具、版本、nlm、登入、筆記本數、資料位置、清單筆數、筆記本開頭、背景工作 | 照 `fix_*` 欄位處理。`bg_died` 有東西 → 上次背景工作被中斷（睡眠、重開機、App 關掉），重跑同一行就會續傳 |
-| e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null | 問過後照 doctor 的 `fix_nlm` 裝。一定要 `--python 3.12`（實測：預設挑到 3.10 會裝失敗） |
+| d | 總檢查 | `python claude_sync.py doctor` → JSON：作業系統、`python_cmd`、套件管理工具、版本、nlm（以及能不能啟動）、登入、筆記本數、資料位置、清單筆數、筆記本開頭、背景工作 | 照 `fix_*` 欄位處理。`bg_died` 有東西 → 上次背景工作被中斷（睡眠、重開機、App 關掉），重跑同一行就會續傳 |
+| e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null，或 `nlm_starts` 是 false | `nlm` 是 null → 問過後照 doctor 的 `fix_nlm` 裝。一定要 `--python 3.12`（實測：預設挑到 3.10 會裝失敗）。`nlm_starts` 是 false → 有裝但在這裡跑不起來：把 `nlm_error`／`nlm_cause` 給使用者看，照 `fix_nlm` 處理；不要為此用 `--force` 重裝，也不要更新登入（實測：Windows 上通常是透過 Claude 桌面版裝的，見 `platform-claude-TW.md`） |
 | f | NotebookLM 登入 | doctor 的 `nlm_auth_ok` | false → 先跑 `python claude_sync.py nlm auth refresh`（用已存的 Google 登入自動更新，實測可用）。再 `python claude_sync.py nlm login --check`。還失敗才 `python claude_sync.py bg nlm login`，請使用者自己在跳出來的瀏覽器登入。cookie 約 2–4 週過期 |
 | g | 上傳清單 | doctor 的 `root`、`ledger_entries` | `root` 是 null：以前同步過（doctor 的 `sync_notebooks` 有東西）→ `python claude_sync.py bg rebuild-ledger --root <root_proposed>`（幾十本筆記本約 40 分鐘）；完全沒有 → `init --root <root_proposed>`，它只在 NotebookLM 確定沒有同步筆記本時才建空清單（鐵則 6）。使用者的同步筆記本用了自己的開頭時，先把開頭加進 `policy.json` 的 `owned_notebook_prefixes` 再重建 |
 | h | 來源網站登入 | 腳本的自我檢查第 1 項會驗 | 沒過 → 請使用者在那個瀏覽器登入 |
@@ -115,7 +115,7 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.9 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、upload、pending、delete-pending、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `claude_sync.py` | 2.9.2 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、upload、pending、delete-pending、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
 | `chatgpt_sync.py` | 1.3 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
 | `gemini_sync.py` | 1.2 | Gemini 瀏覽器資料 → 標準格式 |
 | `export_snippet.js` | 2.2 | 在 claude.ai 執行，抓 Claude 對話 |

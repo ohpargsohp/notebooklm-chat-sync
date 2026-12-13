@@ -33,5 +33,18 @@
 3. **不要用剪貼簿**（實測）：`navigator.clipboard` 被拒；`execCommand('copy')` 只有使用者本人點擊有效。一次塞 12MB 還會讓頁面整個卡死、資料全失。
 4. **不要開 localhost 接收器**或其他繞過安全機制的方法（鐵則 7）。
 
+## Windows：Claude 桌面版是 MSIX 程式（2026-12-13 實測）
+Windows 版 Claude 桌面版是用 MSIX 套件安裝的。它透過橋接在電腦上執行的每個指令，都跑在這個套件的容器裡；容器寫進 `%APPDATA%` 的東西，Windows 會不聲不響地轉到套件自己的私人資料夾 `%LOCALAPPDATA%\Packages\<套件>\LocalCache\Roaming\`。
+
+在 Claude 裡安裝 `nlm`（`uv tool install …`）會發生什麼：
+- 工具環境被放進 `…\LocalCache\Roaming\uv\tools\notebooklm-mcp-cli\`，但 `~\.local\bin\nlm.exe`（不在 `AppData` 底下）留在真實硬碟上。`nlm.exe` 是一個小轉接器，裡面寫死了 `%APPDATA%\uv\tools\notebooklm-mcp-cli\Scripts\python.exe` 這個路徑。
+- 在 Claude 裡面，這個路徑會被容器轉過去，所以一切正常。同一台電腦的其他地方（Antigravity、一般的 PowerShell、其他 agent）這個路徑不存在，`nlm` 會報 `uv trampoline failed to canonicalize script path`。
+- Google 登入資料存在 `~\.notebooklm-mcp-cli\`，不在 `AppData` 底下，所以兩邊共用，不用重新登入。
+
+怎麼處理：
+- 如果使用者也想讓這台電腦上的其他 agent 用這個 skill，請在**一般終端機**安裝 `nlm`，不要透過 Claude 裝。
+- 如果已經透過 Claude 裝了，在別的地方跑 `doctor` 會回報 `nlm_cause` 和 `fix_nlm`。修法（把資料夾複製到真實的 `%APPDATA%`，或建立 junction）**一定要在 Claude 外面執行**：在 Claude 自己的 shell 裡跑，寫入會被轉回私人那份，真實硬碟上什麼都沒變（推論，與上面的實測一致）。遇到這個錯誤，絕對不要用 `--force` 重裝，也不要去更新登入。
+- **診斷的教訓**：Claude 橋接 shell 看到的 `%APPDATA%` 是容器裡的畫面，不是真實硬碟。要下「檔案存在／不存在」的結論之前，也要從容器外面看一次。
+
 ## 安裝
 把整個 `notebooklm-chat-sync` 資料夾壓成 zip（或 `.skill`），在 Claude 的 Skills 設定上傳。Claude Code：放到 `~/.claude/skills/notebooklm-chat-sync/`。
