@@ -30,6 +30,7 @@
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
   - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
+  - **gemini_snippet 2.5（2026-12-14，真實帳號）**：三種篩選、重複翻頁合併：兩輪都是 1,100 篇，已上傳的一篇不缺；找到 163 篇從沒同步過的對話（4 篇任務模式，其餘是翻頁提早結束漏掉的），全部讀取 0 失敗、925 回合，回答指標和 Canvas 0 異常。
   - **2.9.4（2026-12-14）**：Windows 實機上，透過 Claude 桌面版開的 shell 沒有套件身分，但寫進 `%APPDATA%` 的檔案還是被轉到 `Claude_…\LocalCache`（用測試檔驗證後刪除）；`doctor` 的 `appdata_redirected` 探測和兩種 `fix_nlm`，在 Linux 用模擬的轉向測過（測試檔每次都有刪掉）。
   - **2.9.3（2026-12-14，Linux）**：三個來源的 `snippet --as-function`，在 Node 裡用假的瀏覽器 API 當函式執行：都會回傳各自的 `started …`，離線時在自我檢查就停、不會下載；`sync-chrome` 用假的 Chrome 測：用自己的設定檔在 127.0.0.1 啟動、已經開著就沿用、`--stop` 會關掉連接埠、沒啟動過時 `--stop` 什麼都不做。
   - **2.9.1／2.9.2（2026-12-13）**：Claude 的瀏覽器腳本不再帶入 ChatGPT／Gemini 的 ID（作者的帳本從 81 KB 降到 18 KB，真實同步 5 篇 Claude 對話）；`doctor` 分得出「nlm 起不來」和「沒登入」，並指出 MSIX 原因（在 Linux 用三種假 nlm 測過；MSIX 原因本身是在 Windows 實機從 Antigravity 觀察到的）。

@@ -1,10 +1,17 @@
-// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.4
+// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.5
 // 只抓 NEW + CHANGED。每篇讀完立刻存進瀏覽器的 IndexedDB（gemSync），頁面重整或卡死也不會掉資料，重跑會接續。
 // 用的是 Gemini 網頁內部 RPC，不是公開 API，Google 改版可能失效。
 // v2.1：正式抓之前一定先跑自我檢查（window.__gemSelfTest），任何一項不過就停，不會「默默抓到 0 篇」。
 // v2.2：自我檢查改成「前幾篇裡找到 1 篇完整問答就算過」（避免最新一篇剛好是空白或只傳圖片），
 //       並加驗「畫面上那個回答的指標 t[3][3]」和「Canvas 欄位 c[30]」；正式跑時也統計這兩種異常。
 // v2.3：最後一段太短會補 '#PAD###…'，確保工具把它存成檔案（collect_chunks.py 1.2 會切掉）。
+// v2.5（2026-12-14 實測）：清單改成三種方式都翻一次再合併。原本只用「釘選」「一般」兩種，會漏掉兩類對話：
+//       (1) Gemini 新型對話（清單欄位 c[21] 含 remy_actor），只出現在網頁新版側邊欄用的「全部最近對話」清單
+//       (2)「一般」清單翻頁時整段跳過（作者帳號漏了 46 篇 2026-02~03 的對話，從沒同步過；之前「清單篇數浮動」也是它）
+//       合併後同一篇只算一次；window.__gem.listCounts 會列出每種方式各抓到幾篇。
+//       同一天實測：清單翻頁會隨機提早結束（同樣的參數，三次分別回 1000、948、700 篇），所以一輪不夠：
+//       重複翻到「不再變多」而且「已上傳過的對話至少 98% 都在清單裡」為止，最多 LIST_PASSES 輪。
+//       window.__gem.listPasses 記每輪合併後的篇數；known_missing 是最後仍不在清單裡的已上傳對話數。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
 const SELFTEST_ONLY = false;
@@ -20,9 +27,13 @@ const CFG = {
   TOKENS: { at: 'SNlM0e', bl: 'cfb2h', sid: 'FdrFJe' },          // window.WIZ_global_data 裡的變數名稱
   LIST_RPC: 'MaZiqc',                                                // 對話清單
   READ_RPC: 'hNvQHb',                                                // 讀一篇
-  listPayload: (tok, kind) => [100, tok, [kind, null, 1]],           // kind：1 = 釘選、0 = 一般；每頁 100
+  listPayload: (tok, filter) => [100, tok, filter],                  // 每頁 100
   readPayload: (id, tok) => [id, 1000, tok, 1, [0], [4], null, 1],   // 一次最多 100 回合，有 token 就往更舊的翻
-  LIST_KINDS: [1, 0],
+  LIST_MODES: [                                                      // v2.5：三種都翻，合併（篩選條件第 1 欄 = 釘選、第 10 欄 = 全部最近）
+    ['recent', [null, null, 1, null, null, null, null, null, null, 1]],   // 網頁新版側邊欄用的，含新型對話
+    ['pinned', [1, null, 1]],
+    ['unpinned', [0, null, 1]],
+  ],
   list: {                                                            // 清單回傳 r，每篇 c
     items: r => (r && r[2]) || [], next: r => (r && r[1]) || null,
     id: c => c[0], title: c => c[1], pinned: c => !!c[2], ts: c => c[5], gem: c => c[7] || null,
@@ -40,6 +51,8 @@ const CFG = {
   CANVAS_MARK: /googleusercontent\.com\/immersive_entry_chip\/\d+/,   // 回答裡出現這個 = 這回合有 Canvas
   PROBE_CHATS: 5,                                                    // 自我檢查最多試讀幾篇
   MIN_SEC: Date.UTC(2023, 0, 1) / 1000,                              // 時間合理範圍的下限（Gemini/Bard 之前不會有對話）
+  LIST_PASSES: 5,                                                    // v2.5：清單最多重翻幾輪（翻頁會隨機提早結束）
+  KNOWN_COVER: 0.98,                                                 // v2.5：已上傳的對話至少這麼多比例出現在清單裡，才算清單抓完整
   MIN_RATIO: 0.5,                                                    // 清單篇數 < 已上傳篇數 × 0.5 就停（正常浮動實測 647↔747）
 };
 // ===== 以上 =====
@@ -94,7 +107,7 @@ window.__gemSelfTest = async () => {
   const w = W(); const miss = Object.entries(CFG.TOKENS).filter(([, k]) => !w[k]).map(([n, k]) => `${n}=${k}`);
   if (!add('1 登入憑證變數', !miss.length, miss.length ? `找不到 ${miss.join(', ')}（沒登入，或 Google 換了變數名稱）` : '三個都在')) return out();
   let items = [];
-  try { for (const kind of [0, 1]) { items = CFG.list.items(await rpc(CFG.LIST_RPC, CFG.listPayload(null, kind))); if (items.length) break; } }
+  try { for (const [, f] of CFG.LIST_MODES) { items = CFG.list.items(await rpc(CFG.LIST_RPC, CFG.listPayload(null, f))); if (items.length) break; } }
   catch (e) { add('2 清單 RPC 有回應', false, e.message); return out(); }
   if (!add('2 清單第一頁有資料', items.length > 0, `${items.length} 篇`)) return out();
   const head = items.slice(0, 5);
@@ -141,10 +154,20 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
     if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
     S.status = 'running';
     const list = new Map();
-    for (const kind of CFG.LIST_KINDS) {
-      let tok = null, pages = 0;
-      do { const r = await rpc(CFG.LIST_RPC, CFG.listPayload(tok, kind), S.log); CFG.list.items(r).forEach(c => { const id = CFG.list.id(c); if (!list.has(id)) list.set(id, { id, title: CFG.list.title(c), pinned: CFG.list.pinned(c), ts: CFG.list.ts(c), gem: CFG.list.gem(c) }); }); tok = CFG.list.next(r); pages++; await sleep(500); } while (tok && pages < 50);
+    S.listCounts = {}; S.listPasses = [];
+    const knownIds = new Set(); for (const ids of Object.values(KNOWN)) ids.split(' ').filter(Boolean).forEach(i => knownIds.add(i));
+    for (let pass = 1; pass <= CFG.LIST_PASSES; pass++) {
+    const before = list.size;
+    for (const [name, filter] of CFG.LIST_MODES) {
+      let tok = null, pages = 0, n = 0;
+      do { const r = await rpc(CFG.LIST_RPC, CFG.listPayload(tok, filter), S.log); CFG.list.items(r).forEach(c => { const id = CFG.list.id(c); n++; const ts = CFG.list.ts(c); const prev = list.get(id); if (!prev || ms(ts) > ms(prev.ts)) list.set(id, { id, title: CFG.list.title(c), pinned: CFG.list.pinned(c) || (prev ? prev.pinned : false), ts, gem: CFG.list.gem(c) || (prev ? prev.gem : null) }); }); tok = CFG.list.next(r); pages++; await sleep(500); } while (tok && pages < 50);
+      S.listCounts[name] = Math.max(S.listCounts[name] || 0, n);
     }
+    const covered = knownIds.size ? [...knownIds].filter(i => list.has(i)).length / knownIds.size : 1;
+    S.listPasses.push(list.size); S.known_missing = [...knownIds].filter(i => !list.has(i)).length;
+    if (list.size === before && covered >= CFG.KNOWN_COVER) break;   // 不再變多、已知的也都在：清單完整
+    }
+    if (knownIds.size && S.known_missing > knownIds.size * (1 - CFG.KNOWN_COVER)) S.log.push(`清單翻了 ${S.listPasses.length} 輪，仍有 ${S.known_missing} 篇已上傳的對話不在清單裡（可能已被刪除，或清單還沒翻完整）`);
     S.total = list.size;
     const known = {}; for (const [snap, ids] of Object.entries(KNOWN)) ids.split(' ').filter(Boolean).forEach(i => known[i] = Date.parse(snap));
     S.known = Object.keys(known).length;
@@ -210,4 +233,4 @@ if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
   if (/^(done|paused)/.test(window.__gem.status)) { window.__gem.downloaded = await window.__gemDownload(); console.log('[sync] 已下載', window.__gem.downloaded); }
   else console.warn('[sync] 沒有下載：', window.__gem.status);
 })();
-'started v2.4: 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';
+'started v2.5: 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';

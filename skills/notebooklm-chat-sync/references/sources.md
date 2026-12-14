@@ -42,7 +42,7 @@ Some strings below are written in Chinese because the scripts produce them exact
 ### Gemini (gemini.google.com)
 - List IDs are `gem-c_<16 hex>`, source titles start with 【Gemini】, and links are `https://gemini.google.com/app/<16 hex>`.
 - Internal API (tested 2026-12-08). All RPC names and field positions are kept in the `CFG` block at the top of `gemini_snippet.js`; when the site changes, edit only that block:
-  - `MaZiqc` lists chats with parameters `[100, token, [1|0, null, 1]]`; 1 = pinned, 0 = regular, 100 per page.
+  - `MaZiqc` lists chats with parameters `[100, token, filter]`, 100 per page. Snippet 2.5 pages through three filters and merges them: `[null,null,1,null,null,null,null,null,null,1]` (field 10 set: the "all recent" list Gemini's newer sidebar uses, the only one that includes task-mode chats), `[1,null,1]` (pinned) and `[0,null,1]` (regular).
   - `hNvQHb` reads one chat with parameters `[id, 1000, token, 1, [0], [4], null, 1]`. At most 100 turns per call; with a token it pages back to older turns.
   - Turns come newest first. `t[2][0][0]` is the user's text, `t[3][3]` is the reply shown on screen, `t[4]` is the time, and `c[30]` holds the full Canvas text.
 - Steps:
@@ -55,10 +55,10 @@ Some strings below are written in Chinese because the scripts produce them exact
   5. After converting, run `gemini_sync.py stats`: if more than one in ten chats are empty (normal is about 10 in 746, tested), stop and investigate; a field used to read chats may have moved without everything being empty yet.
 - Canvas: the HTML is turned into plain text inside the page (DOMParser is blocked by TrustedTypes, so it uses regex). When one Canvas has several versions, only the last is kept. Some turns lack Canvas chip data; those are matched by order instead.
 - Chats already placed in Gemini's own notebooks (their `gem` field is `notebooks/…`) are not fetched; they already sync to NotebookLM natively.
-- Chats in "task" mode are not in the `MaZiqc` list (inferred) and cannot be fetched.
+- Chats in "task" mode (list field `c[21]` contains `remy_actor`) appear only in the "all recent" list, and are read normally with `hNvQHb` (tested 2026-12-14; before snippet 2.5 they were never fetched).
 - Timestamps are unreliable: on 2026-12-04 about 540 chats all got that day's date (tested). Most of them were word-for-word identical to ChatGPT chats, so importing another AI's history into Gemini is more likely than Google resetting times (inferred). The 對話期間 ("conversation period") line is only indicative; the list's timestamps can still be used to tell whether a chat was updated later.
 - **Gemini replies can contain GenUI markup too** (tested 2026-12-08: 73 of 746 chats, mostly from the imported ChatGPT batch above). Since `gemini_sync.py` 1.1 it uses the same cleaner as ChatGPT (`claude_sync.clean_markup`), applied only to Gemini's replies; Canvas content is left alone.
-- The number of chats in the list fluctuates (tested: 647 → 747 on the same day, and 746 → 947 between two runs a few days apart); always go by the current run's list.
+- **Paging the list stops early at random** (tested 2026-12-14: the same filter returned 700, 948, 1000 and 1100 chats on the same evening; the author's account had about 150 chats that had never been synced because of it). That is what the earlier "fluctuation" (647 → 747 on the same day) was. Snippet 2.5 therefore pages the list in repeated rounds until the merged total stops growing and at least 98% of the already-uploaded chats appear (`LIST_PASSES`, `KNOWN_COVER`); `window.__gem.listPasses` shows each round's total and `known_missing` how many uploaded chats were still absent.
 
 #### Self-test (`window.__gemSelfTest()`, run automatically before every fetch since snippet v2.1)
 Why it exists: when an internal API changes, the usual result is not an error but "finished successfully, with empty or misaligned data". For example, when the list response became empty, the old version reported "done, no new chats" and everything looked fine. So before a real fetch, always confirm that the RPC names still work and the fields are still in place.
