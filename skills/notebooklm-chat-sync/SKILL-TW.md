@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.1.2"
+  version: "4.1.3"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.1.2，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.1.3，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。

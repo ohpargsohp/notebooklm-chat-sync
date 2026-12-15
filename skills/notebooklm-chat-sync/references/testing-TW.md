@@ -3,13 +3,18 @@
 **什麼時候讀這份**：使用者問「這在我的平台測過嗎」、或第一次在新平台／新作業系統使用時。
 
 ## 各 AI 平台
+分三個等級，跟 README 用的一樣：
+- **完整流程實測**：整套流程（抓取 → 分類 → 上傳 → 換掉舊版）在真實帳號上跑過。
+- **部分實測**：部分步驟在真實帳號上跑過，其他還沒。
+- **設計上相容（未實測）**：照設計應該能用，但還沒在那裡跑過。
+
 | 平台 | 狀態 |
 |---|---|
-| Claude 桌面版（雲端＋電腦橋接） | 作者環境全流程實測（三個來源） |
-| Claude Code／Claude 本機模式 | 未實測（流程同 `platform-local.md`） |
-| Google Antigravity | 安裝已實測（2026-12-13，Windows，`npx skills add … -g -a antigravity --copy` → `~/.gemini/config/skills/`，新對話列得出來）。在它裡面跑 `nlm` 時發現了 `platform-claude-TW.md` 的 MSIX 問題。內建瀏覽器不能跑自訂 JS、也沒有登入（實測），所以抓取要用方式 A2（Chrome DevTools MCP，連線實測到跳出允許視窗為止）或方式 B。從它跑完整同步還沒測過 |
-| ChatGPT Work 本機模式 | 未實測：上傳格式、Chrome plugin 能否跑頁面 JS 都要驗；保底同上 |
-| 其他支援 Agent Skills 的工具 | 未實測 |
+| Claude 桌面版（雲端＋電腦橋接） | 作者環境（Windows）三個來源都**完整流程實測** |
+| Claude Code／Claude 本機模式 | 設計上相容（未實測）；流程同 `platform-local-TW.md` |
+| Google Antigravity（Windows） | **Claude：完整流程實測**（2026-12-14：抓取、上傳、換新版，作者的 Antigravity 執行回報，帳本也有這次上傳的紀錄）。**Gemini：部分實測**（2026-12-14：透過 Chrome DevTools MCP `--autoConnect` 抓取，自我檢查通過；那次撞到 2.5 版才修好的清單問題，而且還沒從 Antigravity 上傳過 Gemini）。**ChatGPT：設計上相容（未實測）**。另外實測過：用 `npx skills add … -g -a antigravity --copy` 安裝到 `~/.gemini/config/skills/`（新對話列得出來）；背景工作（`bg` 冒煙測試，2026-12-13，Python 3.14）。它的內建瀏覽器不能跑自訂 JS、也沒有登入，所以抓取要用方式 A2 或 B。透過 Claude 桌面版裝的 `nlm` 在它那裡起不來，要照 `platform-claude-TW.md` 的 MSIX 做法處理 |
+| ChatGPT Work 本機模式 | 設計上相容（未實測）：上傳格式、Chrome plugin 能否跑頁面 JS 都要驗；保底同上 |
+| 其他支援 Agent Skills 的工具（Codex CLI、Cursor、Gemini CLI…） | 設計上相容（未實測） |
 
 在新平台第一次用，建議順序：`doctor` → 第 0 步 k 冒煙測試 → `snippet <來源> --selftest-only` 在頁面跑、確認 `selftest-passed` → 少量同步（`upload --limit 3`）。
 
@@ -30,6 +35,7 @@
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
   - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
+  - **v4.1.3（2026-12-16，只改文件）**：支援程度改成三個等級（完整流程實測／部分實測／設計上相容），按平台和來源分開標；隱私說明改成逐步寫清楚哪些資料會離開電腦。程式沒有改。
   - **gemini_snippet 2.5（2026-12-14，真實帳號）**：三種篩選、重複翻頁合併：兩輪都是 1,100 篇，已上傳的一篇不缺；找到 163 篇從沒同步過的對話（4 篇任務模式，其餘是翻頁提早結束漏掉的），全部讀取 0 失敗、925 回合，回答指標和 Canvas 0 異常。
   - **2.9.4（2026-12-14）**：Windows 實機上，透過 Claude 桌面版開的 shell 沒有套件身分，但寫進 `%APPDATA%` 的檔案還是被轉到 `Claude_…\LocalCache`（用測試檔驗證後刪除）；`doctor` 的 `appdata_redirected` 探測和兩種 `fix_nlm`，在 Linux 用模擬的轉向測過（測試檔每次都有刪掉）。
   - **2.9.3（2026-12-14，Linux）**：三個來源的 `snippet --as-function`，在 Node 裡用假的瀏覽器 API 當函式執行：都會回傳各自的 `started …`，離線時在自我檢查就停、不會下載；`sync-chrome` 用假的 Chrome 測：用自己的設定檔在 127.0.0.1 啟動、已經開著就沿用、`--stop` 會關掉連接埠、沒啟動過時 `--stop` 什麼都不做。

@@ -34,8 +34,19 @@ Tell the agent: "sync my ChatGPT chats to NotebookLM" (or Claude, or Gemini). It
 5. Always ask you before deleting any old version of a source.
 
 ## Safety and privacy
-- The browser script uses each site's own internal API to read **your own** chats in **your own browser, under your own sign-in**, and saves the result only as a file on your computer. The script is plain text, so you can open and read it first.
-- Your chats are uploaded to your own NotebookLM. They also pass through the AI agent you use (it reads the titles to classify them).
+- The browser script uses each site's own internal API to read **your own** chats in **your own browser, under your own sign-in**. The script is plain text, so you can open and read it first. The skill runs no server of its own and sends nothing anywhere except to the chat site and your NotebookLM.
+- **What leaves your computer, and where it goes** (the same table is in the README under "Data privacy architecture"):
+
+| Step | What is sent | Where |
+|---|---|---|
+| Fetch | Requests for your own chats | The chat site itself (claude.ai, chatgpt.com, gemini.google.com) |
+| Moving the export to your computer | **Claude Desktop: the whole export** (chunked transfer). Local agents: nothing, the browser saves the file directly | Claude Desktop: Claude's cloud workspace. Local agents: stays on your computer |
+| Classification | Each chat's title and your first message; for unclear titles, the first two turns | The AI service behind your agent (for example Anthropic, Google or OpenAI) |
+| Checking uploads | The text of a few uploaded sources (the 3-chat spot check), titles in the review sheet and reports | The AI service behind your agent |
+| Upload | The full text of each chat | Your own Google NotebookLM |
+| Ledger, exports, settings | Stay in your data folder | Your computer |
+
+- So "no sync server in between" is true; "nothing ever passes through a cloud service" is not. If some chats must not reach a cloud AI service at all, mark them to skip in the review sheet, and on Claude Desktop prefer a local agent for the fetch step.
 - NotebookLM has no trash, so deletion is permanent. Every delete step in this skill needs your explicit consent, and the code itself refuses to delete without `--yes`.
 - When a site changes, the script may stop working. It runs a self-test first and stops if anything fails, so it never uploads broken data.
 

@@ -1,6 +1,6 @@
 # NotebookLM Chat Sync
 
-[![Release: v4.1.2](https://img.shields.io/badge/Release-v4.1.2-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release: v4.1.3](https://img.shields.io/badge/Release-v4.1.3-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Agent Skills](https://img.shields.io/badge/Cross--Platform-Agent%20Skill-6366f1.svg)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -17,7 +17,7 @@ A cross-platform **Agent Skill** (with built-in CLI tools) that lets your deskto
 
 - **Unify 3 AI Platforms in One Place**: Archive conversations from **Claude**, **ChatGPT**, and **Gemini** (including Gemini Canvas) into topic-based NotebookLM notebooks — either shared across AIs or separated by platform.
 - **Sync Incrementally, Never Duplicate**: Tracks every conversation by ID so future runs upload **only new chats** and cleanly **replace updated chats** once you approve.
-- **AI-Sorted, Human-Approved**: Your agent reads each new chat and proposes categories in an Excel spreadsheet (`review.xlsx`) with dropdowns — nothing is uploaded until you review and confirm.
+- **AI-Sorted, Human-Approved**: Your agent reads each new chat's title and opening message (plus the first two turns when a title is unclear) and proposes categories in an Excel spreadsheet (`review.xlsx`) with dropdowns — nothing is uploaded until you review and confirm.
 - **Keep Sources Clean**: Automatically strips hidden web-UI markup and citation noise, flags cross-platform duplicates, and lets you safely remove duplicate copies one by one.
 - **Run Unattended & Recover Easily**: Handles long uploads in the background while keeping your machine awake, resumes cleanly after interruptions, and can rebuild its local ledger directly from NotebookLM if ever lost.
 
@@ -25,16 +25,23 @@ A cross-platform **Agent Skill** (with built-in CLI tools) that lets your deskto
 
 ## Supported Environments
 
-This skill requires a **desktop AI agent that can run commands on your computer** (Windows, macOS, or Linux), because the NotebookLM upload tool (`nlm`) and your Google sign-in live locally.
+This skill requires a **desktop AI agent that can run commands on your computer**, because the NotebookLM upload tool (`nlm`) and your Google sign-in live locally.
 
-| Environment | Supported | Notes |
-| :--- | :---: | :--- |
-| **Claude Desktop** | ✅ | Upload the skill folder as a `.zip` in Skills settings (with local computer access) |
-| **Claude Code** | ✅ | Drop into `~/.claude/skills/notebooklm-chat-sync/` |
-| **Google Antigravity** | ✅ | Project `.agents/skills/` or global skills folder |
-| **ChatGPT Desktop (Work)** | ✅ | **Local mode only** (Skills → Create → Upload) |
-| **Codex CLI / Cursor / Gemini CLI** | ✅ | Any local tool supporting the Agent Skills standard |
-| **Web-only chat / Cloud-only agents** | ❌ | Cannot reach local files, `nlm`, or your local Google sign-in |
+Support is reported in **three levels** per platform and AI source (details in [`references/testing.md`](skills/notebooklm-chat-sync/references/testing.md)):
+- ✅ **End-to-end verified**: full workflow (fetch → classify → upload → replace old version) has run on a real account.
+- 🟡 **Partially tested**: some steps have run on a real account; the rest has not.
+- ⚪ **Compatible (untested)**: designed to work, not yet run on a real account.
+
+| Platform | Claude | ChatGPT | Gemini | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **Claude Desktop** *(Windows)* | ✅ | ✅ | ✅ | Upload the skill folder as a `.zip` in Skills settings (cloud + computer bridge) |
+| **Google Antigravity** *(Windows)* | ✅ | ⚪ | 🟡 | Claude end-to-end verified (reported by author's Antigravity session & ledger); Gemini fetch + self-test verified via Chrome DevTools MCP (upload not yet run); install via `npx skills add ... --copy` |
+| **Claude Code** | ⚪ | ⚪ | ⚪ | Drop into `~/.claude/skills/notebooklm-chat-sync/` |
+| **ChatGPT Desktop (Work)** | ⚪ | ⚪ | ⚪ | **Local mode only** (Skills → Create → Upload) |
+| **Codex CLI / Cursor / Gemini CLI** | ⚪ | ⚪ | ⚪ | Any local tool supporting the Agent Skills standard |
+| **Web-only chat / Cloud-only agents** | ❌ | ❌ | ❌ | Cannot reach local files, `nlm`, or your local Google sign-in |
+
+> **OS note**: All real-account verification above was performed on **Windows**. **macOS** and **Linux** are supported by design (OS-specific paths, `caffeinate` / `systemd-inhibit`, and `bg` jobs) but have not yet been verified on physical machines.
 
 **Prerequisites**:
 - **Python 3.10+** (Python 3.12 recommended)
@@ -126,7 +133,21 @@ Your agent will walk you through environment setup (`doctor`), notebook preferen
 
 ## Safety & Privacy
 
-- **100% Local Data Path**: Browser scripts read only your own chats under your own sign-in and save them directly on your computer — no third-party relay servers. All scripts are readable plain text.
+- **No Sync Server in Between**: This skill runs no server of its own and sends nothing to third-party relay services. Browser scripts are plain, readable text and read only your own chats under your own sign-in. However, **data does pass through your AI agent's cloud provider** during specific steps — see the exact flow below.
+
+### Data Privacy Architecture
+
+| Step | What Leaves Your Computer | Where It Goes |
+| :--- | :--- | :--- |
+| **Fetch** | Requests for your own chats | The source chat site (`claude.ai`, `chatgpt.com`, `gemini.google.com`) |
+| **Moving export to computer** | ⚠️ **Claude Desktop**: the **entire export file** (chunked transfer). **Local agents** (Antigravity, Claude Code, Codex…): nothing — browser saves directly to disk | **Claude Desktop**: Claude's cloud workspace. **Local agents**: stays on your computer |
+| **Classification** | Each chat's title and your first message (plus the first two turns for unclear titles) | Your agent's AI provider (e.g., Anthropic, Google, or OpenAI) |
+| **Checking uploads** | Text of a few uploaded sources (the 3-chat spot check), plus titles in review sheets & reports | Your agent's AI provider |
+| **Upload** | Full text of each approved chat | Your own Google NotebookLM |
+| **Ledger, exports & settings** | Nothing (stays in your local data folder) | Your computer only |
+
+> **Practical tip**: If specific conversations must never reach a cloud AI service, mark them to skip in the review spreadsheet; if you use Claude Desktop, prefer a local agent for the fetch step so raw exports never pass through a cloud workspace.
+
 - **Explicit Consent Before Deletion**: NotebookLM has no trash bin, so every delete command defaults to dry run and refuses to delete without your confirmation and `--yes`.
 - **Notebook Limit Aware**: NotebookLM caps out at roughly **100 notebooks**; the tool warns and pauses creation at 95.
 - **Single-Machine Ledger**: Avoid running syncs from two computers simultaneously; when switching machines, copy your data folder or run `rebuild-ledger`.
