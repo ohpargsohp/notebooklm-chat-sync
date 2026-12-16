@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.4
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.5
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -6,7 +6,7 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    -> <root>/scratch/<source>_snippet_ready.js (run it in the logged-in page)
                                                    --as-function (2.9.3): <source>_snippet_fn.js, one async function for a
                                                    "run a function in the page" tool (Chrome DevTools MCP evaluate_script)
-  sync-chrome [--port 9222] [--chrome PATH] | sync-chrome --stop
+  sync-chrome [--port 9222] [--chrome PATH] [--launcher-only] | sync-chrome --stop
                                                    (2.9.3) start / stop a Chrome with its own sync-only profile
                                                    (<root>/chrome-sync-profile) and remote debugging on 127.0.0.1:<port>,
                                                    for Chrome DevTools MCP --browser-url (no per-connection prompt)
@@ -32,7 +32,7 @@ Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Da
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob
-VERSION = "2.9.4"
+VERSION = "2.9.5"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -721,6 +721,24 @@ def devtools_up(port):
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as r: return json.loads(r.read().decode("utf-8"))
     except Exception: return None
 
+def write_sync_chrome_launcher(root, port):
+    """2.9.5: some agents (tested: Antigravity on Windows, 2026-12-16) close every program their terminal started once the
+    command ends, even detached ones, so a sync Chrome started from inside them dies at once. A launcher the user
+    double-clicks starts it outside the agent. We do not try to escape the agent's process control any other way."""
+    me, py = os.path.abspath(__file__), sys.executable
+    if OS == "windows":
+        path = os.path.join(root, "sync", "start-sync-chrome.cmd")
+        body = (f'@echo off\r\nchcp 65001 >nul\r\nrem notebooklm-chat-sync: start the sync-only Chrome (port {port}). Stop it with: '
+                f'"{py}" "{me}" sync-chrome --port {port} --stop --root "{root}"\r\n'
+                f'"{py}" "{me}" sync-chrome --port {port} --root "{root}"\r\ntimeout /t 8\r\n')
+    else:
+        path = os.path.join(root, "sync", "start-sync-chrome" + (".command" if OS == "macos" else ".sh"))
+        body = f'#!/bin/sh\n# notebooklm-chat-sync: start the sync-only Chrome (port {port})\n"{py}" "{me}" sync-chrome --port {port} --root "{root}"\n'
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as fh: fh.write(body)
+    if OS != "windows": os.chmod(path, 0o755)
+    return path
+
 def sync_chrome():
     """2.9.3: a Chrome with a profile used only for syncing (the user signs in to the AI sites there once), started with
     remote debugging on 127.0.0.1 so Chrome DevTools MCP can attach with --browser-url and no per-connection prompt.
@@ -736,9 +754,14 @@ def sync_chrome():
             except ProcessLookupError: pass
         os.remove(pidf)
         return print(json.dumps({"stopped": True, "pid": pid, "devtools_still_up": bool(devtools_up(port))}))
+    launcher = write_sync_chrome_launcher(root, port)
+    if "--launcher-only" in sys.argv:
+        return print(json.dumps({"launcher": launcher, "port": port, "profile": prof,
+                                 "next": "the user double-clicks the launcher (or runs it in a normal terminal) and, the first time, signs in "
+                                         "to the AI sites in the Chrome window it opens; then check with: sync-chrome --port %d" % port}, ensure_ascii=False, indent=1))
     up = devtools_up(port)
     if up:
-        return print(json.dumps({"running": True, "port": port, "browser": up.get("Browser"), "profile": prof,
+        return print(json.dumps({"running": True, "launcher": launcher, "port": port, "browser": up.get("Browser"), "profile": prof,
                                  "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"]}, indent=1))
     exe = arg("--chrome") or find_chrome()
     if not exe: sys.exit("STOP: Google Chrome not found. Pass --chrome <path to chrome executable>.")
@@ -746,15 +769,22 @@ def sync_chrome():
     cmdl = [exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1", f"--user-data-dir={prof}",
             "--no-first-run", "--no-default-browser-check", "https://gemini.google.com/app"]
     kw = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-    if OS == "windows": kw["creationflags"] = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    else: kw["start_new_session"] = True
-    p = subprocess.Popen(cmdl, **kw); open(pidf, "w").write(str(p.pid))
+    if OS == "windows":
+        # 2.9.5: same as bg — try CREATE_BREAKAWAY_FROM_JOB too; fall back when the caller's job object forbids it
+        try: p = subprocess.Popen(cmdl, creationflags=0x8 | 0x200 | 0x01000000, **kw)
+        except OSError: p = subprocess.Popen(cmdl, creationflags=0x8 | 0x200, **kw)
+    else: p = subprocess.Popen(cmdl, start_new_session=True, **kw)
+    open(pidf, "w").write(str(p.pid))
     for _ in range(30):
         up = devtools_up(port)
         if up: break
         time.sleep(0.5)
     print(json.dumps({"running": bool(up), "pid": p.pid, "port": port, "browser": (up or {}).get("Browser"), "profile": prof,
                       "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"],
+                      "launcher": launcher,
+                      "check_survival": "run `sync-chrome --port %d` again as a SEPARATE command: if it does not say running, "
+                                        "this agent closes programs it started when the command ends (tested: Antigravity on Windows) "
+                                        "-> ask the user to double-click the launcher instead" % port,
                       "first_time": "the user signs in to gemini.google.com / chatgpt.com / claude.ai in THIS window themselves, once",
                       "security": "while it runs, any program on this computer can control this Chrome: use it only for syncing, "
                                   "and stop it afterwards (sync-chrome --stop)"}, ensure_ascii=False, indent=1))

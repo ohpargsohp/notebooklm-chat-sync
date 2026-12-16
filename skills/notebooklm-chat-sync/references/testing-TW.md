@@ -12,7 +12,7 @@
 |---|---|
 | Claude 桌面版（雲端＋電腦橋接） | 作者環境（Windows）三個來源都**完整流程實測** |
 | Claude Code／Claude 本機模式 | 設計上相容（未實測）；流程同 `platform-local-TW.md` |
-| Google Antigravity（Windows） | **Claude：完整流程實測**（2026-12-14：抓取、上傳、換新版，作者的 Antigravity 執行回報，帳本也有這次上傳的紀錄）。**Gemini：部分實測**（2026-12-14：透過 Chrome DevTools MCP `--autoConnect` 抓取，自我檢查通過；那次撞到 2.5 版才修好的清單問題，而且還沒從 Antigravity 上傳過 Gemini）。**ChatGPT：設計上相容（未實測）**。另外實測過：用 `npx skills add … -g -a antigravity --copy` 安裝到 `~/.gemini/config/skills/`（新對話列得出來）；背景工作（`bg` 冒煙測試，2026-12-13，Python 3.14）。它的內建瀏覽器不能跑自訂 JS、也沒有登入，所以抓取要用方式 A2 或 B。透過 Claude 桌面版裝的 `nlm` 在它那裡起不來，要照 `platform-claude-TW.md` 的 MSIX 做法處理 |
+| Google Antigravity（Windows） | **Claude：完整流程實測**（2026-12-14：抓取、上傳、換新版，作者的 Antigravity 執行回報，帳本也有這次上傳的紀錄）。**Gemini：部分實測**（2026-12-14：透過 Chrome DevTools MCP `--autoConnect` 抓取，自我檢查通過；那次撞到 2.5 版才修好的清單問題，而且還沒從 Antigravity 上傳過 Gemini）。**ChatGPT：設計上相容（未實測）**。另外實測過：用 `npx skills add … -g -a antigravity --copy` 安裝到 `~/.gemini/config/skills/`（新對話列得出來）；**在那裡不能用的：背景工作和 `sync-chrome` 開的 Chrome，都會在啟動它們的指令結束時被關掉**（`bg` 冒煙測試一直是 `died`，2026-12-13；`sync-chrome`，2026-12-16），所以上傳要在前景跑，同步專用 Chrome 由使用者用啟動檔開。它的內建瀏覽器不能跑自訂 JS、也沒有登入，所以抓取要用方式 A2 或 B。透過 Claude 桌面版裝的 `nlm` 在它那裡起不來，要照 `platform-claude-TW.md` 的 MSIX 做法處理 |
 | ChatGPT Work 本機模式 | 設計上相容（未實測）：上傳格式、Chrome plugin 能否跑頁面 JS 都要驗；保底同上 |
 | 其他支援 Agent Skills 的工具（Codex CLI、Cursor、Gemini CLI…） | 設計上相容（未實測） |
 
@@ -35,6 +35,7 @@
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
   - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
+  - **2.9.5（2026-12-16）**：在實機 Windows 上 `sync-chrome --launcher-only` 寫出了 `start-sync-chrome.cmd`（UTF-8 字碼頁、實際的 Python 和腳本路徑、port 9223），沒有啟動 Chrome。從這個檔案開同步專用 Chrome、Antigravity 再連上它，都還沒測。更正：2026-12-13 Antigravity 的 `bg` 冒煙測試，之前只看 log 就當成通過；看工作檔才發現它沒跑完（`died`）。
   - **v4.1.3（2026-12-16，只改文件）**：支援程度改成三個等級（完整流程實測／部分實測／設計上相容），按平台和來源分開標；隱私說明改成逐步寫清楚哪些資料會離開電腦。程式沒有改。
   - **gemini_snippet 2.5（2026-12-14，真實帳號）**：三種篩選、重複翻頁合併：兩輪都是 1,100 篇，已上傳的一篇不缺；找到 163 篇從沒同步過的對話（4 篇任務模式，其餘是翻頁提早結束漏掉的），全部讀取 0 失敗、925 回合，回答指標和 Canvas 0 異常。
   - **2.9.4（2026-12-14）**：Windows 實機上，透過 Claude 桌面版開的 shell 沒有套件身分，但寫進 `%APPDATA%` 的檔案還是被轉到 `Claude_…\LocalCache`（用測試檔驗證後刪除）；`doctor` 的 `appdata_redirected` 探測和兩種 `fix_nlm`，在 Linux 用模擬的轉向測過（測試檔每次都有刪掉）。

@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT and Gemini chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, and asks the user to confirm the categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "4.1.3"
+  version: "4.1.4"
 ---
 
-# AI chats → NotebookLM incremental sync (v4.1.3, works across AI agents)
+# AI chats → NotebookLM incremental sync (v4.1.4, works across AI agents)
 
 Supports Claude, ChatGPT and Gemini; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
@@ -117,7 +117,7 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `claude_sync.py` | 2.9.4 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending, bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
+| `claude_sync.py` | 2.9.5 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--launcher-only` writes a file the user double-clicks when the agent closes programs it starts), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending, bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
 | `chatgpt_sync.py` | 1.3 | ChatGPT official export or browser data → standard format |
 | `gemini_sync.py` | 1.2 | Gemini browser data → standard format |
 | `export_snippet.js` | 2.2 | Runs on claude.ai and fetches Claude chats |
