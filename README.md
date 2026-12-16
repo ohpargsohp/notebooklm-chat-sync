@@ -5,6 +5,8 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+![NotebookLM Chat Sync Architecture](assets/banner.jpg)
+
 > **Turn your scattered Claude, ChatGPT, and Gemini chat history into a single, searchable Google NotebookLM knowledge base — organized by topic and updated incrementally.**
 
 A cross-platform **Agent Skill** (with built-in CLI tools) that lets your desktop AI agent fetch your past conversations, organize them into notebooks with your approval, and keep NotebookLM cleanly in sync over time.
