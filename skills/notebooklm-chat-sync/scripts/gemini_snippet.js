@@ -1,4 +1,4 @@
-// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。VERSION 2.5
+// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）
 // 只抓 NEW + CHANGED。每篇讀完立刻存進瀏覽器的 IndexedDB（gemSync），頁面重整或卡死也不會掉資料，重跑會接續。
 // 用的是 Gemini 網頁內部 RPC，不是公開 API，Google 改版可能失效。
 // v2.1：正式抓之前一定先跑自我檢查（window.__gemSelfTest），任何一項不過就停，不會「默默抓到 0 篇」。
@@ -14,6 +14,7 @@
 //       window.__gem.listPasses 記每輪合併後的篇數；known_missing 是最後仍不在清單裡的已上傳對話數。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
+const VERSION = '2.5';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v2.4：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -102,7 +103,7 @@ const hasText = turns => turns.some(t => (t.user || '').trim() || (t.reply || ''
 // ===== 自我檢查：任何一項不過，ok = false =====
 window.__gemSelfTest = async () => {
   const checks = []; const add = (name, ok, detail) => { checks.push({ name, ok: !!ok, detail }); return !!ok; };
-  const out = () => ({ ok: checks.every(c => c.ok), version: '2.2', checks, sample });
+  const out = () => ({ ok: checks.every(c => c.ok), version: VERSION, checks, sample });
   let sample = null;
   const w = W(); const miss = Object.entries(CFG.TOKENS).filter(([, k]) => !w[k]).map(([n, k]) => `${n}=${k}`);
   if (!add('1 登入憑證變數', !miss.length, miss.length ? `找不到 ${miss.join(', ')}（沒登入，或 Google 換了變數名稱）` : '三個都在')) return out();
@@ -233,4 +234,4 @@ if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
   if (/^(done|paused)/.test(window.__gem.status)) { window.__gem.downloaded = await window.__gemDownload(); console.log('[sync] 已下載', window.__gem.downloaded); }
   else console.warn('[sync] 沒有下載：', window.__gem.status);
 })();
-'started v2.5: 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';
+'started v' + VERSION + ': 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';

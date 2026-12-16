@@ -1,4 +1,4 @@
-// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。VERSION 1.3
+// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）
 // 只抓「新的」和「有更新的」ChatGPT 對話，背景執行，進度放在 window.__gpt。
 // v1.1：IndexedDB、自我檢查、打包分段回傳。
 // v1.2（實測 2026-12-08，551 篇）：
@@ -11,6 +11,7 @@
 // 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
+const VERSION = '1.3';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v1.3：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -106,7 +107,7 @@ window.__gptSlim = slim;
 // ===== 自我檢查 =====
 window.__gptSelfTest = async () => {
   const checks = []; const add = (name, ok, detail, warn) => { checks.push({ name, ok: !!ok, detail, level: warn ? 'warn' : 'stop' }); return !!ok; };
-  const out = () => ({ ok: checks.every(c => c.ok || c.level === 'warn'), version: '1.2', checks, sample });
+  const out = () => ({ ok: checks.every(c => c.ok || c.level === 'warn'), version: VERSION, checks, sample });
   let sample = null;
   if (!add('1 登入（accessToken）', await auth(), H ? '有' : '拿不到 accessToken（沒登入或改版）')) return out();
   let r; try { r = await get(CFG.LIST(0)); } catch (e) { add('2 清單 API 有回應', false, e.message); return out(); }
@@ -256,4 +257,4 @@ if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
   if (/^(done|paused)/.test(window.__gpt.status)) { window.__gpt.downloaded = await window.__gptDownload(); console.log('[sync] 已下載', window.__gpt.downloaded); }
   else console.warn('[sync] 沒有下載：', window.__gpt.status);
 })();
-'started v1.3: 先自我檢查，再輪詢 window.__gpt.status / done / todo.length / failed / cooldowns';
+'started v' + VERSION + ': 先自我檢查，再輪詢 window.__gpt.status / done / todo.length / failed / cooldowns';
