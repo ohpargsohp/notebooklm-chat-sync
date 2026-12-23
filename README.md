@@ -69,45 +69,10 @@ Support is reported in **three levels** per platform and AI source (details in [
 
 The pipeline adapts automatically to how your desktop agent runs — **Cloud + Bridge** (Claude Desktop) vs. **Local Agent** (Google Antigravity, Claude Code, Codex CLI, ChatGPT Work Local) — and merges both paths into the same local sync engine:
 
-```mermaid
-flowchart TB
-    subgraph Sources["1. Your AI Chat History"]
-        direction LR
-        CL["Claude (claude.ai)"]
-        GPT["ChatGPT (chatgpt.com)"]
-        GEM["Gemini (gemini.google.com)"]
-    end
-
-    subgraph CloudPath["Path A: Cloud + Computer Bridge (Claude Desktop)"]
-        C1["In-App Browser JS\nSelf-Test + IndexedDB"]
-        C2["Tagged Chunked Transfer\ncollect_chunks.py -> device_commit_files"]
-        C1 --> C2
-    end
-
-    subgraph LocalPath["Path B: Local Desktop Agent (Antigravity / Claude Code / Codex / ChatGPT Work)"]
-        L1["Chrome DevTools MCP (sync-chrome / --autoConnect)\nor DevTools Console Paste"]
-        L2["Direct File Download\nclaude_sync.py find-download (No Chunking)"]
-        L1 --> L2
-    end
-
-    subgraph Core["2. Shared Local Sync Engine (claude_sync.py)"]
-        N1["Normalize, Lint & Dedup\nUnified JSON + Ledger Diff"]
-        N2["AI Classify & Review\nreview.xlsx / In-Chat Sheets"]
-        N3["Background Upload & Verify\nCanary -> Batch -> Safe Cleanup"]
-        N1 --> N2 --> N3
-    end
-
-    subgraph Target["3. Google NotebookLM"]
-        NB["Organized Notebooks\nSearchable · Cited · Always Up to Date"]
-    end
-
-    Sources --> CloudPath
-    Sources --> LocalPath
-    C2 --> N1
-    L2 --> N1
-    N3 --> NB
-    NB -. "rebuild-ledger (Disaster Recovery)" .-> N1
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
+  <img src="assets/architecture.svg" alt="Architecture: chats from Claude, ChatGPT and Gemini are fetched by Claude Desktop or a local agent, then cleaned, sorted with your approval, and uploaded to NotebookLM; a lost ledger can be rebuilt from NotebookLM" width="960">
+</picture>
 
 ### Claude Desktop vs. Local Agents (e.g., Google Antigravity)
 

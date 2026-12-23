@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 408" width="960" height="408" role="img" aria-label="NotebookLM Chat Sync architecture: fetch chats from Claude, ChatGPT and Gemini, sort and upload them with your approval, into NotebookLM" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
+<title>NotebookLM Chat Sync architecture: fetch chats from Claude, ChatGPT and Gemini, sort and upload them with your approval, into NotebookLM</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0.5" y="0.5" width="959" height="407" rx="14" fill="#15181d" stroke="#363d49"/>
+<rect x="18" y="57.0" width="120" height="52" rx="10" fill="#1e222a" stroke="#363d49"/>
+<text x="78" y="88.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="middle">Claude</text>
+<rect x="18" y="125.0" width="120" height="52" rx="10" fill="#1e222a" stroke="#363d49"/>
+<text x="78" y="156.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="middle">ChatGPT</text>
+<rect x="18" y="193.0" width="120" height="52" rx="10" fill="#1e222a" stroke="#363d49"/>
+<text x="78" y="224.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="middle">Gemini</text>
+<path d="M138 83.0H160V219.0H138M138 151.0H160" fill="none" stroke="#7d8998" stroke-width="2" stroke-linejoin="round"/>
+<path d="M160 151.0H178" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<rect x="182" y="20" width="256" height="262" rx="12" fill="#1e222a" stroke="#363d49"/>
+<circle cx="212" cy="50" r="14" fill="#63b7ee"/>
+<text x="212" y="55" font-size="15" fill="#0a1a27" font-weight="700" text-anchor="middle">1</text>
+<text x="236" y="56" font-size="18" fill="#e8ecf1" font-weight="700" text-anchor="start">Fetch</text>
+<rect x="194" y="80.0" width="232" height="91.0" rx="9" fill="#1c3c53"/>
+<text x="208" y="110.5" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">Claude Desktop</text>
+<text x="208" y="130.5" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">browser script reads your chats</text>
+<text x="208" y="150.5" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">in chunks via Claude's cloud</text>
+<rect x="194" y="179.0" width="232" height="91.0" rx="9" fill="#1c3c53"/>
+<text x="208" y="209.5" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">Local agents</text>
+<text x="208" y="229.5" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">DevTools MCP or console paste</text>
+<text x="208" y="249.5" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">saved straight to your disk</text>
+<path d="M443 151.0H465" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<rect x="470" y="20" width="256" height="262" rx="12" fill="#1e222a" stroke="#363d49"/>
+<circle cx="500" cy="50" r="14" fill="#63b7ee"/>
+<text x="500" y="55" font-size="15" fill="#0a1a27" font-weight="700" text-anchor="middle">2</text>
+<text x="524" y="56" font-size="18" fill="#e8ecf1" font-weight="700" text-anchor="start">Sync</text>
+<rect x="482" y="80.0" width="232" height="58.0" rx="9" fill="#1c3c53"/>
+<text x="496" y="104.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">Clean and compare</text>
+<text x="496" y="124.0" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">only new or changed chats</text>
+<rect x="482" y="146.0" width="232" height="58.0" rx="9" fill="#1c3c53"/>
+<text x="496" y="170.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">Sort by topic</text>
+<text x="496" y="190.0" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">you approve in review.xlsx</text>
+<rect x="482" y="212.0" width="232" height="58.0" rx="9" fill="#1c3c53"/>
+<text x="496" y="236.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">Upload and verify</text>
+<text x="496" y="256.0" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">old copies go only if you agree</text>
+<path d="M731 151.0H753" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
+<rect x="758" y="20" width="184" height="262" rx="12" fill="#1e222a" stroke="#363d49"/>
+<circle cx="788" cy="50" r="14" fill="#74d3a4"/>
+<text x="788" y="55" font-size="15" fill="#0a1a27" font-weight="700" text-anchor="middle">3</text>
+<text x="812" y="56" font-size="18" fill="#e8ecf1" font-weight="700" text-anchor="start">NotebookLM</text>
+<rect x="770" y="80.0" width="160" height="58.0" rx="9" fill="#173a2a"/>
+<text x="784" y="104.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">By topic</text>
+<text x="784" y="124.0" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">your own categories</text>
+<rect x="770" y="146.0" width="160" height="58.0" rx="9" fill="#173a2a"/>
+<text x="784" y="170.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">Searchable</text>
+<text x="784" y="190.0" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">cited answers</text>
+<rect x="770" y="212.0" width="160" height="58.0" rx="9" fill="#173a2a"/>
+<text x="784" y="236.0" font-size="15" fill="#e8ecf1" font-weight="600" text-anchor="start">Up to date</text>
+<text x="784" y="256.0" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="start">old copies replaced</text>
+<text x="422" y="55" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="end">one of two ways</text>
+<rect x="293.0" y="164" width="34" height="22" rx="11" fill="#1e222a" stroke="#363d49"/>
+<text x="310.0" y="179" font-size="12.5" fill="#a3aebc" font-weight="600" text-anchor="middle">or</text>
+<path d="M850.0 285V302Q850.0 312 840.0 312H608.0Q598.0 312 598.0 302V288" fill="none" stroke="#7d8998" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 6" marker-end="url(#h)"/>
+<text x="724.0" y="330" font-size="13" fill="#a3aebc" font-weight="400" text-anchor="middle">Ledger lost? Rebuild it from NotebookLM</text>
+<rect x="18" y="346" width="924" height="44" rx="10" fill="#2a303a"/>
+<text x="36" y="373" font-size="13.5" fill="#a3aebc" font-weight="600" text-anchor="start">On your computer</text>
+<text x="196" y="373" font-size="14" fill="#e8ecf1" font-weight="600">Upload ledger<tspan dx="10" font-size="13" font-weight="400" fill="#a3aebc">uploaded_ledger.json</tspan></text>
+<text x="484" y="373" font-size="14" fill="#e8ecf1" font-weight="600">Settings<tspan dx="10" font-size="13" font-weight="400" fill="#a3aebc">policy.json</tspan></text>
+<text x="706" y="373" font-size="14" fill="#e8ecf1" font-weight="600">Category sheet<tspan dx="10" font-size="13" font-weight="400" fill="#a3aebc">review.xlsx</tspan></text>
+</svg>
