@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.12.0
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.13.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -11,6 +11,9 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    (<root>/chrome-sync-profile) and remote debugging on 127.0.0.1:<port>,
                                                    for Chrome DevTools MCP --browser-url (no per-connection prompt)
                                                    --status (2.11): only looks, never starts anything
+  sync-chrome --hold [--minutes 120] [--port 9222]  (2.13) the default for Antigravity: start that Chrome and keep this command running until the Chrome is
+                                                   closed, `sync-chrome --stop` is run, or the time is up; then close it. For
+                                                   agents that close what a command started when the command ends
   find-download <claude|chatgpt|gemini> [--dir D] [--since-min 240]
                                                    newest file the snippet downloaded -> <root>/exports/<source>/ (+ sha256)
   doctor                                          environment check; run the copy inside the skill folder and it also says
@@ -45,8 +48,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
-VERSION = "2.12.0"
-SKILL_VERSION = "4.3.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.13.0"
+SKILL_VERSION = "4.3.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -969,11 +972,43 @@ def write_sync_chrome_launcher(root, port):
     if OS != "windows": os.chmod(path, 0o755)
     return path
 
+def close_chrome(pid, p=None):
+    """Ask Chrome to close like the X button does, so it saves its cookies; force it only if it is still there after 8 seconds."""
+    if OS == "windows": subprocess.run(["taskkill", "/PID", str(pid)], capture_output=True)
+    else:
+        try: os.kill(pid, 15)
+        except ProcessLookupError: pass
+    for _ in range(32):
+        if (p.poll() is not None) if p else not pid_alive(pid): return
+        time.sleep(0.25)
+    if OS == "windows": subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+    else:
+        try: os.kill(pid, 9)
+        except ProcessLookupError: pass
+
+ENDED = []
+def hold_chrome(p, pidf, minutes):
+    """2.13: stay until Chrome ends (its window closed, or --stop from another command), the time is up, or the agent ends this
+    command (ENDED, set by the signal handler that is in place before Chrome starts); then clean up."""
+    end, why = time.time() + minutes * 60, "Chrome was closed"
+    try:
+        while p.poll() is None:
+            if ENDED: why = "this command was stopped"; break
+            if time.time() > end: why = f"the time is up ({minutes} minutes)"; break
+            time.sleep(0.5)
+    finally:
+        if p.poll() is None: close_chrome(p.pid, p)
+        try:
+            with open(pidf) as fh: mine = fh.read().strip() == str(p.pid)
+            if mine: os.remove(pidf)
+        except OSError: pass
+        print("SYNC CHROME ENDED:", why, flush=True)
+
 def sync_chrome():
     """2.9.3: a Chrome with a profile used only for syncing (the user signs in to the AI sites there once), started with
     remote debugging on 127.0.0.1 so Chrome DevTools MCP can attach with --browser-url and no per-connection prompt.
     Chrome refuses remote debugging on the user's default profile (Chrome 136+), which is why this profile is separate."""
-    root = ROOT or default_new_root(); port = int(arg("--port") or 9222)
+    root = ROOT or default_new_root(); port = int(arg("--port") or policy(root).get("sync_chrome_port") or 9222)
     prof = os.path.join(root, "chrome-sync-profile"); pidf = os.path.join(root, "scratch", "sync-chrome.pid")
     if "--status" in sys.argv:
         up = devtools_up(port)
@@ -983,14 +1018,13 @@ def sync_chrome():
                                          "sync profile open, also when the MCP server started it (mode 3, which uses no port)"}, ensure_ascii=False, indent=1))
     if "--stop" in sys.argv:
         if not os.path.exists(pidf): return print(json.dumps({"stopped": False, "reason": "no sync-chrome.pid (not started by sync-chrome)"}))
-        pid = int(open(pidf).read().strip() or 0)
-        if OS == "windows": subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
-        else:
-            try: os.kill(pid, 15)
-            except ProcessLookupError: pass
-        os.remove(pidf)
+        with open(pidf) as fh: pid = int(fh.read().strip() or 0)
+        close_chrome(pid)
+        try: os.remove(pidf)
+        except FileNotFoundError: pass     # the --hold command that started it was quicker
         return print(json.dumps({"stopped": True, "pid": pid, "devtools_still_up": bool(devtools_up(port))}))
     if "--mcp-config" in sys.argv:
+        # 2.13: mode 2 with --hold is the default (tested in Antigravity on Windows, 2027-01-01, all the way to the upload).
         # 2.9.6 (mode 3): let Chrome DevTools MCP start the sync Chrome itself on the same profile. The MCP server is
         # started and kept alive by the agent app, not by its terminal, so this Chrome is not closed when a command ends
         # (the Antigravity problem behind the launcher). Nothing to start by hand on each run.
@@ -999,16 +1033,21 @@ def sync_chrome():
         # Chrome (the launcher, used for the first sign-in) would be unreadable. Use the real key store in both. Windows is not affected.
         if OS != "windows": args += ["--ignoreDefaultChromeArg=--use-mock-keychain", "--ignoreDefaultChromeArg=--password-store=basic"]
         return print(json.dumps({
-            "mcp_server": {"command": "npx", "args": args},
-            "mcp_args": args[1:],
+            "mcp_server": {"command": "npx", "args": ["-y", "chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"]},
             "profile": prof,
-            "how": "add this as the chrome-devtools MCP server in the agent (replacing --browser-url / --autoConnect), "
-                   "then reload MCP servers. Chrome opens by itself the first time a browser tool is used.",
+            "how": "after the user agrees, add this as the chrome-devtools MCP server in the agent (replacing --userDataDir / --autoConnect), "
+                   "then reload MCP servers",
+            "each_run": ["sync-chrome --hold   (leave it running, do not wait for it to end)", "sync-chrome --status   (until running is true)",
+                         "fetch and download every source", "sync-chrome --stop"],
+            "first_time": "the user signs in to the AI sites in the window --hold opens, once",
+            "port": f"{port}; to use another one every time, put \"sync_chrome_port\" in policy.json",
+            "fallback_mode_3": {"when": "only if the agent cannot leave a command running: the MCP server starts the Chrome itself",
+            "mcp_server": {"command": "npx", "args": args},
             "first_time": "if this profile is not signed in yet, the user signs in to the AI sites in the window it opens. "
                           "If a site refuses to sign in there (some refuse browsers driven by automation), the user signs in "
                           "once with the launcher instead (sync-chrome --launcher-only), closes that window, and uses this mode "
                           "from then on. Never work around a site's sign-in check.",
-            "conflict": "do not run the launcher's Chrome at the same time: one profile can be open in only one Chrome",
+            "conflict": "do not run the launcher's Chrome at the same time: one profile can be open in only one Chrome"},
         }, ensure_ascii=False, indent=1))
     launcher = write_sync_chrome_launcher(root, port)
     if "--launcher-only" in sys.argv:
@@ -1019,13 +1058,22 @@ def sync_chrome():
     if up:
         return print(json.dumps({"running": True, "launcher": launcher, "port": port, "browser": up.get("Browser"), "profile": prof,
                                  "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"]}, indent=1))
+    hold = "--hold" in sys.argv
+    if profile_open(prof):   # it would only open one more window in that Chrome, without the port
+        sys.exit("STOP: another Chrome has the sync profile open, but not on this port: probably mode 3 (the MCP server started it) or another --port. "
+                 "Ask the user to close that Chrome window, then run this again. Nothing was started.")
     exe = arg("--chrome") or find_chrome()
     if not exe: sys.exit("STOP: Google Chrome not found. Pass --chrome <path to chrome executable>.")
     os.makedirs(prof, exist_ok=True); os.makedirs(os.path.dirname(pidf), exist_ok=True)
     cmdl = [exe, f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1", f"--user-data-dir={prof}",
             "--no-first-run", "--no-default-browser-check", "https://gemini.google.com/app"]
     kw = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-    if OS == "windows":
+    if hold:
+        import signal
+        for s in ("SIGTERM", "SIGINT", "SIGBREAK"):
+            if hasattr(signal, s): signal.signal(getattr(signal, s), lambda *_: ENDED.append(1))
+    if hold: p = subprocess.Popen(cmdl, **kw)     # an ordinary child: it is meant to end with this command
+    elif OS == "windows":
         # 2.9.5: same as bg — try CREATE_BREAKAWAY_FROM_JOB too; fall back when the caller's job object forbids it
         try: p = subprocess.Popen(cmdl, creationflags=0x8 | 0x200 | 0x01000000, **kw)
         except OSError: p = subprocess.Popen(cmdl, creationflags=0x8 | 0x200, **kw)
@@ -1033,18 +1081,19 @@ def sync_chrome():
     with open(pidf, "w") as fh: fh.write(str(p.pid))
     for _ in range(30):
         up = devtools_up(port)
-        if up: break
+        if up or ENDED or (hold and p.poll() is not None): break
         time.sleep(0.5)
     print(json.dumps({"running": bool(up), "pid": p.pid, "port": port, "browser": (up or {}).get("Browser"), "profile": prof,
                       "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"],
-                      "launcher": launcher,
+                      "launcher": launcher, **({"hold": "this command keeps running on purpose; do not wait for it to end. Go on with other commands, "
+                                 f"and run `sync-chrome --port {port} --stop` when the sync is finished"} if hold else {
                       "check_survival": "run `sync-chrome --port %d` again as a SEPARATE command: if it does not say running, "
                                         "this agent closes programs it started when the command ends (tested: Antigravity on Windows) "
-                                        "-> use mode 3 instead (sync-chrome --mcp-config): the MCP server starts this Chrome "
-                                        "itself, so nothing has to be started by hand" % port,
+                                        "-> use `sync-chrome --hold` instead, left running while the sync lasts" % port}),
                       "first_time": "the user signs in to gemini.google.com / chatgpt.com / claude.ai in THIS window themselves, once",
                       "security": "while it runs, any program on this computer can control this Chrome: use it only for syncing, "
-                                  "and stop it afterwards (sync-chrome --stop)"}, ensure_ascii=False, indent=1))
+                                  "and stop it afterwards (sync-chrome --stop)"}, ensure_ascii=False, indent=1), flush=True)
+    if hold: hold_chrome(p, pidf, int(arg("--minutes") or 120))
 
 def download_dirs():
     h = os.path.expanduser("~")
@@ -1145,7 +1194,8 @@ def leftovers(L, ledger):
 
 COMMANDS = {   # name: (min files, max files, {option: type, None = switch}); bg and nlm pass their arguments on
     "snippet": (1, 1, {"--auto-download": None, "--selftest-only": None, "--as-function": None}),
-    "sync-chrome": (0, 0, {"--port": int, "--chrome": str, "--launcher-only": None, "--mcp-config": None, "--status": None, "--stop": None}),
+    "sync-chrome": (0, 0, {"--port": int, "--chrome": str, "--launcher-only": None, "--mcp-config": None, "--status": None, "--stop": None,
+                           "--hold": None, "--minutes": int}),
     "find-download": (1, 1, {"--dir": str, "--since-min": float}), "doctor": (0, 0, {}), "init": (0, 0, {"--force": None}),
     "rebuild-ledger": (0, 0, {"--force": None, "--allow-unreadable": None}), "known": (0, 0, {}), "import-official": (1, 1, {}),
     "bg-status": (0, 1, {"--lines": int}), "bg-stop": (1, 1, {}), "sha256": (1, None, {}),

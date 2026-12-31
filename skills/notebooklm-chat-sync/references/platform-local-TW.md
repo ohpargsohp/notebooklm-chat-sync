@@ -33,7 +33,7 @@
 ## 方式 A2：Chrome DevTools MCP（任何能加 MCP 伺服器的本機 agent）
 Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent 一個 `evaluate_script` 工具，可以在 Chrome 頁面裡執行一個函式。需要 Node.js（`npx`）和 Chrome 144 以上。腳本要產生成函式版：`python claude_sync.py snippet <來源> --auto-download --as-function` → 輸出會給 `source_path`（腳本，放在系統暫存資料夾，這個 MCP 伺服器一定讀得到）和一個 `poll_function`。
 
-有三種連法，先問使用者要哪一種（模式 3 就是不用手動開 Chrome 的模式 2，見下面）：
+**預設用模式 2 加 `--hold`**（見下面）：agent 自己開、自己關同步專用的 Chrome。在 Antigravity 直接用這個，不用問使用者要哪一種。只要設定一次：`python claude_sync.py sync-chrome --mcp-config` 會印出 MCP 設定；改使用者的 MCP 設定之前先問過。使用者想用平常的 Chrome 時才用模式 1，agent 沒辦法讓指令一直開著時才用模式 3：
 
 | | 模式 1：使用者自己的 Chrome（`--autoConnect`） | 模式 2：同步專用的 Chrome（`--browser-url`） |
 |---|---|---|
@@ -48,13 +48,21 @@ Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent
 1. `python claude_sync.py sync-chrome` 會用 `<root>/chrome-sync-profile` 這個設定檔啟動 Chrome，遠端除錯開在 `127.0.0.1:9222`（要換就用 `--port`），並印出 MCP 參數 `["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]`。
 2. 只有第一次：使用者**自己**在那個視窗登入 gemini.google.com／chatgpt.com／claude.ai。不要替他輸入密碼。網站如果跳出人機驗證，由使用者自己完成，絕對不要想辦法繞過（鐵則 7）。
 3. 每次執行：`sync-chrome`（已經開著就沿用）→ 下面的步驟 → `python claude_sync.py sync-chrome --stop`。
-4. **確認 Chrome 在你的指令結束後還活著**：另外再下一次 `sync-chrome --status`（只查看，不會啟動任何東西）。如果沒有回報 `"running": true`，代表這個 agent 會在指令結束時關掉它的終端機啟動的所有程式，連分離的也一樣（實測：Windows 上的 Antigravity，2026-12-16；那裡的 `bg` 背景工作也是這樣被關掉）。這時改用下面的**模式 3**，不用手動開任何東西。只有模式 3 不能用時，才改跑 `sync-chrome --launcher-only`，請使用者**雙擊**它回報的檔案（Windows 是 `<root>/sync/start-sync-chrome.cmd`，macOS 是 `.command`，Linux 是 `.sh`），或在一般終端機執行；這樣啟動的 Chrome 不屬於 agent。不要用其他方法繞過 agent 的程式管控（排程工作、WMI 之類）：那是宿主程式的決定（鐵則 7）。
+4. **確認 Chrome 在你的指令結束後還活著**：另外再下一次 `sync-chrome --status`（只查看，不會啟動任何東西）。如果沒有回報 `"running": true`，代表這個 agent 會在指令結束時關掉它的終端機啟動的所有程式，連分離的也一樣（實測：Windows 上的 Antigravity，2026-12-16；那裡的 `bg` 背景工作也是這樣被關掉）。這時改用下面的 **`--hold`**。`--hold` 和模式 3 都不能用時，才改跑 `sync-chrome --launcher-only`，請使用者**雙擊**它回報的檔案（Windows 是 `<root>/sync/start-sync-chrome.cmd`，macOS 是 `.command`，Linux 是 `.sh`），或在一般終端機執行；這樣啟動的 Chrome 不屬於 agent。不要用其他方法繞過 agent 的程式管控（排程工作、WMI 之類）：那是宿主程式的決定（鐵則 7）。
 
-**模式 3：讓 MCP 伺服器自己開同步專用 Chrome**（2.9.6；會關掉終端機啟動程式的 agent，例如 Antigravity，建議用這個）：
-1. `python claude_sync.py sync-chrome --mcp-config` 會印出 MCP 伺服器設定：`npx -y chrome-devtools-mcp@latest --userDataDir=<root>/chrome-sync-profile`。把它放進 agent 的 MCP 設定，取代 `--browser-url`／`--autoConnect`（Antigravity 是 `mcp_config.json`；改之前先問使用者），再重新載入 MCP 伺服器。
+**模式 2 加 `--hold`：預設方法**（2.13；不用雙擊任何東西，「指令一結束就關掉它開的程式」的 agent 也能用；2027-01-01 在 Windows 的 Antigravity 實測）：
+1. 在終端機執行 `python claude_sync.py sync-chrome --hold`，**不要等它結束**（用 agent 自己的終端機工具，當成背景或長時間執行的指令來開）。連接埠要跟 MCP 設定裡 `--browser-url` 的一樣：預設 9222，可以用 `policy.json` 的 `sync_chrome_port` 或 `--port` 改。它印出 `"running": true` 之後會故意一直開著：Chrome 屬於這個指令，指令還在，Chrome 就不會被關。這是在 agent 的管控範圍內做，沒有繞過它。
+2. 另外下一個指令 `sync-chrome --status` 確認，再照下面的步驟抓每個來源。
+3. 全部抓完、下載完之後：`python claude_sync.py sync-chrome --stop`。Chrome 會關掉，第一個指令也會自己結束，印出 `SYNC CHROME ENDED`。使用者關掉視窗，或超過 120 分鐘（`--minutes`）也會結束。
+4. 如果它說有別的 Chrome 正在用同步的設定檔，請使用者關掉那個視窗。如果這個 agent 沒辦法讓指令一直開著，就改用模式 3 或雙擊啟動檔。
+5. 網站跳出「確認你是人類」時，由使用者在那個視窗自己點，不要想辦法繞過（鐵則 7）。
+
+**模式 3：讓 MCP 伺服器自己開同步專用 Chrome**（2.9.6；agent 沒辦法讓指令一直開著時的備案）：
+1. `python claude_sync.py sync-chrome --mcp-config` 印出的 `fallback_mode_3` 就是這個設定：`npx -y chrome-devtools-mcp@latest --userDataDir=<root>/chrome-sync-profile`。把它放進 agent 的 MCP 設定，取代 `--browser-url`／`--autoConnect`（Antigravity 是 `mcp_config.json`；改之前先問使用者），再重新載入 MCP 伺服器。
 2. 每次執行都不用先開東西：第一次用到瀏覽器工具時，Chrome 會用這個設定檔自己打開。它屬於 MCP 伺服器，而 MCP 伺服器是 agent 程式自己啟動、一直開著的，不是終端機指令，所以指令結束時不會被關掉（2026-12-31 在 Windows 的 Antigravity 實測：由 MCP 伺服器開啟，跑過好幾個指令、幾分鐘後都還開著）。
 3. 和模式 2 用同一個設定檔，所以在那裡登入過的會繼續有效。如果還沒登入，使用者在打開的視窗裡自己登入。有些網站不讓自動化工具開的瀏覽器登入：這時請使用者用啟動檔（`sync-chrome --launcher-only`）登入一次、關掉那個視窗，模式 3 就會沿用登入狀態。macOS／Linux 印出的設定會多兩個 `--ignoreDefaultChromeArg`，讓兩邊用同一個金鑰庫，才讀得到登入（Linux 檢查過，還沒在真的 Mac 上試）。絕對不要想辦法繞過網站的登入檢查（鐵則 7）。
 4. 同一個設定檔一次只能被一個 Chrome 打開：啟動檔開的 Chrome 和模式 3 不要同時用。
+5. 因為這個 Chrome 是程式開的，網站可能會跳出「確認你是人類」（2026-12-31 在 claude.ai 遇到，同一天稍早還可以用）。使用者可以在那裡自己點。如果一直重複跳出來，這個網站就改用模式 2（`--hold`），讓使用者在一般方式開啟的 Chrome 裡完成驗證。絕對不要改設定去隱藏「瀏覽器由程式控制」這件事。
 
 **執行（三種模式都一樣）**：在來源網站開一個分頁或選取現有分頁（`new_page`／`select_page`）→ 用 `evaluate_script`，**`sourcePath` 填 `source_path`**，並給分頁的 `pageId`（它會馬上回傳 `started …`，工作在頁面裡繼續跑）→ 每 30–60 秒用 `poll_function` 執行一次 `evaluate_script`，直到 `status` 開頭是 `done`、`paused` 或 `error`（遇到 `error` 就停，照 `sources-TW.md` 的「網頁改版時」處理）→ `find-download <來源>`。**不要打開腳本檔，也不要把內容貼進呼叫裡**：裡面列了所有已上傳的對話（作者的清單是 83 KB），只給路徑每次可以省幾萬 token。工具沒有 `sourcePath` 參數時，才把檔案內容當成函式傳進去。不要透過工具把資料傳回來：一次匯出可能超過 10 MB，所以讓腳本自己下載。如果 `find-download` 找不到檔案，問使用者那個 Chrome 把下載存在哪裡，再用 `--dir` 指定。
 
@@ -67,7 +75,7 @@ Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent
 - 安裝位置：專案層級 `<專案>/.agents/skills/notebooklm-chat-sync/`（舊版也認 `.agent/skills/`）。全域位置官方文件寫法不一致：`~/.gemini/antigravity/skills/` 和 `~/.gemini/config/skills/` 都出現過。**驗證方法**：放好之後問 agent「列出你可用的 skills」，看有沒有 `notebooklm-chat-sync`。
 - 用 skills CLI 安裝（2026-12-13 實測，Windows、skills CLI 1.10.1）：`npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` 把整個資料夾（含 `scripts/`、`references/`）裝到 `~/.gemini/config/skills/`，開新的 Antigravity 對話就列得出這個 skill。Windows 上要加 `--copy`（有人回報捷徑方式在 Windows 上不能用）。沒加 `-g` 會裝在目前所在的資料夾。
 - 如果 `nlm` 報 `uv trampoline failed to canonicalize script path`，最可能是它在 Windows 上透過 Claude 桌面版安裝的（見 `platform-claude-TW.md`「Windows：Claude 桌面版是 MSIX 程式」），`doctor` 會說怎麼處理。這不是登入問題：不要更新登入，也不要用 `--force` 重裝（2026-12-13 實測）。
-- **從它的終端機啟動的程式，指令一結束就會被關掉**（2026-12-13、2026-12-16 實測，Windows）：`bg` 冒煙測試一直是 `died`（裡面的 `doctor` 沒跑完），`sync-chrome` 開的 Chrome 也在指令結束時被關掉。所以在 Antigravity 裡：上傳改在前景分批跑（`upload … --limit 50`，重跑到沒有剩下為止，已上傳的會自動略過）；同步專用 Chrome 改用模式 3，由 MCP 伺服器自己開（啟動檔是備案）。模式 1（`--autoConnect`）不受影響，因為它連的是使用者自己的 Chrome。
+- **從它的終端機啟動的程式，指令一結束就會被關掉**（2026-12-13、2026-12-16 實測，Windows）：`bg` 冒煙測試一直是 `died`（裡面的 `doctor` 沒跑完），`sync-chrome` 開的 Chrome 也在指令結束時被關掉。所以在 Antigravity 裡：上傳改在前景分批跑（`upload … --limit 50`，重跑到沒有剩下為止，已上傳的會自動略過）；同步專用 Chrome 用模式 2 加 `--hold`，這是這裡的預設（2027-01-01 實測：Chrome 自己打開、抓到 Claude 對話、把一篇續聊的對話換成新版、Chrome 自己關掉）。MCP 設定還是 `--userDataDir`（模式 3）時，問一次使用者要不要改成 `--browser-url`。模式 1（`--autoConnect`）不受影響，因為它連的是使用者自己的 Chrome。
 - 瀏覽器（2026-12-13 實測，Windows 版 Antigravity App）：內建瀏覽器用的是另一個設定檔，沒有使用者的登入；瀏覽器代理也不能在頁面執行自訂 JS，所以方式 A 在這裡行不通。請用方式 A2（Antigravity App 可以加 MCP 伺服器，加上 `chrome-devtools-mcp` 後不用重開就生效）或方式 B。Antigravity IDE 的文件提到一個「Browser JavaScript Execution」設定，每次執行前會先問，這個版本沒測過。
 
 ### ChatGPT Work（ChatGPT 桌面版）

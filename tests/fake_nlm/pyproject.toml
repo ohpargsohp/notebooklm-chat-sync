@@ -4,11 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fake-nlm"
-version = "0.0.1"
+version = "0.0.2"
 description = "Test stand-in for the nlm command. Keeps notebooks in a JSON file; talks to nobody."
 
 [project.scripts]
 fake-nlm = "fake_nlm:main"
+fake-chrome = "fake_chrome:main"
 
 [tool.setuptools]
-py-modules = ["fake_nlm"]
+py-modules = ["fake_nlm", "fake_chrome"]

@@ -4,7 +4,7 @@
 
 **Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.3.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.1-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -61,7 +61,7 @@ Support is reported honestly, per platform and per source:
 | Agent | Claude | ChatGPT | Gemini | Notes |
 | :--- | :---: | :---: | :---: | :--- |
 | **Claude Desktop** (Windows) | ✅ | ✅ | ✅ | Install `nlm` from a normal terminal on Windows (Claude Desktop is an MSIX app) |
-| **Google Antigravity** (Windows) | ✅ | 🟡 | ✅ | In regular use. Chrome DevTools MCP opens a sync-only Chrome by itself; uploads run in the foreground. ChatGPT: new chats uploaded, replacing a continued chat not yet seen |
+| **Google Antigravity** (Windows) | ✅ | 🟡 | ✅ | In regular use. It opens and closes a sync-only Chrome by itself; uploads run in the foreground. ChatGPT: new chats uploaded, replacing a continued chat not yet seen |
 | **Claude Code** | ⚪ | ⚪ | ⚪ | Same workflow as other local agents |
 | **ChatGPT desktop (Work, local mode)** | ⚪ | ⚪ | ⚪ | Local mode only |
 | **Codex CLI · Cursor · Gemini CLI** | ⚪ | ⚪ | ⚪ | Any tool that reads the Agent Skills format |

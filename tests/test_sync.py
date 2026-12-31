@@ -2,12 +2,15 @@
 
 Setup:  python -m pip install ./tests/fake_nlm openpyxl      Run:  python -m unittest discover -s tests -v
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time, unittest, uuid, zipfile
+import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, uuid, zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL = os.path.join(REPO, "skills", "notebooklm-chat-sync")
 SCRIPTS = os.path.join(SKILL, "scripts")
 FAKE = shutil.which("fake-nlm") or shutil.which("fake-nlm", path=os.path.dirname(sys.executable))
+
+
+CHROME = shutil.which("fake-chrome") or shutil.which("fake-chrome", path=os.path.dirname(sys.executable))
 
 
 def read(p):
@@ -324,6 +327,43 @@ class Arguments(Case):
         self.assertEqual((d["running"], d["profile_open"]), (False, False)); self.assertFalse(os.path.exists(os.path.join(self.root, "chrome-sync-profile")))
 
 
+class HoldChrome(Case):
+    """sync-chrome --hold: the Chrome lives exactly as long as the command does."""
+    def setUp(self):
+        super().setUp(); self.init()
+        with socket.socket() as s: s.bind(("127.0.0.1", 0)); self.port = str(s.getsockname()[1])
+    def status(self): return json.loads(self.sync("sync-chrome", "--status", "--port", self.port))["running"]
+    def hold(self, *a):
+        p = subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "claude_sync.py"), "sync-chrome", "--hold", "--port", self.port, "--chrome", CHROME, *a],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, CLAUDE_SYNC_ROOT=self.root))
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+        for _ in range(60):
+            if self.status(): break
+        self.assertTrue(self.status()); self.assertIsNone(p.poll()); return p
+    def ended(self, p, why):
+        out = p.communicate(timeout=60)[0].decode("utf-8"); self.assertIn(why, out); self.assertNotIn("Traceback", out)
+        self.assertFalse(self.status()); self.assertFalse(os.path.exists(os.path.join(self.root, "scratch", "sync-chrome.pid"))); return out
+
+    def test_stop_from_another_command(self):
+        p = self.hold(); again = json.loads(self.sync("sync-chrome", "--hold", "--port", self.port)); self.assertTrue(again["running"])   # already there: just says so
+        a = load(os.path.join(self.root, "chrome-sync-profile", "started.json")); self.assertIn("--remote-debugging-address=127.0.0.1", a)
+        self.assertTrue(json.loads(self.sync("sync-chrome", "--stop", "--port", self.port))["stopped"]); out = self.ended(p, "Chrome was closed")
+        self.assertIn("do not wait for it to end", out); self.assertNotIn("check_survival", out)
+
+    def test_the_time_is_up(self):
+        self.ended(subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "claude_sync.py"), "sync-chrome", "--hold", "--minutes", "0", "--port", self.port, "--chrome", CHROME],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, CLAUDE_SYNC_ROOT=self.root)), "the time is up")
+
+    @unittest.skipIf(os.name == "nt", "Windows ends a program without telling it; there the agent closes the Chrome itself")
+    def test_the_command_is_ended(self):
+        p = self.hold(); p.send_signal(signal.SIGTERM); self.ended(p, "this command was stopped")
+
+    @unittest.skipIf(os.name == "nt", "the lock is a file only Chrome itself can hold there")
+    def test_a_profile_that_is_open_elsewhere_is_left_alone(self):
+        d = os.path.join(self.root, "chrome-sync-profile"); os.makedirs(d); os.symlink(f"host-{os.getpid()}", os.path.join(d, "SingletonLock"))
+        self.assertIn("Nothing was started", self.sync("sync-chrome", "--hold", "--port", self.port, "--chrome", CHROME, ok=False)); self.assertEqual(os.listdir(d), ["SingletonLock"])
+
+
 class ReviewSheet(Case):
     def sheet(self, X, C):
         self.init(); e, c, o = (os.path.join(self.tmp, n) for n in ("e.json", "c.json", "r.xlsx")); dump(X, e); dump(C, c)
@@ -413,7 +453,11 @@ class Snippets(Case):
                 if s == "gemini": self.assertEqual(info["known_conversations"], 4); self.assertIn("c_0000000000000003", js)
 
     def test_mcp_config(self):
-        self.init(); a = json.loads(self.sync("sync-chrome", "--mcp-config"))["mcp_server"]["args"]
+        self.init(); d = json.loads(self.sync("sync-chrome", "--mcp-config")); a = d["fallback_mode_3"]["mcp_server"]["args"]
+        self.assertEqual(d["mcp_server"]["args"][-1], "--browser-url=http://127.0.0.1:9222"); self.assertIn("--hold", d["each_run"][0])
+        p = os.path.join(self.root, "sync", "policy.json"); pol = load(p); pol["sync_chrome_port"] = 9333; dump(pol, p)      # remembered for every command
+        self.assertIn(":9333", self.sync("sync-chrome", "--mcp-config")); self.assertEqual(json.loads(self.sync("sync-chrome", "--status"))["port"], 9333)
+        self.assertEqual(json.loads(self.sync("sync-chrome", "--status", "--port", "9444"))["port"], 9444)
         self.assertTrue(any(x.startswith("--userDataDir=") for x in a)); self.assertEqual(any("mock-keychain" in x for x in a), os.name != "nt")
 
 

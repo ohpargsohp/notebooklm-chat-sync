@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.3.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.1-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -61,7 +61,7 @@
 | Agent | Claude | ChatGPT | Gemini | 說明 |
 | :--- | :---: | :---: | :---: | :--- |
 | **Claude 桌面版**（Windows） | ✅ | ✅ | ✅ | Windows 請在一般終端機安裝 `nlm`（Claude 桌面版是 MSIX 應用程式） |
-| **Google Antigravity**（Windows） | ✅ | 🟡 | ✅ | 日常使用中。Chrome DevTools MCP 會自己開同步專用的 Chrome；上傳在前景執行。ChatGPT 上傳過新對話，還沒遇到要換新版的 |
+| **Google Antigravity**（Windows） | ✅ | 🟡 | ✅ | 日常使用中。會自己開、自己關同步專用的 Chrome；上傳在前景執行。ChatGPT 上傳過新對話，還沒遇到要換新版的 |
 | **Claude Code** | ⚪ | ⚪ | ⚪ | 流程和其他本機 agent 相同 |
 | **ChatGPT 桌面版（Work，本機模式）** | ⚪ | ⚪ | ⚪ | 只支援本機模式 |
 | **Codex CLI · Cursor · Gemini CLI** | ⚪ | ⚪ | ⚪ | 任何讀得懂 Agent Skills 格式的工具 |
