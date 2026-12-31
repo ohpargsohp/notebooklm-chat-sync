@@ -50,7 +50,7 @@ for (const [file, v, key] of [['export_snippet.js', '__cl', 'id'], ['chatgpt_sni
     assert.doesNotMatch(JSON.stringify([S.status, S.log, S.selftest]), ZH); assert.strictEqual(w.indexedDB.rows.size, 0);
   });
   test(`${file}: no Chinese in any message (labels written for zh-TW users aside)`, () => {
-    const code = fs.readFileSync(path.join(DIR, file), 'utf8').split('\n').map(l => l.replace(/\/\*.*?\*\//g, '').replace(/(^|[\s;,)])\/\/.*$/, '')).filter(l => !l.includes("untitled: '（"));
+    const code = fs.readFileSync(path.join(DIR, file), 'utf8').split(/\r?\n/).map(l => l.replace(/\/\*.*?\*\//g, '').replace(/(^|[\s;,)])\/\/.*$/, '')).filter(l => !l.includes("untitled: '（"));
     assert.deepStrictEqual(code.filter(l => ZH.test(l)), []);
   });
 }
