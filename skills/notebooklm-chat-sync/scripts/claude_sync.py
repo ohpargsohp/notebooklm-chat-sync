@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.5
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.6
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -6,7 +6,7 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    -> <root>/scratch/<source>_snippet_ready.js (run it in the logged-in page)
                                                    --as-function (2.9.3): <source>_snippet_fn.js, one async function for a
                                                    "run a function in the page" tool (Chrome DevTools MCP evaluate_script)
-  sync-chrome [--port 9222] [--chrome PATH] [--launcher-only] | sync-chrome --stop
+  sync-chrome [--port 9222] [--chrome PATH] [--launcher-only] | sync-chrome --mcp-config | sync-chrome --stop
                                                    (2.9.3) start / stop a Chrome with its own sync-only profile
                                                    (<root>/chrome-sync-profile) and remote debugging on 127.0.0.1:<port>,
                                                    for Chrome DevTools MCP --browser-url (no per-connection prompt)
@@ -32,7 +32,7 @@ Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Da
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob
-VERSION = "2.9.5"
+VERSION = "2.9.6"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -754,6 +754,23 @@ def sync_chrome():
             except ProcessLookupError: pass
         os.remove(pidf)
         return print(json.dumps({"stopped": True, "pid": pid, "devtools_still_up": bool(devtools_up(port))}))
+    if "--mcp-config" in sys.argv:
+        # 2.9.6 (mode 3): let Chrome DevTools MCP start the sync Chrome itself on the same profile. The MCP server is
+        # started and kept alive by the agent app, not by its terminal, so this Chrome is not closed when a command ends
+        # (the Antigravity problem behind the launcher). Nothing to start by hand on each run.
+        args = ["-y", "chrome-devtools-mcp@latest", f"--userDataDir={prof}"]
+        return print(json.dumps({
+            "mcp_server": {"command": "npx", "args": args},
+            "mcp_args": args[1:],
+            "profile": prof,
+            "how": "add this as the chrome-devtools MCP server in the agent (replacing --browser-url / --autoConnect), "
+                   "then reload MCP servers. Chrome opens by itself the first time a browser tool is used.",
+            "first_time": "if this profile is not signed in yet, the user signs in to the AI sites in the window it opens. "
+                          "If a site refuses to sign in there (some refuse browsers driven by automation), the user signs in "
+                          "once with the launcher instead (sync-chrome --launcher-only), closes that window, and uses this mode "
+                          "from then on. Never work around a site's sign-in check.",
+            "conflict": "do not run the launcher's Chrome at the same time: one profile can be open in only one Chrome",
+        }, ensure_ascii=False, indent=1))
     launcher = write_sync_chrome_launcher(root, port)
     if "--launcher-only" in sys.argv:
         return print(json.dumps({"launcher": launcher, "port": port, "profile": prof,
@@ -784,7 +801,8 @@ def sync_chrome():
                       "launcher": launcher,
                       "check_survival": "run `sync-chrome --port %d` again as a SEPARATE command: if it does not say running, "
                                         "this agent closes programs it started when the command ends (tested: Antigravity on Windows) "
-                                        "-> ask the user to double-click the launcher instead" % port,
+                                        "-> use mode 3 instead (sync-chrome --mcp-config): the MCP server starts this Chrome "
+                                        "itself, so nothing has to be started by hand" % port,
                       "first_time": "the user signs in to gemini.google.com / chatgpt.com / claude.ai in THIS window themselves, once",
                       "security": "while it runs, any program on this computer can control this Chrome: use it only for syncing, "
                                   "and stop it afterwards (sync-chrome --stop)"}, ensure_ascii=False, indent=1))
