@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.13.1
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.13.2
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -48,8 +48,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
-VERSION = "2.13.1"
-SKILL_VERSION = "4.3.2"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.13.2"
+SKILL_VERSION = "4.3.3"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -400,7 +400,8 @@ def doctor():
                          "python claude_sync.py rebuild-ledger --root <root_proposed>. Otherwise: init --root <root_proposed> --lang <en or zh-TW: the user's language>.")
     if os.path.isdir(os.path.join(ROOT or default_new_root(), "scratch", "bg")):
         r["bg_running"] = [j["name"] for j in jobs() if j["state"] in ("running", "starting")]
-        r["bg_died"] = [j["name"] for j in jobs()[-10:] if j["state"] == "died"]   # killed by sleep / reboot / closed app?
+        week = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        r["bg_died"] = [j["name"] for j in jobs()[-10:] if j["state"] == "died" and j.get("started_at", "") > week]   # killed by sleep / reboot / closed app? Older ones are history (2.13.2)
     try: import openpyxl; r["openpyxl"] = True        # only needed where build_review_xlsx.py runs
     except ImportError:
         r["openpyxl"] = False
@@ -928,6 +929,7 @@ def make_snippet(src, L):
                      "poll_function": (f"() => {{ const s = window.{v}; return s ? {{ status: s.status, todo: (s.todo || []).length, done: s.done, "
                                        f"saved_earlier: s.resumed || 0, fetched_now: s.fetched || 0, failed: (s.failed || []).length, "
                                        f"downloaded: s.downloaded || null, downloaded_chats: s.downloadedChats || 0 }} : 'not started'; }}"),
+                     "report_function": f"() => window.{v}Report()",   # 2.13.2: safe to post in a public issue: no titles, text or IDs
                      "note": "evaluate_script with sourcePath = source_path (do NOT read the file into the conversation). Only if the tool has "
                              "no sourcePath parameter: pass the whole file as the function. Give pageId if the tool asks for one. Then run "
                              "poll_function every 30-60 s until status starts with done / paused / error"})

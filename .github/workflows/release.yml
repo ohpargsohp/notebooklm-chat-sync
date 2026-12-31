@@ -1,0 +1,46 @@
+# Publish a release: Actions > release > Run workflow, on main, and type the version.
+# Nothing is published by a push. The tests run again on the very commit that is packed.
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, for example 4.3.3"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/tests.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag and the release
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/release.py "$VERSION"
+      - name: Create the release
+        run: |
+          TITLE=$(cat dist/title.txt)
+          TAG=${TITLE%% *}
+          gh release create "$TAG" dist/notebooklm-chat-sync.zip --target "$GITHUB_SHA" --title "$TITLE" --notes-file dist/notes.md --latest
+      - name: Download it again and compare
+        run: |
+          TAG=$(cut -d" " -f1 dist/title.txt)
+          gh release download "$TAG" --pattern notebooklm-chat-sync.zip --dir check
+          cmp check/notebooklm-chat-sync.zip dist/notebooklm-chat-sync.zip

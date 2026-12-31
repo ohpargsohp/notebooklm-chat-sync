@@ -11,7 +11,7 @@
 // 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '1.5'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '1.6'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v1.3：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -201,11 +201,44 @@ const slim = (d) => {
 };
 window.__gptSlim = slim;
 
+// 自我檢查的 checks 和 report 會被貼到公開的 Issue：不放對話標題、內容、帳號或對話 ID，只說形狀（sample 才有真的內容，只給使用者自己核對）
+const scrub = (s) =>
+  String(s)
+    .replace(/,? *"[\s\S]*"(\.\.\.)? is not valid JSON/g, ' (not valid JSON)') // Chrome 會把內容的開頭寫進錯誤訊息
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}/gi, '<id>')
+    .replace(/(c_|g-p-)?\b[0-9a-f]{16,}\b|c_[0-9a-f]{16}/gi, '<id>');
+const shape = (v) => {
+  if (v === null || v === undefined) return String(v);
+  if (Array.isArray(v)) return `an array of ${v.length}`;
+  if (typeof v === 'object') return `an object with ${Object.keys(v).slice(0, 12).join(', ') || 'nothing in it'}`;
+  return typeof v === 'string' ? `text of ${v.length} characters` : `${typeof v} ${v}`;
+};
+const report = (script, S) => {
+  const why = {};
+  for (const f of S.failed || []) why[scrub(f[2])] = (why[scrub(f[2])] || 0) + 1;
+  const t = S.selftest || {};
+  const nav = typeof navigator === 'undefined' ? {} : navigator;
+  return JSON.stringify(
+    {
+      script,
+      version: VERSION,
+      status: scrub(S.status),
+      browser: nav.userAgent,
+      language: nav.language,
+      counts: { listed: S.total, todo: (S.todo || []).length, fetched: S.fetched, failed: (S.failed || []).length },
+      failures: why,
+      checks: t.checks,
+    },
+    null,
+    1,
+  );
+};
+
 // ===== 自我檢查 =====
 window.__gptSelfTest = async () => {
   const checks = [];
   const add = (name, ok, detail, warn) => {
-    checks.push({ name, ok: !!ok, detail, level: warn ? 'warn' : 'stop' });
+    checks.push({ name, ok: !!ok, detail: scrub(detail), level: warn ? 'warn' : 'stop' });
     return !!ok;
   };
   const out = () => ({ ok: checks.every((c) => c.ok || c.level === 'warn'), version: VERSION, checks, sample });
@@ -223,24 +256,18 @@ window.__gptSelfTest = async () => {
     !add(
       '2 first list page has chats',
       Array.isArray(items) && items.length > 0,
-      Array.isArray(items) ? `${items.length} chats (server total ${r.total})` : `no items array: ${JSON.stringify(r).slice(0, 80)}`,
+      Array.isArray(items) ? `${items.length} chats (server total ${r.total})` : `no items array but ${shape(r)}`,
     )
   )
     return out();
   const head = items.slice(0, 5);
   const badId = head.filter((c) => !CFG.ID_RE.test(String(CFG.list.id(c))));
-  add(
-    '3 chat ID format',
-    !badId.length,
-    badId.length
-      ? `not a UUID: ${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}`
-      : `e.g. ${String(CFG.list.id(head[0])).slice(0, 8)}…`,
-  );
+  add('3 chat ID format', !badId.length, badId.length ? `not a UUID but ${shape(CFG.list.id(badId[0]))}` : 'UUID');
   const badTime = head.filter((c) => !okTime(CFG.list.updated(c)));
   add(
     '4 update time is plausible',
     !badTime.length,
-    badTime.length ? `unexpected time field: ${JSON.stringify(CFG.list.updated(badTime[0]))}` : String(CFG.list.updated(head[0])),
+    badTime.length ? `unexpected time field: ${shape(CFG.list.updated(badTime[0]))}` : String(CFG.list.updated(head[0])),
   );
   if (badId.length || badTime.length) return out();
   try {
@@ -254,14 +281,14 @@ window.__gptSelfTest = async () => {
   } catch (e) {
     add('5 project list (only affects project chats)', false, e.message + '; use the official export for project chats', true);
   }
-  const tried = [];
+  const tried = []; // 「chat 1」= 清單上的第 1 篇，不寫標題
   let good = null;
   for (const c of items.slice(0, CFG.PROBE_CHATS)) {
     let x;
     try {
       x = chainOf(await get(CFG.READ(CFG.list.id(c))));
     } catch (e) {
-      tried.push(`${CFG.list.title(c)}: ${e.message}`);
+      tried.push(`chat ${tried.length + 1}: ${e.message}`);
       continue;
     }
     const why = [];
@@ -270,7 +297,7 @@ window.__gptSelfTest = async () => {
       if (!x.userText) why.push('no user text');
       if (!x.botText) why.push('no reply text');
     }
-    tried.push(`${CFG.list.title(c)}: ${why.length ? why.join(', ') : 'OK'}`);
+    tried.push(`chat ${tried.length + 1}: ${why.length ? why.join(', ') : 'OK'}`);
     if (!why.length) {
       good = { c, x };
       break;
@@ -289,6 +316,7 @@ window.__gptSelfTest = async () => {
   return out();
 };
 
+window.__gptReport = () => report('chatgpt_snippet.js', window.__gpt); // 可以公開貼的報告
 window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop: false, cooldowns: 0, gizmoNames: {} };
 (async () => {
   const S = window.__gpt;

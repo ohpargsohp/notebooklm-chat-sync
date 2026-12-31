@@ -327,6 +327,24 @@ class Arguments(Case):
         self.assertEqual((d["running"], d["profile_open"]), (False, False)); self.assertFalse(os.path.exists(os.path.join(self.root, "chrome-sync-profile")))
 
 
+class Release(Case):
+    def test_this_version_can_be_released(self):
+        sys.path.insert(0, os.path.join(REPO, ".github")); import release; sys.path.pop(0)
+        v = re.search(r'^SKILL_VERSION = "([\d.]+)"', read(os.path.join(SCRIPTS, "claude_sync.py")), re.M).group(1)
+        title, notes = release.section(v, read(os.path.join(REPO, "CHANGELOG.md"))); self.assertTrue(title.startswith(f"v{v} — ")); self.assertIn("### Update", notes)
+        with self.assertRaises(SystemExit): release.section("0.0.1", read(os.path.join(REPO, "CHANGELOG.md")))
+        text = "## v2.0 — B\nnew\n## v1.0 — A\nold\n"; self.assertEqual((release.section("2.0", text), release.section("1.0", text)), (("v2.0 — B", "new\n"), ("v1.0 — A", "old\n")))
+        with self.assertRaises(SystemExit): release.main("0.0.1")                                  # another version than the files
+
+
+class OldJobs(Case):
+    def test_doctor_forgets_jobs_that_were_interrupted_long_ago(self):
+        self.init(); d = os.path.join(self.root, "scratch", "bg"); os.makedirs(d, exist_ok=True)
+        for name, at in (("old", "2026-01-01T00:00:00Z"), ("fresh", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))):
+            dump({"name": name, "argv": ["doctor"], "status": "running", "started_at": at, "pid": 999999999, "log": "x"}, os.path.join(d, name + ".json"))
+        self.assertEqual(json.loads(self.sync("doctor"))["bg_died"], ["fresh"])
+
+
 class HoldChrome(Case):
     """sync-chrome --hold: the Chrome lives exactly as long as the command does."""
     def setUp(self):

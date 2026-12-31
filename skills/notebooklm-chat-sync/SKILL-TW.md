@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.3.2"
+  version: "4.3.3"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.3.2，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.3.3，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -118,11 +118,11 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.13.1 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `claude_sync.py` | 2.13.2 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
 | `chatgpt_sync.py` | 1.5 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
 | `gemini_sync.py` | 1.5 | Gemini 瀏覽器資料 → 標準格式 |
-| `export_snippet.js` | 2.4 | 在 claude.ai 執行，抓 Claude 對話 |
-| `chatgpt_snippet.js` | 1.5 | 在 chatgpt.com 執行：自我檢查、限流自動休息、邊抓邊瘦身 |
-| `gemini_snippet.js` | 2.7 | 在 gemini.google.com 執行：自我檢查、Canvas、翻頁（重複翻、三種清單合併） |
+| `export_snippet.js` | 2.5 | 在 claude.ai 執行，抓 Claude 對話 |
+| `chatgpt_snippet.js` | 1.6 | 在 chatgpt.com 執行：自我檢查、限流自動休息、邊抓邊瘦身 |
+| `gemini_snippet.js` | 2.8 | 在 gemini.google.com 執行：自我檢查、Canvas、翻頁（重複翻、三種清單合併） |
 | `collect_chunks.py` | 1.4 | 只有 Claude 雲端用：把分段回傳的資料組回 |
 | `build_review_xlsx.py` | 1.4 | 產生分類確認試算表，`--read` 讀回使用者的修改 |

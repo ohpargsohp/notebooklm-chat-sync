@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.3.2-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.3-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -125,7 +125,7 @@
 ## 限制
 
 - 只同步文字，以及每篇對話目前顯示的那個分支。圖片和附件只保留檔名。
-- 抓取用的是各網站的內部網頁 API，網站改版就可能失效；自我檢查會在上傳之前發現。
+- 抓取用的是各網站的內部網頁 API，網站改版就可能失效；自我檢查會在上傳之前發現。遇到時歡迎[回報](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose)：跟 AI 說「給我可以貼到 Issue 的報告」，裡面不會有對話標題、內容或編號。
 - NotebookLM 每個帳號大約能有 100 本筆記本。到 95 本時會提醒你，並停止新增。
 - 一次只在一台電腦上同步。要換電腦，就複製整個資料夾，或執行 `rebuild-ledger`。
 

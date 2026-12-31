@@ -1,0 +1,52 @@
+name: It works / does not work on my platform (跨平台實測回報)
+description: Tell us how it went on macOS, Linux, Claude Code, Codex, Cursor and others
+title: "[platform] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Please do not paste chat titles, chat text, the `sample` part of the self-test, screenshots of your chats, or files such as `review.xlsx` and `uploaded_ledger.json`.**
+        這個頁面是公開的，請不要貼對話標題、對話內容、自我檢查的 `sample`、對話截圖，也不要附上 `review.xlsx`、`uploaded_ledger.json` 這類檔案。中文或英文回報都可以。
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Claude Code 2.x, Codex CLI, Cursor, Antigravity…
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Skill version
+      placeholder: 4.3.3 (ask your agent, or see SKILL.md)
+    validations:
+      required: true
+  - type: checkboxes
+    id: steps
+    attributes:
+      label: What worked, all the way to NotebookLM?
+      options:
+        - label: Installing the skill
+        - label: Fetching Claude chats
+        - label: Fetching ChatGPT chats
+        - label: Fetching Gemini chats
+        - label: Uploading new chats
+        - label: Replacing a chat that was continued
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything that did not work, or that you had to do differently
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I read through this report and it holds no chat titles, chat text or account details. 我看過一遍，裡面沒有對話標題、內容或帳號資料。
+          required: true

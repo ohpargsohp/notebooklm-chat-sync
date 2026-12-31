@@ -14,7 +14,7 @@
 //       window.__gem.listPasses 記每輪合併後的篇數；known_missing 是最後仍不在清單裡的已上傳對話數。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.7'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.8'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v2.4：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -224,11 +224,44 @@ const readAll = async (id, log) => {
 };
 const hasText = (turns) => turns.some((t) => (t.user || '').trim() || (t.reply || '').trim() || t.canv.length);
 
+// 自我檢查的 checks 和 report 會被貼到公開的 Issue：不放對話標題、內容、帳號或對話 ID，只說形狀（sample 才有真的內容，只給使用者自己核對）
+const scrub = (s) =>
+  String(s)
+    .replace(/,? *"[\s\S]*"(\.\.\.)? is not valid JSON/g, ' (not valid JSON)') // Chrome 會把內容的開頭寫進錯誤訊息
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}/gi, '<id>')
+    .replace(/(c_|g-p-)?\b[0-9a-f]{16,}\b|c_[0-9a-f]{16}/gi, '<id>');
+const shape = (v) => {
+  if (v === null || v === undefined) return String(v);
+  if (Array.isArray(v)) return `an array of ${v.length}`;
+  if (typeof v === 'object') return `an object with ${Object.keys(v).slice(0, 12).join(', ') || 'nothing in it'}`;
+  return typeof v === 'string' ? `text of ${v.length} characters` : `${typeof v} ${v}`;
+};
+const report = (script, S) => {
+  const why = {};
+  for (const f of S.failed || []) why[scrub(f[2])] = (why[scrub(f[2])] || 0) + 1;
+  const t = S.selftest || {};
+  const nav = typeof navigator === 'undefined' ? {} : navigator;
+  return JSON.stringify(
+    {
+      script,
+      version: VERSION,
+      status: scrub(S.status),
+      browser: nav.userAgent,
+      language: nav.language,
+      counts: { listed: S.total, todo: (S.todo || []).length, fetched: S.fetched, failed: (S.failed || []).length },
+      failures: why,
+      checks: t.checks,
+    },
+    null,
+    1,
+  );
+};
+
 // ===== 自我檢查：任何一項不過，ok = false =====
 window.__gemSelfTest = async () => {
   const checks = [];
   const add = (name, ok, detail) => {
-    checks.push({ name, ok: !!ok, detail });
+    checks.push({ name, ok: !!ok, detail: scrub(detail) });
     return !!ok;
   };
   const out = () => ({ ok: checks.every((c) => c.ok), version: VERSION, checks, sample });
@@ -261,17 +294,19 @@ window.__gemSelfTest = async () => {
   add(
     '3 chat ID format',
     !badId.length,
-    badId.length ? `not c_ + 16 hex digits: ${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `e.g. ${CFG.list.id(head[0])}`,
+    badId.length ? `not c_ + 16 hex digits but ${shape(CFG.list.id(badId[0]))}` : 'c_ + 16 hex digits',
   );
   const badTitle = head.filter((c) => typeof CFG.list.title(c) !== 'string');
-  add('4 title is text', !badTitle.length, badTitle.length ? 'the title field is not text' : `e.g. ${CFG.list.title(head[0])}`);
+  add(
+    '4 title is text',
+    !badTitle.length,
+    badTitle.length ? `not text but ${shape(CFG.list.title(badTitle[0]))}` : shape(CFG.list.title(head[0])),
+  );
   const badTs = head.filter((c) => !okSec((CFG.list.ts(c) || [])[0]));
   add(
     '5 time is plausible',
     !badTs.length,
-    badTs.length
-      ? `unexpected time field: ${JSON.stringify(CFG.list.ts(badTs[0])).slice(0, 80)}`
-      : new Date(ms(CFG.list.ts(head[0]))).toISOString(),
+    badTs.length ? `unexpected time field: ${shape(CFG.list.ts(badTs[0]))}` : new Date(ms(CFG.list.ts(head[0]))).toISOString(),
   );
   if (badId.length) return out();
   // 讀一篇：前幾篇（不在 Gemini 原生筆記本的）逐篇試，找到 1 篇「有回合、有使用者文字、有回答、時間合理」就算過。
@@ -279,7 +314,7 @@ window.__gemSelfTest = async () => {
   const pool = items
     .filter((c) => CFG.ID_RE.test(String(CFG.list.id(c))) && !String(CFG.list.gem(c) || '').startsWith('notebooks/'))
     .slice(0, CFG.PROBE_CHATS);
-  const tried = [];
+  const tried = []; // 「chat 1」= 清單上的第 1 篇，不寫標題
   const an = newAn();
   let good = null;
   for (const c of pool) {
@@ -287,7 +322,7 @@ window.__gemSelfTest = async () => {
     try {
       x = await readAll(CFG.list.id(c));
     } catch (e) {
-      tried.push(`${CFG.list.title(c)}: ${e.message}`);
+      tried.push(`chat ${tried.length + 1}: ${e.message}`);
       continue;
     }
     an.turns += x.an.turns;
@@ -300,7 +335,7 @@ window.__gemSelfTest = async () => {
     if (!t.some((z) => (z.user || '').trim())) why.push('no user text');
     if (!t.some((z) => (z.reply || '').trim() || z.canv.length)) why.push('no reply text');
     if (!(t.every((z) => z.time == null || okSec(z.time)) && t.some((z) => okSec(z.time)))) why.push('implausible turn times');
-    tried.push(`${CFG.list.title(c)}: ${why.length ? why.join(', ') : 'OK'}`);
+    tried.push(`chat ${tried.length + 1}: ${why.length ? why.join(', ') : 'OK'}`);
     if (!why.length) {
       good = { c, t };
       break;
@@ -335,6 +370,7 @@ window.__gemSelfTest = async () => {
   return out();
 };
 
+window.__gemReport = () => report('gemini_snippet.js', window.__gem); // 可以公開貼的報告
 window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skipped_notebook: [] };
 (async () => {
   const S = window.__gem;

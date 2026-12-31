@@ -6,7 +6,7 @@
 // 用的是 claude.ai 網頁自己的 API（不是公開 API），改版可能失效。欄位有名字，比 Gemini 的位置陣列穩（推論），但一樣要自我檢查。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.4'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.5'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const LANG = 'zh-TW'; // v2.3：寫進來源的標籤用哪種語言（zh-TW / en），claude_sync.py snippet 會照 policy.json 填
 const SELFTEST_ONLY = false;
 // v2.2：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
@@ -150,11 +150,44 @@ const toRecord = (c, d, chain, projName) => {
   return { id, name, updated_at: upd, project: projName, msgs: chain.length, text: t };
 };
 
+// 自我檢查的 checks 和 report 會被貼到公開的 Issue：不放對話標題、內容、帳號或對話 ID，只說形狀（sample 才有真的內容，只給使用者自己核對）
+const scrub = (s) =>
+  String(s)
+    .replace(/,? *"[\s\S]*"(\.\.\.)? is not valid JSON/g, ' (not valid JSON)') // Chrome 會把內容的開頭寫進錯誤訊息
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}/gi, '<id>')
+    .replace(/(c_|g-p-)?\b[0-9a-f]{16,}\b|c_[0-9a-f]{16}/gi, '<id>');
+const shape = (v) => {
+  if (v === null || v === undefined) return String(v);
+  if (Array.isArray(v)) return `an array of ${v.length}`;
+  if (typeof v === 'object') return `an object with ${Object.keys(v).slice(0, 12).join(', ') || 'nothing in it'}`;
+  return typeof v === 'string' ? `text of ${v.length} characters` : `${typeof v} ${v}`;
+};
+const report = (script, S) => {
+  const why = {};
+  for (const f of S.failed || []) why[scrub(f[2])] = (why[scrub(f[2])] || 0) + 1;
+  const t = S.selftest || {};
+  const nav = typeof navigator === 'undefined' ? {} : navigator;
+  return JSON.stringify(
+    {
+      script,
+      version: VERSION,
+      status: scrub(S.status),
+      browser: nav.userAgent,
+      language: nav.language,
+      counts: { listed: S.total, todo: (S.todo || []).length, fetched: S.fetched, failed: (S.failed || []).length },
+      failures: why,
+      checks: t.checks,
+    },
+    null,
+    1,
+  );
+};
+
 // ===== 自我檢查 =====
 window.__clSelfTest = async () => {
   const checks = [];
   const add = (name, ok, detail, warn) => {
-    checks.push({ name, ok: !!ok, detail, level: warn ? 'warn' : 'stop' });
+    checks.push({ name, ok: !!ok, detail: scrub(detail), level: warn ? 'warn' : 'stop' });
     return !!ok;
   };
   const out = () => ({ ok: checks.every((c) => c.ok || c.level === 'warn'), version: VERSION, org, checks, sample });
@@ -172,7 +205,7 @@ window.__clSelfTest = async () => {
     !add(
       '1 account (organization)',
       CFG.ID_RE.test(String(org)),
-      org ? `found ${String(org).slice(0, 8)}…` : 'no account with chat found (not signed in, or the site changed)',
+      org ? 'found' : 'no account with chat found (not signed in, or the site changed)',
     )
   )
     return out();
@@ -187,26 +220,24 @@ window.__clSelfTest = async () => {
     !add(
       '2 first list page has chats',
       Array.isArray(items) && items.length > 0,
-      Array.isArray(items) ? `${items.length} chats` : `not an array: ${JSON.stringify(items).slice(0, 80)}`,
+      Array.isArray(items) ? `${items.length} chats` : `not an array but ${shape(items)}`,
     )
   )
     return out();
   const head = items.slice(0, 5);
   const badId = head.filter((c) => !CFG.ID_RE.test(String(CFG.list.id(c))));
-  add(
-    '3 chat ID format',
-    !badId.length,
-    badId.length
-      ? `not a UUID: ${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}`
-      : `e.g. ${String(CFG.list.id(head[0])).slice(0, 8)}…`,
-  );
+  add('3 chat ID format', !badId.length, badId.length ? `not a UUID but ${shape(CFG.list.id(badId[0]))}` : 'UUID');
   const badName = head.filter((c) => !['string', 'undefined'].includes(typeof CFG.list.name(c)) && CFG.list.name(c) !== null);
-  add('4 title field', !badName.length, badName.length ? 'the title field is not text' : `e.g. ${CFG.list.name(head[0]) || '(untitled)'}`);
+  add(
+    '4 title field',
+    !badName.length,
+    badName.length ? `not text but ${shape(CFG.list.name(badName[0]))}` : shape(CFG.list.name(head[0])),
+  );
   const badTime = head.filter((c) => !okTime(CFG.list.updated(c)));
   add(
     '5 update time is plausible',
     !badTime.length,
-    badTime.length ? `unexpected time field: ${JSON.stringify(CFG.list.updated(badTime[0]))}` : CFG.list.updated(head[0]),
+    badTime.length ? `unexpected time field: ${shape(CFG.list.updated(badTime[0]))}` : CFG.list.updated(head[0]),
   );
   if (badId.length || badTime.length) return out();
   try {
@@ -221,14 +252,14 @@ window.__clSelfTest = async () => {
     add('6 project list (only affects project names)', false, e.message + '; chats will show no project name', true);
   }
   // 7：前幾篇逐篇試讀，找到 1 篇「分支接得起來、有使用者內容、有 Claude 回答文字」就算過（最新一篇可能剛好是空白對話）
-  const tried = [];
+  const tried = []; // 「chat 1」= 清單上的第 1 篇，不寫標題
   let good = null;
   for (const c of items.slice(0, CFG.PROBE_CHATS)) {
     let x;
     try {
       x = chainOf(await get(CFG.READ(org, CFG.list.id(c))));
     } catch (e) {
-      tried.push(`${CFG.list.name(c)}: ${e.message}`);
+      tried.push(`chat ${tried.length + 1}: ${e.message}`);
       continue;
     }
     const why = [];
@@ -238,7 +269,7 @@ window.__clSelfTest = async () => {
       if (!x.humanText) why.push('no user content');
       if (!x.botText) why.push('no Claude reply text');
     }
-    tried.push(`${CFG.list.name(c) || '(untitled)'}: ${why.length ? why.join(', ') : 'OK'}`);
+    tried.push(`chat ${tried.length + 1}: ${why.length ? why.join(', ') : 'OK'}`);
     if (!why.length) {
       good = { c, x };
       break;
@@ -256,6 +287,7 @@ window.__clSelfTest = async () => {
   return out();
 };
 
+window.__clReport = () => report('export_snippet.js', window.__cl); // 可以公開貼的報告
 window.__cl = { status: 'running', log: [], done: 0, failed: [], todo: [] };
 (async () => {
   const S = window.__cl;

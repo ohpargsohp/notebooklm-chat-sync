@@ -104,5 +104,6 @@
 8. **給使用者確認**：挑 1–2 篇，把自我檢查的 `sample`（標題、第一句話、回答開頭）列給使用者，請他對照 Gemini 畫面確認一樣。
 9. **小量測試**：先只抓 3 篇，走完轉換、`lint` 和 `upload --limit 3`，抽看 NotebookLM 裡的內容格式。都對了才全量跑。
 10. **更新 skill**：把新的代號、欄位和這次的改版日期寫回這一節，並更新 `scripts/gemini_snippet.js`。
+11. **問使用者要不要回報**，讓其他人也能拿到修正：執行 `snippet` 輸出裡的 `report_function`（`__clReport()`、`__gptReport()`、`__gemReport()`），把結果和連結 https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose 給使用者。報告裡只有版本、檢查結果、篇數和瀏覽器，沒有標題、內容或編號。不要附上 `selftest.sample`、`todo`、`failed`，那些有真的標題。由使用者自己貼，除非他要求，不要代貼。
 
 如果重新探勘找不到可用的代號（例如 Google 改成完全不同的機制），就停下來告訴使用者：Gemini 這條路暫時不能用。不要用猜的欄位硬跑。

@@ -4,7 +4,7 @@
 
 **Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.3.2-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.3-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -125,7 +125,7 @@ Chats you do not want in NotebookLM can be marked *skip* in the review sheet; by
 ## Limitations
 
 - Syncs text and the currently shown branch of each chat. Images and attachments keep their file names only.
-- Fetching uses each site's internal web API. A site redesign can break it; the self-test catches this before anything is uploaded.
+- Fetching uses each site's internal web API. A site redesign can break it; the self-test catches this before anything is uploaded. Please [report it](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose): ask your agent for "the report I can post in an issue". It holds no chat titles, text or IDs.
 - NotebookLM allows about 100 notebooks per account. The skill warns at 95 and stops creating new ones.
 - Run syncs from one computer at a time. To switch, copy the data folder or run `rebuild-ledger`.
 

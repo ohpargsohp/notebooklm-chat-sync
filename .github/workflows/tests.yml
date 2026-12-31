@@ -4,12 +4,13 @@ on:
     branches: [main, "release/**"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # release.yml runs the same tests before it publishes
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,3 +32,6 @@ jobs:
       - run: python -m pip install ./tests/fake_nlm openpyxl==3.1.5
       - run: python -m unittest discover -s tests -v
       - run: node --test tests/snippets.test.js
+      - name: The browser scripts stay readable (prettier)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
+        run: npx --yes prettier@3.10.3 --check "skills/notebooklm-chat-sync/scripts/*.js"

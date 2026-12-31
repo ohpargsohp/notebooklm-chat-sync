@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT and Gemini chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, and asks the user to confirm the categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "4.3.2"
+  version: "4.3.3"
 ---
 
-# AI chats → NotebookLM incremental sync (v4.3.2, works across AI agents)
+# AI chats → NotebookLM incremental sync (v4.3.3, works across AI agents)
 
 Supports Claude, ChatGPT and Gemini; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
@@ -112,7 +112,7 @@ Practical tips:
 
 ## Known limitations
 - Only text and the currently shown branch of each chat are synced. Images and attachments keep only their file names.
-- The scripts use each site's internal API, which can break when a site changes; the self-test catches this, and `references/sources.md` ("When the site changes") explains what to do.
+- The scripts use each site's internal API, which can break when a site changes; the self-test catches this, and `references/sources.md` ("When the site changes") explains what to do. If the user wants to report it, give them the shareable report described there, never the `sample`.
 - Do not run the sync from two computers at the same time, or the ledgers will diverge. When switching computers, copy the whole `<root>` folder or rebuild the ledger.
 - A rebuilt ledger uses 23:59:59Z on the "last updated" date in each source's header as the snapshot time, so a chat updated again later that same day may be missed (inferred; unlikely).
 - Test status (which platforms and features have been tested) is in `references/testing.md`.
@@ -120,11 +120,11 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `claude_sync.py` | 2.13.1 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--hold` is the default: it keeps the Chrome open exactly as long as the command runs; `--mcp-config` prints the MCP setting; `--launcher-only` is the double-click fallback; `--status` only looks), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, **skips / unskip** (chats the user decided not to import), upload, pending, delete-pending, **leftovers** (extra copies left by failed uploads), bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
+| `claude_sync.py` | 2.13.2 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--hold` is the default: it keeps the Chrome open exactly as long as the command runs; `--mcp-config` prints the MCP setting; `--launcher-only` is the double-click fallback; `--status` only looks), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, **skips / unskip** (chats the user decided not to import), upload, pending, delete-pending, **leftovers** (extra copies left by failed uploads), bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
 | `chatgpt_sync.py` | 1.5 | ChatGPT official export or browser data → standard format |
 | `gemini_sync.py` | 1.5 | Gemini browser data → standard format |
-| `export_snippet.js` | 2.4 | Runs on claude.ai and fetches Claude chats |
-| `chatgpt_snippet.js` | 1.5 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
-| `gemini_snippet.js` | 2.7 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
+| `export_snippet.js` | 2.5 | Runs on claude.ai and fetches Claude chats |
+| `chatgpt_snippet.js` | 1.6 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
+| `gemini_snippet.js` | 2.8 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
 | `collect_chunks.py` | 1.4 | Claude cloud only: reassembles data returned in chunks |
 | `build_review_xlsx.py` | 1.4 | Builds the classification review spreadsheet; `--read` reads the user's changes back |

@@ -1,0 +1,40 @@
+name: A site changed or the self-test failed (網站改版／自我檢查沒過)
+description: The script stopped with "self-test failed", or chats are missing or empty
+title: "[site] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Please do not paste chat titles, chat text, the `sample` part of the self-test, screenshots of your chats, or files such as `review.xlsx` and `uploaded_ledger.json`.**
+        這個頁面是公開的，請不要貼對話標題、對話內容、自我檢查的 `sample`、對話截圖，也不要附上 `review.xlsx`、`uploaded_ledger.json` 這類檔案。中文或英文回報都可以。
+  - type: dropdown
+    id: site
+    attributes:
+      label: Which site?
+      options: [Claude, ChatGPT, Gemini]
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: |
+        Ask your agent: "Show me the report I can post in an issue." Or, in the page where the script ran, press F12, open Console and type `__clReport()` (Claude), `__gptReport()` (ChatGPT) or `__gemReport()` (Gemini). It holds the version, the checks and your browser, but no titles, text or IDs.
+        跟 AI 說「給我可以貼到 Issue 的報告」，或在執行腳本的網頁按 F12，在 Console 輸入上面的指令。
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected, what you saw, and whether it worked before
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I read through this report and it holds no chat titles, chat text or account details. 我看過一遍，裡面沒有對話標題、內容或帳號資料。
+          required: true

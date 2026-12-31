@@ -107,4 +107,6 @@ Gemini is the example below. Claude and ChatGPT return JSON with field names, so
 9. **Test small**: fetch only 3 chats and go through conversion, `lint` and `upload --limit 3`, then inspect the content in NotebookLM. Run in full only when all of that is right.
 10. **Update the skill**: write the new RPC names, fields and the date of this change back into this section, and update `scripts/gemini_snippet.js`.
 
+11. **Offer to report it**, so other users get the fix: run `report_function` from the `snippet` output (`__clReport()`, `__gptReport()`, `__gemReport()`) and show the user the result with the link https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose. The report holds the version, the checks, the counts and the browser, but no titles, text or IDs. Never add `selftest.sample`, `todo` or `failed`: those hold real titles. The user posts it; do not post it yourself unless the user asks.
+
 If re-surveying finds no working RPC (for example Google switched to a completely different mechanism), stop and tell the user that the Gemini route is unavailable for now. Never run on guessed fields.

@@ -23,6 +23,12 @@ const known = (snap, ids) => s => s.replace(/const KNOWN = \{[^\n]*\};/, `const 
 const autoDownload = s => s.replace('const AUTO_DOWNLOAD = false;', 'const AUTO_DOWNLOAD = true;');
 async function downloaded(w) { for (let i = 0; i < 500 && !w.downloads.length; i++) await new Promise(r => setTimeout(r, 5)); assert.strictEqual(w.downloads.length, 1); return JSON.parse(await w.downloads[0].blob.text()); }
 const plain = x => JSON.parse(JSON.stringify(x));        // objects made inside the page have another Object.prototype
+// What users paste into a public issue must not hold titles, text or IDs of their chats
+function assertShareable(w, v, secrets) {
+  const r = w[v + 'Report'](), text = r + JSON.stringify(w[v].selftest.checks); assert.ok(JSON.parse(r).checks.length);
+  for (const s of secrets) { assert.ok(JSON.stringify([w[v].selftest, w[v].todo, w[v].failed]).includes(s), 'the test itself is wrong: ' + s); assert.ok(!text.includes(s), `the report shows ${s}`); }
+  assert.doesNotMatch(text, /[0-9a-f]{8}-[0-9a-f]{4}-|[0-9a-f]{16}/); return JSON.parse(r);
+}
 const progress = S => [S.todo.length, S.done, S.resumed, S.fetched, S.failed.length];
 
 const U = n => `0000000${n}-0000-4000-8000-000000000000`;
@@ -49,7 +55,18 @@ test('Claude: fetches only what is new, keeps the shown branch, writes both lang
   await finish(w, '__cl'); assert.deepStrictEqual([...w.indexedDB.rows.keys()], [U(2)]); assert.deepStrictEqual(progress(w.__cl), [1, 1, 0, 1, 0]);
   const again = page(claudeSite, 'id', w.indexedDB);   // run again without KNOWN: chat 2 is still saved in the browser, chat 1 is fetched now
   vm.runInContext(script('export_snippet.js', autoDownload), again); await finish(again, '__cl'); assert.deepStrictEqual(progress(again.__cl), [2, 2, 1, 1, 0]);
+  assertShareable(again, '__cl', ['First', 'question', 'answer', U(1).slice(0, 8)]);
   assert.strictEqual((await downloaded(again)).length, 2); assert.strictEqual(again.__cl.downloadedChats, 2);
+});
+
+test('The report says what changed on a site without showing the content', async () => {
+  const run = async site => { const w = page(site, 'id'); vm.runInContext(script('export_snippet.js'), w); await finish(w, '__cl'); return w.__clReport(); };
+  const list = f => url => url.includes('/chat_conversations?') ? f : claudeSite(url);
+  assert.match(await run(list({ data: ['My secret'], total: 1 })), /not an array but an object with data, total/);
+  let r = await run(list([{ uuid: 'My secret', name: 'x', updated_at: '2026-12-01T00:00:00Z' }])); assert.match(r, /not a UUID but text of 9 characters/); assert.ok(!r.includes('My secret'));
+  r = await run(list([{ uuid: U(1), name: 'x', updated_at: 'My secret' }])); assert.match(r, /unexpected time field: text of 9 characters/); assert.ok(!r.includes('My secret'));
+  r = await run(url => { if (url.includes('/chat_conversations/')) throw new Error(`Unexpected token 'M', "My secret"... is not valid JSON`); return claudeSite(url); });
+  assert.match(r, /tried 2: chat 1: .*not valid JSON/); assert.ok(!r.includes('My secret'));
 });
 
 // ---- Gemini: the site answers RPC calls with nested arrays without names; positions copied from the real site ----
@@ -84,6 +101,7 @@ test('Gemini: merges the lists, reads every page, keeps the shown reply and Canv
   assert.deepStrictEqual(plain(S.todo).sort(), [[G(1), 'Long one', 'NEW'], [G(3), 'Continued', 'CHANGED'], [G(4), 'Only when pinned', 'NEW']]);
   assert.deepStrictEqual(progress(S), [3, 3, 0, 3, 0]); assert.ok(!calls.includes(G(2)) && !calls.includes(G(5)));
   const file = await downloaded(w); assert.match(w.downloads[0].name, /^gemini_sync_\d{8}\.json$/); assert.strictEqual(file.total, 3); assert.strictEqual(S.downloadedChats, 3);
+  assertShareable(w, '__gem', ['Long one', 'Continued', 'first question', 'first answer', G(1)]);
   assert.deepStrictEqual(file.data.find(c => c.id === G(1)).turns, [
     { time: DEC, user: 'first question', files: ['photo.png'], reply: 'first answer', chips: [], canv: [] },
     { time: DEC + 8, user: 'second question', files: [], reply: 'see https://googleusercontent.com/immersive_entry_chip/0',
@@ -124,6 +142,7 @@ test('ChatGPT: keeps the shown branch, slims it, knows projects, downloads only 
   vm.runInContext(script('chatgpt_snippet.js', s => autoDownload(known(new Date((T0 + 60) * 1000).toISOString(), U(1).slice(0, 8))(s))), w); const S = await finish(w, '__gpt');
   assert.strictEqual(S.status, 'done', JSON.stringify(S.selftest)); assert.deepStrictEqual(progress(S), [2, 2, 0, 2, 0]);
   const file = await downloaded(w); assert.deepStrictEqual(file.map(c => c.conversation_id).sort(), [U(2), U(3)]); assert.strictEqual(S.downloadedChats, 2);
+  assertShareable(w, '__gpt', ['Chat 2', 'Chat 3', 'question', U(2).slice(0, 8)]);
   const c = file.find(x => x.conversation_id === U(3)); assert.strictEqual(c._project_name, 'My project');
   assert.deepStrictEqual(Object.keys(c.mapping).sort(), ['a', 'b', 'd', 'e']); assert.strictEqual(c.mapping.a.message, null); assert.strictEqual(c.mapping.d.message, null);
   assert.deepStrictEqual(c.mapping.b.message.metadata, { attachments: [{ name: 'f.pdf' }] }); assert.deepStrictEqual(c.mapping.e.message.content.parts, ['answer']);
@@ -137,7 +156,7 @@ test('ChatGPT: rests when rate-limited, then fetches what was refused; the count
 
 test('ChatGPT: does not download when chats cannot be read', async () => {
   const w = page(chatgptSite({ broken: [U(1), U(2)] }), 'conversation_id'); vm.runInContext(script('chatgpt_snippet.js', autoDownload), w);
-  assert.match((await finish(w, '__gpt')).status, /^error: the structure of 2 chats/); await new Promise(r => setTimeout(r, 30)); assert.strictEqual(w.downloads.length, 0);
+  assert.match((await finish(w, '__gpt')).status, /^error: the structure of 2 chats/); const r = assertShareable(w, '__gpt', ['Chat 1', 'Chat 2']); assert.strictEqual(r.counts.failed, 2); assert.strictEqual(Object.values(r.failures).reduce((a, b) => a + b), 2); await new Promise(r => setTimeout(r, 30)); assert.strictEqual(w.downloads.length, 0);
 });
 
 for (const [file, v, key] of [['export_snippet.js', '__cl', 'id'], ['chatgpt_snippet.js', '__gpt', 'conversation_id'], ['gemini_snippet.js', '__gem', 'id']]) {
