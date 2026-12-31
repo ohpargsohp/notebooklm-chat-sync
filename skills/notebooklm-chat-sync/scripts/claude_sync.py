@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.13.0
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.13.1
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -48,8 +48,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
-VERSION = "2.13.0"
-SKILL_VERSION = "4.3.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.13.1"
+SKILL_VERSION = "4.3.2"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -1192,6 +1192,225 @@ def leftovers(L, ledger):
         if left: sys.exit(1)
     print("LEFTOVER COUNT", len(found), f"| notebooks checked {len(listed)}", f"| not checked {len(unread)}" if unread else "")
 
+def run_nlm():
+    """Run nlm with the arguments as they are; --out FILE writes its output as UTF-8."""
+    if not NLM: sys.exit("STOP: nlm not found. Run: python claude_sync.py doctor")
+    a = sys.argv[2:]
+    if "--out" in a:   # 2.9: Python writes the file itself, so the shell never re-encodes the text
+        i = a.index("--out"); out = a[i + 1] if i + 1 < len(a) else sys.exit("STOP: --out needs a file name")
+        a = a[:i] + a[i + 2:]
+        p = subprocess.run([NLM] + a, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        body = p.stdout
+        if "--json" in a and body.lstrip()[:1] not in ("[", "{"):   # drop any banner lines before the JSON
+            k = min([j for j in (body.find("["), body.find("{")) if j >= 0] or [0]); body = body[k:]
+        with open(out, "w", encoding="utf-8") as fh: fh.write(body)
+        print(f"WROTE {out} ({len(body)} chars, exit {p.returncode})")
+        if p.stderr.strip(): print(p.stderr.strip()[-800:])
+        sys.exit(p.returncode)
+    sys.exit(subprocess.run([NLM] + a, env=env).returncode)
+
+def show_known(L):
+    """Every uploaded chat, grouped by snapshot time: what the browser script skips."""
+    g = {}
+    for e in L["conversations"]:
+        if e["status"] != "failed": g.setdefault(e["snapshot_at"], []).append(e["id"][:8])
+    print(json.dumps({k: " ".join(v) for k, v in g.items()}))
+
+def skips(cmd, files, L, ledger):
+    """List the chats the user decided not to import, or forget them (unskip)."""
+    S = {e["id"]: e for e in L["conversations"] if e["status"] == "skipped_user"}
+    if cmd == "skips":
+        for e in S.values(): print("SKIP", e["id"], "|", e["name"])
+        print("SKIP COUNT", len(S)); return
+    ids = list(S) if "--all" in sys.argv else files
+    bad = [i for i in ids if i not in S]
+    if bad: sys.exit(f"STOP: not in the list of skipped chats: {bad[:5]}. Run skips to see the IDs. Nothing was done.")
+    if not files and "--all" not in sys.argv: sys.exit("STOP: give the chat IDs that skips lists, or --all. Nothing was done.")
+    L["conversations"] = [e for e in L["conversations"] if e["id"] not in set(ids)]; save(L, ledger)
+    print(f"UNSKIPPED {len(ids)}: they count as new again in the next sync")
+
+def plan(path, idx):
+    """Compare an export with the ledger: NEW / CHANGED / UNCHANGED, and write the assign template."""
+    X = lj(path); titles = notebooks(); assign = {}; again = 0
+    for x in X:
+        e = idx.get(x["id"])
+        if e is None or e["status"] == "failed": st = "NEW"
+        elif x["updated_at"] > e["snapshot_at"]: st = "NEW" if e["status"] == "skipped_user" else "CHANGED"
+        else: st = "UNCHANGED"
+        if x.get("msgs", 1) == 0: st += "(EMPTY)"
+        nb = (e or {}).get("nb", "")
+        assign[x["id"]] = {"name": x["name"], "status": st, "nb": nb, "notebook": titles.get(nb, ""), "updated_at": x["updated_at"]}
+        if not st.startswith("UNCHANGED"):
+            was = st == "NEW" and (e or {}).get("status") == "skipped_user"; again += was
+            print(f'{st:10} {x["id"][:8]} {x["name"]} -> {titles.get(nb, "?? not classified yet")}' + (" (skipped before, continued since)" if was else ""))
+    out = path[:-5] + ".assign.json"
+    dj({"conversations": assign, "notebooks": {v: k for k, v in titles.items()}}, out, indent=1)
+    print("SUMMARY", {s: sum(1 for a in assign.values() if a["status"].startswith(s)) for s in ("NEW", "CHANGED", "UNCHANGED")})
+    if again: print(f"NOTE: {again} chats the user skipped before have new messages; ask again")
+    print("ASSIGN TEMPLATE", out)
+
+def assign(ap, cp, L, idx, ledger):
+    """Put the confirmed notebook of every chat into the assign file; remember the skipped ones."""
+    # classification.json: {conversation id (with or without gem-/gpt- prefix): notebook title, or "SKIP"}
+    create = "--create" in sys.argv
+    A, C = lj(ap), lj(cp)
+    def look(cid):
+        if cid in C: return C[cid]
+        for p in ("gem-", "gpt-"):
+            if cid.startswith(p) and cid[len(p):] in C: return C[cid[len(p):]]
+    titles = notebooks(); by_title = {v: k for k, v in titles.items()}
+    keep, out, skip, bad = {}, {}, [], []
+    for cid, a in A["conversations"].items():
+        st, t = a.get("status", ""), look(cid)
+        if t is None and (st.startswith("UNCHANGED") or "EMPTY" in st): keep[cid] = a; continue
+        if t is None and st.startswith("CHANGED") and a.get("nb") in titles: keep[cid] = a; continue
+        if t is None: bad.append(cid)
+        elif t in SKIP_WORDS: skip.append(cid)
+        else: out[cid] = (a, t)
+    if bad: sys.exit(f"STOP: {len(bad)} conversations have no classification; nothing saved. First: {bad[:5]}")
+    if not out and not keep and not skip: sys.exit("STOP: nothing to assign; nothing saved")
+    need = sorted({t for _, t in out.values()} - set(by_title))
+    unowned = [t for t in need if not owned(t)]
+    if unowned and "--allow-unowned" not in sys.argv:   # 2.8: rebuild-ledger / doctor only recognise owned prefixes
+        sys.exit(f"STOP: new notebooks {unowned} don't start with any prefix in policy.json owned_notebook_prefixes "
+                 f"{policy()['owned_notebook_prefixes']}: rebuild-ledger would not find them later. Rename them, or add "
+                 "the prefix to policy.json (ask the user), or rerun with --allow-unowned. Nothing saved.")
+    if need:
+        if not create: sys.exit(f"STOP: notebooks not found (ask the user, then rerun with --create): {need}")
+        if len(titles) + len(need) > 95:
+            sys.exit(f"STOP: {len(titles)} + {len(need)} new notebooks > 95 (limit ~100). Ask the user which categories to merge.")
+        for t in need:
+            rc, o = run(["notebook", "create", t])
+            if rc != 0: sys.exit(f"STOP: creating {t} failed: {o[-200:]}")
+            print("CREATED", t, flush=True)
+        titles = notebooks(); by_title = {v: k for k, v in titles.items()}
+    listed = A["conversations"]; A["conversations"] = {**keep, **{cid: {**a, "nb": by_title[t], "notebook": t} for cid, (a, t) in out.items()}}
+    # 2.12: remember what the user decided not to import. Before, the same chats were fetched, converted and shown again on every run.
+    # Like removed duplicates they come back when the user continues them: a "hello" chat may have become a real one.
+    n = 0
+    for cid in skip:
+        a, e = listed[cid], idx.get(cid)
+        if not a.get("updated_at") or (e and e["status"] not in ("failed", "skipped_user")): continue   # an uploaded chat stays as it is
+        idx[cid] = {"id": cid, "name": a["name"], "status": "skipped_user", "snapshot_at": a["updated_at"], "via": "sync",
+                    **{k: e[k] for k in ("nb", "orphan_sources") if e and e.get(k)}}; n += 1
+    A["skipped"] = skip
+    dj(A, ap, indent=1)
+    if n: L["conversations"] = list(idx.values()); save(L, ledger); print(f"REMEMBERED {n} skipped chats: not fetched again until they are continued (undo: skips, unskip)")
+    print("ASSIGNED", len(out), "| KEPT", len(keep), "| SKIPPED", len(skip))
+    for k, v in collections.Counter(t for _, t in out.values()).most_common(): print(f"{v:5} {k}")
+
+def upload(path, assign_path, L, idx, ledger):
+    """Upload new and changed chats, check each one, and save the ledger after every chat."""
+    X = lj(path); A = lj(assign_path)["conversations"]; md = paths(ROOT)["md"]; delete_old = "--delete-old" in sys.argv
+    if delete_old and "--yes" not in sys.argv:   # 2.8: deletion is permanent; the flag alone is not consent
+        sys.exit("STOP: --delete-old deletes the old NotebookLM sources permanently. Ask the user first, then add --yes.")
+    # --reupload id1,id2,…: upload these again even if unchanged (e.g. the converter got better);
+    # their old sources go to pending_delete exactly like a CHANGED conversation (deleted only with --delete-old or delete-pending)
+    force = set(filter(None, (arg("--reupload") or "").split(",")))
+    unknown = force - {x["id"] for x in X}
+    if unknown: sys.exit(f"STOP --reupload ids not in the export: {sorted(unknown)[:5]}")
+    limit = int(arg("--limit") or 0)   # upload only the first N, then stop: read them in NotebookLM before the full run
+    if "--skip-lint" not in sys.argv:
+        bad = lint_scan(X)
+        if len(bad) / max(len(X), 1) > 0.02:
+            sys.exit(f"STOP lint: {len(bad)}/{len(X)} conversations still carry web-UI markup. Run: python claude_sync.py lint {path}\n"
+                     "(--skip-lint only if the user has looked at the flagged ones and accepts them)")
+    attempted = 0; tally = collections.Counter()
+    titles = notebooks(); day = datetime.date.today().strftime("%Y%m%d")
+    os.makedirs(os.path.join(md, day), exist_ok=True)
+    for x in X:
+        a = A.get(x["id"]); e = idx.get(x["id"])
+        if not a or (e and e["status"] == "skipped_user" and not a.get("nb")): continue
+        if e and x["updated_at"] <= e["snapshot_at"] and e["status"] in ("uploaded", "skipped_empty", "removed_dupe") and x["id"] not in force:
+            continue
+        if x.get("msgs", 1) == 0:
+            ne = {"id": x["id"], "name": x["name"], "status": "skipped_empty", "snapshot_at": x["updated_at"], "via": "sync"}
+            idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, ledger); print("EMPTY", x["name"]); tally["empty"] += 1; continue
+        if limit and attempted >= limit:
+            print(f"LIMIT {limit} reached: open these in NotebookLM and check them before running without --limit"); break
+        attempted += 1
+        nb = a["nb"]
+        if nb not in titles:
+            print("FAIL no/unknown notebook", x["name"], nb); tally["failed"] += 1; continue
+        body = x["text"].split("\n", 1)
+        text = body[0] + "\n" + head("分類", titles[nb]) + (body[1] if len(body) > 1 else "")
+        parts = [text[i:i + CHUNK] for i in range(0, len(text), CHUNK)] or [text]
+        before = retry(lambda: sources(nb), lambda r: r is not None)
+        if before is None: print("FAIL cannot list", titles[nb], "|", x["name"]); tally["failed"] += 1; continue
+        before = {s["id"] for s in before}; ok = True
+        for n, chunk in enumerate(parts, 1):
+            suffix = T("（第{}部分，共{}部分）", n, len(parts)) if len(parts) > 1 else ""
+            if n > 1: chunk = f'# {x["name"]}{suffix}\n\n{T("（接續上一部分）")}\n\n' + chunk
+            fn = os.path.join(md, day, f'{safe(x["name"])}_{x["id"][:8]}{"_p%d" % n if len(parts) > 1 else ""}.md')
+            with open(fn, "w", encoding="utf-8") as fh: fh.write(chunk)
+            rc, out = run(["source", "add", nb, "--file", fn, "--title", x["name"] + suffix, "--wait", "--wait-timeout", "300"])
+            if rc != 0: ok = False; print("FAIL add", x["name"], out[-200:].replace("\n", " ")); break
+        after = retry(lambda: sources(nb), lambda r: r is not None)
+        if after is None: print("FAIL cannot list", titles[nb], "after the upload |", x["name"]); after = []
+        new = [{"id": s["id"], "title": s["title"]} for s in after if s["id"] not in before]
+        ne = dict(e or {}); ne.update({"id": x["id"], "name": x["name"], "nb": nb, "notebook": titles[nb],
+                                       "parts": len(parts), "chars": len(x["text"]), "via": "sync"})
+        if not ok or len(new) != len(parts):
+            ne["last_error"] = f"{now()} upload incomplete ({len(new)}/{len(parts)})"
+            ne.setdefault("orphan_sources", []).extend(new)
+            if not e or e["status"] == "skipped_user": ne.update({"status": "failed", "snapshot_at": "1970-01-01T00:00:00Z"})
+            idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, ledger); tally["failed"] += 1
+            if ok: print("FAIL verify", x["name"], f"({len(new)}/{len(parts)} sources found after upload)")
+            continue
+        old = (e or {}).get("sources", []) if (e or {}).get("status") == "uploaded" else []
+        ne.update({"status": "uploaded", "snapshot_at": x["updated_at"], "sources": new, "uploaded_at": now()})
+        ne.pop("last_error", None)
+        if old:
+            hist = ne.setdefault("history", [])
+            if delete_old:
+                gone, left = delete_each(old)
+                if gone: hist.append({"replaced_at": now(), "deleted_old": gone})
+                if left: ne["pending_delete"] = ne.get("pending_delete", []) + left; print("WARN delete old failed", x["name"], len(left))
+            else:
+                ne["pending_delete"] = ne.get("pending_delete", []) + old
+                hist.append({"replaced_at": now(), "old_pending": old})
+        idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, ledger)
+        print(("REPLACED " if old else "NEW ") + titles[nb], "|", x["name"], f"({len(parts)} part)", flush=True)
+        tally["replaced" if old else "new"] += 1
+    print("DONE", " | ".join(f"{k} {tally[k]}" for k in ("new", "replaced", "empty", "failed")))
+    if tally["failed"]: print("NEXT: run the same command again (finished chats are skipped), then leftovers: a failed upload can leave a source behind")
+    if tally["failed"]: sys.exit(1)   # 2.10: a run with failures is not a success (bg-status then says "failed"); rerun to retry them
+
+def remove_dupes(path, L, idx, ledger):
+    """Delete the sources of these chats one by one and mark them removed_dupe."""
+    want = [i for i in re.split(r"[,\s]+", rt(path)) if i]
+    todo = [idx[i] for i in want if i in idx and idx[i]["status"] == "uploaded"]
+    print(f"REMOVE-DUPES {len(todo)} of {len(want)} ids are uploaded ({sum(len(e.get('sources', [])) for e in todo)} sources)")
+    if "--yes" not in sys.argv:
+        for e in todo[:10]: print("WOULD DELETE", e["name"], [s["id"][:8] for s in e.get("sources", [])])
+        print("DRY RUN: add --yes after the user said yes"); return
+    n = 0
+    for e in todo:
+        gone, left = delete_each(e.get("sources", []))
+        e.setdefault("history", []).append({"deleted_at": now(), "deleted_dupe": gone})
+        if left: e["sources"] = left; print("FAIL", e["name"], len(left))
+        else: e["status"] = "removed_dupe"; e["sources"] = []; n += 1
+        save(L, ledger)
+    print(f"REMOVED {n}/{len(todo)} conversations")
+
+def pending(cmd, L, ledger):
+    """List the old versions waiting to be deleted; delete-pending --yes deletes them."""
+    todo = [(e, s) for e in L["conversations"] for s in e.get("pending_delete", [])]
+    for e, s in todo: print("PENDING", e["name"], "|", s["title"], s["id"])
+    if cmd == "delete-pending" and todo and "--yes" not in sys.argv:   # 2.8: never delete without the user's yes
+        print(f"DRY RUN: {len(todo)} old sources would be deleted permanently (NotebookLM has no trash). "
+              "Show the list to the user; after a clear yes run: delete-pending --yes")
+    if cmd == "delete-pending" and todo and "--yes" in sys.argv:
+        for e in L["conversations"]:
+            if e.get("pending_delete"):
+                gone, left = delete_each(e.pop("pending_delete"))
+                if gone: e.setdefault("history", []).append({"deleted_at": now(), "deleted_old": gone})
+                if left: e["pending_delete"] = left; print("FAIL delete", e["name"], len(left))
+        save(L, ledger)
+    print("PENDING COUNT", len(todo))
+    n = sum(len(e.get("orphan_sources", [])) for e in L["conversations"])
+    if n: print(f"NOTE: failed uploads may have left {n} sources behind. Run leftovers: it checks NotebookLM and lists them.")
+
 COMMANDS = {   # name: (min files, max files, {option: type, None = switch}); bg and nlm pass their arguments on
     "snippet": (1, 1, {"--auto-download": None, "--selftest-only": None, "--as-function": None}),
     "sync-chrome": (0, 0, {"--port": int, "--chrome": str, "--launcher-only": None, "--mcp-config": None, "--status": None, "--stop": None,
@@ -1216,21 +1435,7 @@ def main():
     if cmd == "sha256": return sha256(files)
     if cmd == "find-download": return find_download(sys.argv[2])
     if cmd == "sync-chrome": return sync_chrome()
-    if cmd == "nlm":
-        if not NLM: sys.exit("STOP: nlm not found. Run: python claude_sync.py doctor")
-        a = sys.argv[2:]
-        if "--out" in a:   # 2.9: Python writes the file itself, so the shell never re-encodes the text
-            i = a.index("--out"); out = a[i + 1] if i + 1 < len(a) else sys.exit("STOP: --out needs a file name")
-            a = a[:i] + a[i + 2:]
-            p = subprocess.run([NLM] + a, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            body = p.stdout
-            if "--json" in a and body.lstrip()[:1] not in ("[", "{"):   # drop any banner lines before the JSON
-                k = min([j for j in (body.find("["), body.find("{")) if j >= 0] or [0]); body = body[k:]
-            with open(out, "w", encoding="utf-8") as fh: fh.write(body)
-            print(f"WROTE {out} ({len(body)} chars, exit {p.returncode})")
-            if p.stderr.strip(): print(p.stderr.strip()[-800:])
-            sys.exit(p.returncode)
-        sys.exit(subprocess.run([NLM] + a, env=env).returncode)
+    if cmd == "nlm": return run_nlm()
     if cmd in WRITERS and not os.environ.get("CLAUDE_SYNC_BG_JOB") and os.path.isdir(os.path.join(ROOT or default_new_root(), "scratch", "bg")):
         busy = [j["name"] for j in jobs() if j["state"] in ("running", "starting") and j["argv"] and j["argv"][0] in WRITERS]
         if busy: sys.exit(f"STOP: background job {busy} is writing the ledger right now. Wait for it (bg-status) or bg-stop it.")
@@ -1248,208 +1453,19 @@ def main():
     if not ROOT or not os.path.exists(paths(ROOT)["ledger"]):
         sys.exit(f"STOP: no ledger found ({ROOT or 'no data root'}). Do NOT treat everything as new (would re-upload all).\n"
                  "Run: python claude_sync.py doctor  -> then rebuild-ledger (or init for a first-time setup).")
-    P = paths(ROOT); LEDGER = P["ledger"]
+    LEDGER = paths(ROOT)["ledger"]
     if cmd in WRITERS: lock(ROOT, cmd)   # before the ledger is read
     L = lj(LEDGER); idx = {e["id"]: e for e in L["conversations"]}
 
     if cmd == "snippet": return make_snippet(sys.argv[2], L)
     if cmd == "leftovers": return leftovers(L, LEDGER)
-    if cmd == "known":
-        g = {}
-        for e in L["conversations"]:
-            if e["status"] != "failed": g.setdefault(e["snapshot_at"], []).append(e["id"][:8])
-        print(json.dumps({k: " ".join(v) for k, v in g.items()})); return
-
-    if cmd in ("skips", "unskip"):
-        S = {e["id"]: e for e in L["conversations"] if e["status"] == "skipped_user"}
-        if cmd == "skips":
-            for e in S.values(): print("SKIP", e["id"], "|", e["name"])
-            print("SKIP COUNT", len(S)); return
-        ids = list(S) if "--all" in sys.argv else files
-        bad = [i for i in ids if i not in S]
-        if bad: sys.exit(f"STOP: not in the list of skipped chats: {bad[:5]}. Run skips to see the IDs. Nothing was done.")
-        if not files and "--all" not in sys.argv: sys.exit("STOP: give the chat IDs that skips lists, or --all. Nothing was done.")
-        L["conversations"] = [e for e in L["conversations"] if e["id"] not in set(ids)]; save(L, LEDGER)
-        print(f"UNSKIPPED {len(ids)}: they count as new again in the next sync"); return
-
-    if cmd == "plan":
-        X = lj(sys.argv[2]); titles = notebooks(); assign = {}; again = 0
-        for x in X:
-            e = idx.get(x["id"])
-            if e is None or e["status"] == "failed": st = "NEW"
-            elif x["updated_at"] > e["snapshot_at"]: st = "NEW" if e["status"] == "skipped_user" else "CHANGED"
-            else: st = "UNCHANGED"
-            if x.get("msgs", 1) == 0: st += "(EMPTY)"
-            nb = (e or {}).get("nb", "")
-            assign[x["id"]] = {"name": x["name"], "status": st, "nb": nb, "notebook": titles.get(nb, ""), "updated_at": x["updated_at"]}
-            if not st.startswith("UNCHANGED"):
-                was = st == "NEW" and (e or {}).get("status") == "skipped_user"; again += was
-                print(f'{st:10} {x["id"][:8]} {x["name"]} -> {titles.get(nb, "?? not classified yet")}' + (" (skipped before, continued since)" if was else ""))
-        out = sys.argv[2][:-5] + ".assign.json"
-        dj({"conversations": assign, "notebooks": {v: k for k, v in titles.items()}}, out, indent=1)
-        print("SUMMARY", {s: sum(1 for a in assign.values() if a["status"].startswith(s)) for s in ("NEW", "CHANGED", "UNCHANGED")})
-        if again: print(f"NOTE: {again} chats the user skipped before have new messages; ask again")
-        print("ASSIGN TEMPLATE", out); return
-
-    if cmd == "assign":
-        # classification.json: {conversation id (with or without gem-/gpt- prefix): notebook title, or "SKIP"}
-        ap, cp, create = sys.argv[2], sys.argv[3], "--create" in sys.argv
-        A, C = lj(ap), lj(cp)
-        def look(cid):
-            if cid in C: return C[cid]
-            for p in ("gem-", "gpt-"):
-                if cid.startswith(p) and cid[len(p):] in C: return C[cid[len(p):]]
-        titles = notebooks(); by_title = {v: k for k, v in titles.items()}
-        keep, out, skip, bad = {}, {}, [], []
-        for cid, a in A["conversations"].items():
-            st, t = a.get("status", ""), look(cid)
-            if t is None and (st.startswith("UNCHANGED") or "EMPTY" in st): keep[cid] = a; continue
-            if t is None and st.startswith("CHANGED") and a.get("nb") in titles: keep[cid] = a; continue
-            if t is None: bad.append(cid)
-            elif t in SKIP_WORDS: skip.append(cid)
-            else: out[cid] = (a, t)
-        if bad: sys.exit(f"STOP: {len(bad)} conversations have no classification; nothing saved. First: {bad[:5]}")
-        if not out and not keep and not skip: sys.exit("STOP: nothing to assign; nothing saved")
-        need = sorted({t for _, t in out.values()} - set(by_title))
-        unowned = [t for t in need if not owned(t)]
-        if unowned and "--allow-unowned" not in sys.argv:   # 2.8: rebuild-ledger / doctor only recognise owned prefixes
-            sys.exit(f"STOP: new notebooks {unowned} don't start with any prefix in policy.json owned_notebook_prefixes "
-                     f"{policy()['owned_notebook_prefixes']}: rebuild-ledger would not find them later. Rename them, or add "
-                     "the prefix to policy.json (ask the user), or rerun with --allow-unowned. Nothing saved.")
-        if need:
-            if not create: sys.exit(f"STOP: notebooks not found (ask the user, then rerun with --create): {need}")
-            if len(titles) + len(need) > 95:
-                sys.exit(f"STOP: {len(titles)} + {len(need)} new notebooks > 95 (limit ~100). Ask the user which categories to merge.")
-            for t in need:
-                rc, o = run(["notebook", "create", t])
-                if rc != 0: sys.exit(f"STOP: creating {t} failed: {o[-200:]}")
-                print("CREATED", t, flush=True)
-            titles = notebooks(); by_title = {v: k for k, v in titles.items()}
-        listed = A["conversations"]; A["conversations"] = {**keep, **{cid: {**a, "nb": by_title[t], "notebook": t} for cid, (a, t) in out.items()}}
-        # 2.12: remember what the user decided not to import. Before, the same chats were fetched, converted and shown again on every run.
-        # Like removed duplicates they come back when the user continues them: a "hello" chat may have become a real one.
-        n = 0
-        for cid in skip:
-            a, e = listed[cid], idx.get(cid)
-            if not a.get("updated_at") or (e and e["status"] not in ("failed", "skipped_user")): continue   # an uploaded chat stays as it is
-            idx[cid] = {"id": cid, "name": a["name"], "status": "skipped_user", "snapshot_at": a["updated_at"], "via": "sync",
-                        **{k: e[k] for k in ("nb", "orphan_sources") if e and e.get(k)}}; n += 1
-        A["skipped"] = skip
-        dj(A, ap, indent=1)
-        if n: L["conversations"] = list(idx.values()); save(L, LEDGER); print(f"REMEMBERED {n} skipped chats: not fetched again until they are continued (undo: skips, unskip)")
-        print("ASSIGNED", len(out), "| KEPT", len(keep), "| SKIPPED", len(skip))
-        for k, v in collections.Counter(t for _, t in out.values()).most_common(): print(f"{v:5} {k}")
-        return
-
-    if cmd == "upload":
-        X = lj(sys.argv[2]); A = lj(sys.argv[3])["conversations"]; delete_old = "--delete-old" in sys.argv
-        if delete_old and "--yes" not in sys.argv:   # 2.8: deletion is permanent; the flag alone is not consent
-            sys.exit("STOP: --delete-old deletes the old NotebookLM sources permanently. Ask the user first, then add --yes.")
-        # --reupload id1,id2,…: upload these again even if unchanged (e.g. the converter got better);
-        # their old sources go to pending_delete exactly like a CHANGED conversation (deleted only with --delete-old or delete-pending)
-        force = set(filter(None, (arg("--reupload") or "").split(",")))
-        unknown = force - {x["id"] for x in X}
-        if unknown: sys.exit(f"STOP --reupload ids not in the export: {sorted(unknown)[:5]}")
-        limit = int(arg("--limit") or 0)   # upload only the first N, then stop: read them in NotebookLM before the full run
-        if "--skip-lint" not in sys.argv:
-            bad = lint_scan(X)
-            if len(bad) / max(len(X), 1) > 0.02:
-                sys.exit(f"STOP lint: {len(bad)}/{len(X)} conversations still carry web-UI markup. Run: python claude_sync.py lint {sys.argv[2]}\n"
-                         "(--skip-lint only if the user has looked at the flagged ones and accepts them)")
-        attempted = 0; tally = collections.Counter()
-        titles = notebooks(); day = datetime.date.today().strftime("%Y%m%d")
-        os.makedirs(os.path.join(P["md"], day), exist_ok=True)
-        for x in X:
-            a = A.get(x["id"]); e = idx.get(x["id"])
-            if not a or (e and e["status"] == "skipped_user" and not a.get("nb")): continue
-            if e and x["updated_at"] <= e["snapshot_at"] and e["status"] in ("uploaded", "skipped_empty", "removed_dupe") and x["id"] not in force:
-                continue
-            if x.get("msgs", 1) == 0:
-                ne = {"id": x["id"], "name": x["name"], "status": "skipped_empty", "snapshot_at": x["updated_at"], "via": "sync"}
-                idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); print("EMPTY", x["name"]); tally["empty"] += 1; continue
-            if limit and attempted >= limit:
-                print(f"LIMIT {limit} reached: open these in NotebookLM and check them before running without --limit"); break
-            attempted += 1
-            nb = a["nb"]
-            if nb not in titles:
-                print("FAIL no/unknown notebook", x["name"], nb); tally["failed"] += 1; continue
-            body = x["text"].split("\n", 1)
-            text = body[0] + "\n" + head("分類", titles[nb]) + (body[1] if len(body) > 1 else "")
-            parts = [text[i:i + CHUNK] for i in range(0, len(text), CHUNK)] or [text]
-            before = retry(lambda: sources(nb), lambda r: r is not None)
-            if before is None: print("FAIL cannot list", titles[nb], "|", x["name"]); tally["failed"] += 1; continue
-            before = {s["id"] for s in before}; ok = True
-            for n, chunk in enumerate(parts, 1):
-                suffix = T("（第{}部分，共{}部分）", n, len(parts)) if len(parts) > 1 else ""
-                if n > 1: chunk = f'# {x["name"]}{suffix}\n\n{T("（接續上一部分）")}\n\n' + chunk
-                fn = os.path.join(P["md"], day, f'{safe(x["name"])}_{x["id"][:8]}{"_p%d" % n if len(parts) > 1 else ""}.md')
-                with open(fn, "w", encoding="utf-8") as fh: fh.write(chunk)
-                rc, out = run(["source", "add", nb, "--file", fn, "--title", x["name"] + suffix, "--wait", "--wait-timeout", "300"])
-                if rc != 0: ok = False; print("FAIL add", x["name"], out[-200:].replace("\n", " ")); break
-            after = retry(lambda: sources(nb), lambda r: r is not None)
-            if after is None: print("FAIL cannot list", titles[nb], "after the upload |", x["name"]); after = []
-            new = [{"id": s["id"], "title": s["title"]} for s in after if s["id"] not in before]
-            ne = dict(e or {}); ne.update({"id": x["id"], "name": x["name"], "nb": nb, "notebook": titles[nb],
-                                           "parts": len(parts), "chars": len(x["text"]), "via": "sync"})
-            if not ok or len(new) != len(parts):
-                ne["last_error"] = f"{now()} upload incomplete ({len(new)}/{len(parts)})"
-                ne.setdefault("orphan_sources", []).extend(new)
-                if not e or e["status"] == "skipped_user": ne.update({"status": "failed", "snapshot_at": "1970-01-01T00:00:00Z"})
-                idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); tally["failed"] += 1
-                if ok: print("FAIL verify", x["name"], f"({len(new)}/{len(parts)} sources found after upload)")
-                continue
-            old = (e or {}).get("sources", []) if (e or {}).get("status") == "uploaded" else []
-            ne.update({"status": "uploaded", "snapshot_at": x["updated_at"], "sources": new, "uploaded_at": now()})
-            ne.pop("last_error", None)
-            if old:
-                hist = ne.setdefault("history", [])
-                if delete_old:
-                    gone, left = delete_each(old)
-                    if gone: hist.append({"replaced_at": now(), "deleted_old": gone})
-                    if left: ne["pending_delete"] = ne.get("pending_delete", []) + left; print("WARN delete old failed", x["name"], len(left))
-                else:
-                    ne["pending_delete"] = ne.get("pending_delete", []) + old
-                    hist.append({"replaced_at": now(), "old_pending": old})
-            idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER)
-            print(("REPLACED " if old else "NEW ") + titles[nb], "|", x["name"], f"({len(parts)} part)", flush=True)
-            tally["replaced" if old else "new"] += 1
-        print("DONE", " | ".join(f"{k} {tally[k]}" for k in ("new", "replaced", "empty", "failed")))
-        if tally["failed"]: print("NEXT: run the same command again (finished chats are skipped), then leftovers: a failed upload can leave a source behind")
-        if tally["failed"]: sys.exit(1)   # 2.10: a run with failures is not a success (bg-status then says "failed"); rerun to retry them
-        return
-
-    if cmd == "remove-dupes":
-        want = [i for i in re.split(r"[,\s]+", rt(sys.argv[2])) if i]
-        todo = [idx[i] for i in want if i in idx and idx[i]["status"] == "uploaded"]
-        print(f"REMOVE-DUPES {len(todo)} of {len(want)} ids are uploaded ({sum(len(e.get('sources', [])) for e in todo)} sources)")
-        if "--yes" not in sys.argv:
-            for e in todo[:10]: print("WOULD DELETE", e["name"], [s["id"][:8] for s in e.get("sources", [])])
-            print("DRY RUN: add --yes after the user said yes"); return
-        n = 0
-        for e in todo:
-            gone, left = delete_each(e.get("sources", []))
-            e.setdefault("history", []).append({"deleted_at": now(), "deleted_dupe": gone})
-            if left: e["sources"] = left; print("FAIL", e["name"], len(left))
-            else: e["status"] = "removed_dupe"; e["sources"] = []; n += 1
-            save(L, LEDGER)
-        print(f"REMOVED {n}/{len(todo)} conversations"); return
-    if cmd in ("pending", "delete-pending"):
-        todo = [(e, s) for e in L["conversations"] for s in e.get("pending_delete", [])]
-        for e, s in todo: print("PENDING", e["name"], "|", s["title"], s["id"])
-        if cmd == "delete-pending" and todo and "--yes" not in sys.argv:   # 2.8: never delete without the user's yes
-            print(f"DRY RUN: {len(todo)} old sources would be deleted permanently (NotebookLM has no trash). "
-                  "Show the list to the user; after a clear yes run: delete-pending --yes")
-        if cmd == "delete-pending" and todo and "--yes" in sys.argv:
-            for e in L["conversations"]:
-                if e.get("pending_delete"):
-                    gone, left = delete_each(e.pop("pending_delete"))
-                    if gone: e.setdefault("history", []).append({"deleted_at": now(), "deleted_old": gone})
-                    if left: e["pending_delete"] = left; print("FAIL delete", e["name"], len(left))
-            save(L, LEDGER)
-        print("PENDING COUNT", len(todo))
-        n = sum(len(e.get("orphan_sources", [])) for e in L["conversations"])
-        if n: print(f"NOTE: failed uploads may have left {n} sources behind. Run leftovers: it checks NotebookLM and lists them.")
-        return
+    if cmd == "known": return show_known(L)
+    if cmd in ("skips", "unskip"): return skips(cmd, files, L, LEDGER)
+    if cmd == "plan": return plan(files[0], idx)
+    if cmd == "assign": return assign(files[0], files[1], L, idx, LEDGER)
+    if cmd == "upload": return upload(files[0], files[1], L, idx, LEDGER)
+    if cmd == "remove-dupes": return remove_dupes(files[0], L, idx, LEDGER)
+    if cmd in ("pending", "delete-pending"): return pending(cmd, L, LEDGER)
     print(__doc__)
 
 if __name__ == "__main__":
