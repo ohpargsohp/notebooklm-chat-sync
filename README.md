@@ -10,9 +10,11 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+**English** · [繁體中文](README-TW.md)
+
 <img src="assets/demo.gif" width="860" alt="Three-second demo with sample data: the user asks the agent to sync; Claude, ChatGPT and Gemini fetch only new and updated chats; the user approves the proposed topics; the chats land in topic notebooks in NotebookLM with 15 added, 3 replaced and 0 failed">
 
-<sub>Demo with sample data · [Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy-and-safety) · [繁體中文安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
+<sub>Demo with sample data · [Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy-and-safety) · [Full install guide](skills/notebooklm-chat-sync/INSTALL.md)</sub>
 
 </div>
 
@@ -81,8 +83,8 @@ Then add the skill to your agent:
 | :--- | :--- |
 | **Google Antigravity** | `npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` |
 | **Other Agent Skills tools** | `npx skills add ohpargsohp/notebooklm-chat-sync` and pick your agent |
-| **Claude Desktop** | Zip the [`skills/notebooklm-chat-sync`](skills/notebooklm-chat-sync) folder and upload it in Claude's Skills settings |
-| **Claude Code** | Copy the folder to `~/.claude/skills/notebooklm-chat-sync/` |
+| **Claude Desktop** | Download `notebooklm-chat-sync.zip` from the [latest release](https://github.com/ohpargsohp/notebooklm-chat-sync/releases/latest) and upload it in Claude's Skills settings |
+| **Claude Code** | Copy the [`skills/notebooklm-chat-sync`](skills/notebooklm-chat-sync) folder to `~/.claude/skills/notebooklm-chat-sync/` |
 | **ChatGPT desktop (Work)** | Skills → Create → Upload, then use Work's local mode |
 
 Check that it worked by asking your agent *"List the skills you can use"*. Full guide: [`INSTALL.md`](skills/notebooklm-chat-sync/INSTALL.md) · [繁體中文](skills/notebooklm-chat-sync/INSTALL-TW.md).
@@ -118,7 +120,7 @@ The skill runs **no server of its own** and sends no telemetry. The scripts are 
 | Upload | The full text of each approved chat | Your own Google NotebookLM |
 | Ledger, exports, settings | Nothing | Your computer |
 
-Chats that must never reach a cloud AI service can be marked *skip* in the review sheet. On Claude Desktop, running the fetch from a local agent keeps the raw export off Claude's cloud.
+Chats you do not want in NotebookLM can be marked *skip* in the review sheet; by then the AI has already seen their title and first message. On Claude Desktop, running the fetch from a local agent keeps the raw export off Claude's cloud.
 
 ## Limitations
 

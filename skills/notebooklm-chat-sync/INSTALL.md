@@ -38,7 +38,7 @@ Tell the agent: "sync my ChatGPT chats to NotebookLM" (or Claude, or Gemini). It
 
 ## Safety and privacy
 - The browser script uses each site's own internal API to read **your own** chats in **your own browser, under your own sign-in**. The script is plain text, so you can open and read it first. The skill runs no server of its own and sends nothing anywhere except to the chat site and your NotebookLM.
-- **What leaves your computer, and where it goes** (the same table is in the README under "Data privacy architecture"):
+- **What leaves your computer, and where it goes** (the same table is in the README under "Privacy and safety"):
 
 | Step | What is sent | Where |
 |---|---|---|
@@ -49,7 +49,7 @@ Tell the agent: "sync my ChatGPT chats to NotebookLM" (or Claude, or Gemini). It
 | Upload | The full text of each chat | Your own Google NotebookLM |
 | Ledger, exports, settings | Stay in your data folder | Your computer |
 
-- So "no sync server in between" is true; "nothing ever passes through a cloud service" is not. If some chats must not reach a cloud AI service at all, mark them to skip in the review sheet, and on Claude Desktop prefer a local agent for the fetch step.
+- So "no sync server in between" is true; "nothing ever passes through a cloud service" is not. Chats marked to skip in the review sheet are not uploaded to NotebookLM, but by then the AI has already seen their title and first message. On Claude Desktop, use a local agent for the fetch step to keep the raw export off Claude's cloud.
 - NotebookLM has no trash, so deletion is permanent. Every delete step in this skill needs your explicit consent, and the code itself refuses to delete without `--yes`.
 - When a site changes, the script may stop working. It runs a self-test first and stops if anything fails, so it never uploads broken data.
 

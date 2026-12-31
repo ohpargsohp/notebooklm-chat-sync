@@ -240,7 +240,7 @@ class Package(unittest.TestCase):
         self.assertEqual(v, load(os.path.join(REPO, ".claude-plugin", "plugin.json"))["version"])
         for f in ("SKILL.md", "SKILL-TW.md"):
             t = read(os.path.join(SKILL, f)); self.assertIn(f'version: "{v}"', t); self.assertIn(f"v{v}", t.split("\n# ", 1)[1][:120])
-        self.assertIn(f"release-v{v}-", read(os.path.join(REPO, "README.md")))
+        for f in ("README.md", "README-TW.md"): self.assertIn(f"release-v{v}-", read(os.path.join(REPO, f)))
 
     def test_script_table_matches_the_scripts(self):
         t = read(os.path.join(SKILL, "SKILL.md"))
@@ -255,9 +255,19 @@ class Package(unittest.TestCase):
             if not p.endswith("-TW.md"):
                 tw = p[:-3] + "-TW.md"; self.assertTrue(os.path.exists(tw), tw)
                 count = lambda q: len(re.findall(r"^#+ ", re.sub(r"```.*?```", "", read(q), flags=re.S), re.M)); self.assertEqual(count(p), count(tw), p)
-        for p in docs + [os.path.join(REPO, "README.md")]:
+        for p in docs + [os.path.join(REPO, f) for f in ("README.md", "README-TW.md")]:
             for link in re.findall(r"\]\(([^)#\s]+)\)", re.sub(r"`[^`\n]*`", "", read(p))):
                 if "://" not in link: self.assertTrue(os.path.exists(os.path.join(os.path.dirname(p), link)), f"{p}: {link}")
+
+
+    def test_both_readmes_say_the_same(self):
+        en, tw = (read(os.path.join(REPO, f)) for f in ("README.md", "README-TW.md"))
+        for name, pattern in (("headings", r"^#+ "), ("table rows", r"^\|"), ("list items", r"^(?:- |\d\. )"), ("code blocks", r"^```"), ("images", r"<img ")):
+            self.assertEqual(len(re.findall(pattern, en, re.M)), len(re.findall(pattern, tw, re.M)), name)
+        for mark in "✅🟡⚪": self.assertEqual(en.count(mark), tw.count(mark), mark)       # the support table
+        for s in (en, tw):                                                              # links inside the page
+            heads = {re.sub(r"[^\w\- ]", "", h.lower()).strip().replace(" ", "-") for h in re.findall(r"^#+ (.+)$", s, re.M)}
+            for a in re.findall(r"\]\(#([^)]+)\)", s): self.assertIn(a, heads)
 
 
 if __name__ == "__main__":

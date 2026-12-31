@@ -38,7 +38,7 @@ Syncs your Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by c
 
 ## 安全與隱私
 - 瀏覽器腳本用各網站自己的內部 API，在**你自己的瀏覽器、你自己的登入狀態**下讀**你自己的**對話。腳本是純文字，可以先打開來看。這個 skill 沒有自己的伺服器，除了對話網站和你的 NotebookLM，不會把資料送到別的地方。
-- **哪些資料會離開你的電腦、送到哪裡**（README 的「Data privacy architecture」也有同一張表）：
+- **哪些資料會離開你的電腦、送到哪裡**（README 的「隱私與安全」也有同一張表）：
 
 | 步驟 | 送出什麼 | 送到哪裡 |
 |---|---|---|
@@ -49,7 +49,7 @@ Syncs your Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by c
 | 上傳 | 每篇對話的全文 | 你自己的 Google NotebookLM |
 | 帳本、匯出檔、設定 | 留在你的資料夾 | 你的電腦 |
 
-- 所以「中間沒有任何同步伺服器」是真的；「完全不經過雲端服務」不是。如果有些對話絕對不能進雲端 AI 服務，請在確認表標成略過；用 Claude 桌面版時，抓取這一步可以改用本機 agent。
+- 所以「中間沒有任何同步伺服器」是真的；「完全不經過雲端服務」不是。在確認表標成略過的對話不會上傳到 NotebookLM，但那時 AI 已經看過它的標題和第一句話。用 Claude 桌面版時，抓取這一步改用本機 agent，原始匯出檔就不會經過 Claude 的雲端。
 - NotebookLM 沒有垃圾桶，刪除是永久的。這個 skill 的刪除指令都要你明確同意，程式本身也要加 `--yes` 才會刪。
 - 網站改版時腳本可能失效，它會先自我檢查，沒過就停下來，不會上傳錯誤的資料。
 
