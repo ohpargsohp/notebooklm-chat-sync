@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.1.6"
+  version: "4.2.0"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.1.6，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.2.0，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -52,7 +52,7 @@ metadata:
 | 4 分類確認 | agent + 使用者 | 逐篇分類，做成試算表給使用者確認 | `build_review_xlsx.py`、`claude_sync.py assign` |
 | 5 上傳記帳 | 使用者電腦 | 背景上傳、驗證、記進 ledger | `claude_sync.py bg upload` |
 
-標準格式：一個 list，每筆 `{id, name, updated_at, msgs, text}`；`text` 開頭一定有 `- 最後更新：` 和 `- 連結：` 兩行（`rebuild-ledger` 靠它們重建）。詳細規格在 `references/adding-a-source.md`。
+標準格式：一個 list，每筆 `{id, name, updated_at, msgs, text}`；`text` 開頭一定有 `- 最後更新：` 和 `- 連結：` 兩行（英文資料夾是 `- Last updated: ` 和 `- Link: `；`rebuild-ledger` 靠它們重建，不要改寫）。用哪種語言看 `policy.json` 的 `language`。詳細規格在 `references/adding-a-source.md`。
 沒有瀏覽器可用時，Claude 和 ChatGPT 也可以走官方匯出（`sources.md` 各來源一節）。
 
 ## 第 0 步：環境檢查與自動補齊（每次都做，照順序）
@@ -60,11 +60,11 @@ metadata:
 |---|---|---|---|
 | a | 能在使用者電腦執行指令 | 照「第一步」判斷 | 不能 → 停，跟使用者說明 |
 | b | Python ≥ 3.10 | 依序試 `python3 --version`、`python --version`、`py -3 --version`，第一個 ≥ 3.10 的就用。**這是唯一需要猜指令的地方**：之後一律用 `doctor` 回報的 `python_cmd` | 問過後裝：Windows `winget install -e --id Python.Python.3.12`；macOS `brew install python@3.12`；Linux `sudo apt-get install -y python3`（推論，未實測） |
-| c | 資料夾與程式 | 找 `<root>/sync/claude_sync.py` | 沒有，或 `doctor` 的 `script_version` 比 skill 裡的舊 → 跑 skill 裡的 `scripts/claude_sync.py init --root <root>`，它會把全部程式複製過去（不動清單和 policy.json） |
+| c | 資料夾與程式 | 先用 **skill 資料夾裡的那一份**跑一次：`python <skill 路徑>/scripts/claude_sync.py doctor`。`installed_scripts` 會把 `<root>/sync` 的每支程式（含瀏覽器腳本）跟 skill 比對 | `missing`／`outdated` → 跑 `fix_scripts` 給的指令（`init`，不動清單和 policy.json）。`newer` → 舊的是這個 skill 資料夾：繼續用已安裝的程式，請使用者更新 skill，不要用 `init --force` |
 | d | 總檢查 | `python claude_sync.py doctor` → JSON：作業系統、`python_cmd`、套件管理工具、版本、nlm（以及能不能啟動）、登入、筆記本數、資料位置、清單筆數、筆記本開頭、背景工作 | 照 `fix_*` 欄位處理。`bg_died` 有東西 → 上次背景工作被中斷（睡眠、重開機、App 關掉），重跑同一行就會續傳 |
 | e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null，或 `nlm_starts` 是 false | `nlm` 是 null → 問過後照 doctor 的 `fix_nlm` 裝。如果 `appdata_redirected` 有值（Windows、Claude 桌面版），不要自己裝：`fix_nlm` 會說請使用者在一般的 PowerShell 視窗執行那行指令（見 `platform-claude-TW.md`）。一定要 `--python 3.12`（實測：預設挑到 3.10 會裝失敗）。`nlm_starts` 是 false → 有裝但在這裡跑不起來：把 `nlm_error`／`nlm_cause` 給使用者看，照 `fix_nlm` 處理；不要為此用 `--force` 重裝，也不要更新登入（實測：Windows 上通常是透過 Claude 桌面版裝的，見 `platform-claude-TW.md`） |
 | f | NotebookLM 登入 | doctor 的 `nlm_auth_ok` | false → 先跑 `python claude_sync.py nlm auth refresh`（用已存的 Google 登入自動更新，實測可用）。再 `python claude_sync.py nlm login --check`。還失敗才 `python claude_sync.py bg nlm login`，請使用者自己在跳出來的瀏覽器登入。cookie 約 2–4 週過期 |
-| g | 上傳清單 | doctor 的 `root`、`ledger_entries` | `root` 是 null：以前同步過（doctor 的 `sync_notebooks` 有東西）→ `python claude_sync.py bg rebuild-ledger --root <root_proposed>`（幾十本筆記本約 40 分鐘）；完全沒有 → `init --root <root_proposed>`，它只在 NotebookLM 確定沒有同步筆記本時才建空清單（鐵則 6）。使用者的同步筆記本用了自己的開頭時，先把開頭加進 `policy.json` 的 `owned_notebook_prefixes` 再重建 |
+| g | 上傳清單 | doctor 的 `root`、`ledger_entries` | `root` 是 null：以前同步過（doctor 的 `sync_notebooks` 有東西）→ `python claude_sync.py bg rebuild-ledger --root <root_proposed>`（幾十本筆記本約 40 分鐘）；完全沒有 → `init --root <root_proposed> --lang <en 或 zh-TW>`（使用者的語言，決定分類、確認表和來源標籤；其他語言用 `en`），它只在 NotebookLM 確定沒有同步筆記本時才建空清單（鐵則 6）。使用者的同步筆記本用了自己的開頭時，先把開頭加進 `policy.json` 的 `owned_notebook_prefixes` 再重建。`rebuild-ledger` 停在 UNREADABLE 時什麼都沒存：晚點再跑一次；使用者看過清單後，才可以加 `--allow-unreadable` |
 | h | 來源網站登入 | 腳本的自我檢查第 1 項會驗 | 沒過 → 請使用者在那個瀏覽器登入 |
 | i | 筆記本容量 | doctor 的 `notebooks`；到 95 本會出現 `warn_notebook_cap` | 實測到 100 本時建立會回 `RESOURCE_EXHAUSTED`。`assign --create` 超過 95 本會自己停。要新增前先問使用者要合併哪些，不要自己刪 |
 | j | 平台專屬的準備 | 看你的 `platform-*.md` | 例如 Claude 雲端要拿到 `<root>` 的資料夾存取權 |
@@ -84,7 +84,7 @@ metadata:
    - 同步過兩個以上的來源時，跑跨來源重複檢查（`dupes`，見 `quality-checks.md`）。
    - **CHANGED 或 NEW 突然出現幾十、幾百篇就先停下來查**，不要直接傳。
 3. **分類**：照 `references/classification.md`（第一次用要先跟使用者定好混放／分開、筆記本開頭、分類清單）。
-4. **給使用者確認**：先 `python claude_sync.py nlm notebook list --json --out nb_list.json`，再 `python build_review_xlsx.py <標準格式.json> classification.json <root>/scratch/review.xlsx --existing nb_list.json --hide <ids>`，使用者改完 `--read` 讀回。使用者說「開始匯入」之前，若表可能又被改過，再讀一次。
+4. **給使用者確認**：先 `python claude_sync.py nlm notebook list --json --out nb_list.json`，再（需要 openpyxl；`doctor` 顯示 `openpyxl: false` 時，先問過再跑它的 `fix_openpyxl`） `python build_review_xlsx.py <標準格式.json> classification.json <root>/scratch/review.xlsx --existing nb_list.json --hide <ids>`，使用者改完 `--read` 讀回。使用者說「開始匯入」之前，若表可能又被改過，再讀一次。
 5. **填筆記本**：`python claude_sync.py assign <assign.json> classification.json`。
    - 有筆記本不存在時，它會列出來並停下：問過使用者後，加 `--create` 重跑。新筆記本要用 `policy.json` 裡的開頭之一。
    - 對不上、或超過 95 本，都會停而且不存檔。
@@ -98,7 +98,7 @@ metadata:
    - **刪來源一律一份一份刪**（實測：一次給多個 ID、而且分在不同筆記本時，整批失敗）。程式已經這樣做；自己手動下 `nlm source delete` 時也一次只給一個 ID。
    - 刪完用 `nlm source list <筆記本> --json` 確認：要刪的不見了，正式版還在。
 8. **驗收回報**：
-   - 從 `bg-status` 的 `log_counts` 看 NEW／REPLACED／FAIL，有 FAIL 就重跑 upload（已傳好的會自動跳過）。
+   - 看最後一行 `DONE new … | replaced … | empty … | failed …`。只要有失敗，`upload` 的結束碼就是 1，`bg-status` 會顯示 `failed`：重跑同一行（已傳好的會自動跳過），跑到 `failed 0` 為止。
    - **找失敗殘留**（實測）：上傳失敗時（逾時、伺服器 503、NotebookLM 處理失敗），NotebookLM 常常還是會留下一份來源，標題是暫存檔名、結尾像 `_gem-c_3f.md`。重跑成功後就多一份重複的。用 `nlm source list <筆記本> --json` 找標題結尾是 `.md` 的來源，列表給使用者看，同意後才一份一份刪（鐵則 4）。`bg-stop` 停在傳到一半時也可能留下殘留。
    - `nlm notebook list --json` 比對各本來源數：預期數 = 對話篇數 + 被切成多部分多出來的數量（log 裡 `(2 part)`）+ 原本就在的舊來源。多出來的要一個一個解釋，通常就是失敗殘留。
    - 同一本出現同名來源時，先查原始資料是不是本來就有幾篇同名的不同對話，不要直接當重複刪掉。
@@ -115,11 +115,11 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.9.6 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；agent 會關掉終端機啟動的程式時，用 `--mcp-config` 讓 MCP 伺服器自己開；`--launcher-only` 是雙擊啟動的備案）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、upload、pending、delete-pending、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
-| `chatgpt_sync.py` | 1.3 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
-| `gemini_sync.py` | 1.2 | Gemini 瀏覽器資料 → 標準格式 |
-| `export_snippet.js` | 2.2 | 在 claude.ai 執行，抓 Claude 對話 |
-| `chatgpt_snippet.js` | 1.3 | 在 chatgpt.com 執行：自我檢查、限流自動休息、邊抓邊瘦身 |
-| `gemini_snippet.js` | 2.5 | 在 gemini.google.com 執行：自我檢查、Canvas、翻頁（重複翻、三種清單合併） |
+| `claude_sync.py` | 2.10.0 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；agent 會關掉終端機啟動的程式時，用 `--mcp-config` 讓 MCP 伺服器自己開；`--launcher-only` 是雙擊啟動的備案）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、upload、pending、delete-pending、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `chatgpt_sync.py` | 1.4 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
+| `gemini_sync.py` | 1.3 | Gemini 瀏覽器資料 → 標準格式 |
+| `export_snippet.js` | 2.3 | 在 claude.ai 執行，抓 Claude 對話 |
+| `chatgpt_snippet.js` | 1.4 | 在 chatgpt.com 執行：自我檢查、限流自動休息、邊抓邊瘦身 |
+| `gemini_snippet.js` | 2.6 | 在 gemini.google.com 執行：自我檢查、Canvas、翻頁（重複翻、三種清單合併） |
 | `collect_chunks.py` | 1.3 | 只有 Claude 雲端用：把分段回傳的資料組回 |
-| `build_review_xlsx.py` | 1.2 | 產生分類確認試算表，`--read` 讀回使用者的修改 |
+| `build_review_xlsx.py` | 1.3 | 產生分類確認試算表，`--read` 讀回使用者的修改 |

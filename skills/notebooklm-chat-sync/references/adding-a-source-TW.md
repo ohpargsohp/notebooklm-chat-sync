@@ -7,7 +7,7 @@
 - `name`：來源標題，前面加來源標記（`【GPT】`、`【Gemini】`），在 NotebookLM 裡一眼分得出。
 - `updated_at`：UTC ISO 字串。各來源的精度要跟瀏覽器腳本的比對方式一致（Gemini 取整數毫秒），否則會誤判成「有更新」。
 - `msgs`：有內容的回合數，0 會被當成空白跳過。
-- `text`：第一行 `# 【來源】標題`，接著**一定要有** `- 最後更新：YYYY-MM-DD` 和 `- 連結：<原對話網址>` 兩行。這兩行是錨點：ledger 不見時，`rebuild-ledger` 靠它們從 NotebookLM 重建。
+- `text`：第一行 `# 【來源】標題`，接著**一定要有** `- 最後更新：YYYY-MM-DD` 和 `- 連結：<原對話網址>` 兩行（英文是 `- Last updated: ` 和 `- Link: `）。用 `cs.head("最後更新", …)`、`cs.head("連結", …)` 寫，其他固定文字用 `cs.T(…)`，會自動選語言（英文加在 `claude_sync.py` 的 `EN`）。這兩行是錨點：ledger 不見時，`rebuild-ledger` 靠它們從 NotebookLM 重建。
 
 
 **新增一個 AI 來源的清單**（例如 Perplexity）：

@@ -24,14 +24,14 @@
      2. 打開 `<來源>_snippet_ready.js`，全選、複製。
      3. 在那個分頁按 F12 → 「Console」分頁。第一次貼程式碼時，Chrome 會要求先輸入 `allow pasting` 再按 Enter。
      4. 貼上，按 Enter。分頁不要關。
-     5. 看到 `[sync] 已下載 …` 就完成了；看到 `[sync] 沒有下載：error…`，請他把那行訊息貼給你（照 `sources.md` 的「網頁改版時」處理）。
+     5. 看到 `[sync] downloaded …` 就完成了；看到 `[sync] NOT downloaded: error…`，請他把那行訊息貼給你（照 `sources.md` 的「網頁改版時」處理）。
      - 想先確認腳本對這個帳號有效：`snippet … --selftest-only`，Console 打 `window.__gem.status`（或 `__cl`、`__gpt`），看是不是 `selftest-passed`。
 3. 等它跑完。少量增量幾分鐘就好；ChatGPT 篇數多會被限流，可能要好幾個小時（腳本會自己休息再續抓，見 `sources.md`）。
 4. `python claude_sync.py find-download <來源>`：從下載資料夾找到最新的檔，複製到 `<root>/exports/<來源>/`，比對 SHA256，告訴你下一步指令。找不到時：檔案可能還沒下載完，或瀏覽器存到別的地方，用 `--dir <資料夾>` 指給它。
 5. 接著照 SKILL.md 的共用流程（轉換 → lint → plan → 分類確認 → 上傳）。
 
 ## 方式 A2：Chrome DevTools MCP（任何能加 MCP 伺服器的本機 agent）
-Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent 一個 `evaluate_script` 工具，可以在 Chrome 頁面裡執行一個函式。需要 Node.js（`npx`）和 Chrome 144 以上。腳本要產生成函式版：`python claude_sync.py snippet <來源> --auto-download --as-function` → `<root>/scratch/<來源>_snippet_fn.js`，輸出裡還會附一個 `poll_function`。
+Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent 一個 `evaluate_script` 工具，可以在 Chrome 頁面裡執行一個函式。需要 Node.js（`npx`）和 Chrome 144 以上。腳本要產生成函式版：`python claude_sync.py snippet <來源> --auto-download --as-function` → 輸出會給 `source_path`（腳本，放在系統暫存資料夾，這個 MCP 伺服器一定讀得到）和一個 `poll_function`。
 
 有三種連法，先問使用者要哪一種（模式 3 就是不用手動開 Chrome 的模式 2，見下面）：
 
@@ -52,13 +52,13 @@ Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent
 
 **模式 3：讓 MCP 伺服器自己開同步專用 Chrome**（2.9.6；會關掉終端機啟動程式的 agent，例如 Antigravity，建議用這個）：
 1. `python claude_sync.py sync-chrome --mcp-config` 會印出 MCP 伺服器設定：`npx -y chrome-devtools-mcp@latest --userDataDir=<root>/chrome-sync-profile`。把它放進 agent 的 MCP 設定，取代 `--browser-url`／`--autoConnect`（Antigravity 是 `mcp_config.json`；改之前先問使用者），再重新載入 MCP 伺服器。
-2. 每次執行都不用先開東西：第一次用到瀏覽器工具時，Chrome 會用這個設定檔自己打開。它屬於 MCP 伺服器，而 MCP 伺服器是 agent 程式自己啟動、一直開著的，不是終端機指令，所以指令結束時不會被關掉（從 MCP 伺服器的運作方式推論；還沒在 Antigravity 實測）。
-3. 和模式 2 用同一個設定檔，所以在那裡登入過的會繼續有效。如果還沒登入，使用者在打開的視窗裡自己登入。有些網站不讓自動化工具開的瀏覽器登入：這時請使用者用啟動檔（`sync-chrome --launcher-only`）登入一次、關掉那個視窗，模式 3 就會沿用登入狀態。絕對不要想辦法繞過網站的登入檢查（鐵則 7）。
+2. 每次執行都不用先開東西：第一次用到瀏覽器工具時，Chrome 會用這個設定檔自己打開。它屬於 MCP 伺服器，而 MCP 伺服器是 agent 程式自己啟動、一直開著的，不是終端機指令，所以指令結束時不會被關掉（2026-12-31 在 Windows 的 Antigravity 實測：由 MCP 伺服器開啟，跑過好幾個指令、幾分鐘後都還開著）。
+3. 和模式 2 用同一個設定檔，所以在那裡登入過的會繼續有效。如果還沒登入，使用者在打開的視窗裡自己登入。有些網站不讓自動化工具開的瀏覽器登入：這時請使用者用啟動檔（`sync-chrome --launcher-only`）登入一次、關掉那個視窗，模式 3 就會沿用登入狀態。macOS／Linux 印出的設定會多兩個 `--ignoreDefaultChromeArg`，讓兩邊用同一個金鑰庫，才讀得到登入（Linux 檢查過，還沒在真的 Mac 上試）。絕對不要想辦法繞過網站的登入檢查（鐵則 7）。
 4. 同一個設定檔一次只能被一個 Chrome 打開：啟動檔開的 Chrome 和模式 3 不要同時用。
 
-**執行（三種模式都一樣）**：在來源網站開一個分頁或選取現有分頁（`new_page`／`select_page`）→ 用 `evaluate_script` 執行整個 `_snippet_fn.js`（它會馬上回傳 `started …`，工作在頁面裡繼續跑）→ 每 30–60 秒用 `poll_function` 執行一次 `evaluate_script`，直到 `status` 開頭是 `done`、`paused` 或 `error`（遇到 `error` 就停，照 `sources-TW.md` 的「網頁改版時」處理）→ `find-download <來源>`。不要透過工具把資料傳回來：一次匯出可能超過 10 MB，所以讓腳本自己下載。如果 `find-download` 找不到檔案，問使用者那個 Chrome 把下載存在哪裡，再用 `--dir` 指定。
+**執行（三種模式都一樣）**：在來源網站開一個分頁或選取現有分頁（`new_page`／`select_page`）→ 用 `evaluate_script`，**`sourcePath` 填 `source_path`**，並給分頁的 `pageId`（它會馬上回傳 `started …`，工作在頁面裡繼續跑）→ 每 30–60 秒用 `poll_function` 執行一次 `evaluate_script`，直到 `status` 開頭是 `done`、`paused` 或 `error`（遇到 `error` 就停，照 `sources-TW.md` 的「網頁改版時」處理）→ `find-download <來源>`。**不要打開腳本檔，也不要把內容貼進呼叫裡**：裡面列了所有已上傳的對話（作者的清單是 83 KB），只給路徑每次可以省幾萬 token。工具沒有 `sourcePath` 參數時，才把檔案內容當成函式傳進去。不要透過工具把資料傳回來：一次匯出可能超過 10 MB，所以讓腳本自己下載。如果 `find-download` 找不到檔案，問使用者那個 Chrome 把下載存在哪裡，再用 `--dir` 指定。
 
-狀態：模式 1 的連線實測到跳出允許視窗為止；`--as-function` 和 `sync-chrome` 在 Linux 用假的程式測過（2026-12-14）。模式 3（`--mcp-config`）只測過印出的設定（2026-12-31）。三種模式都還沒有跑過完整的同步；模式 2、3 各網站會不會保留登入是推論。
+狀態：模式 1 的連線實測到跳出允許視窗為止；`--as-function` 和 `sync-chrome` 在 Linux 用假的程式測過（2026-12-14）。模式 3 在真實帳號實測過（Windows 的 Antigravity，2026-12-31）：Chrome 用同步設定檔打開，Claude 的登入還在，抓到新對話並下載成檔案。`sourcePath` 用 Chrome DevTools MCP 1.17.0 在 Linux 測過（2026-12-31）。
 
 **安全說明（跟使用者講清楚）**：腳本用的是那個網站自己的內部 API，在使用者自己的瀏覽器、自己的登入狀態下讀他自己的對話，結果只存成他電腦上的檔案，不會送到別的地方。腳本是開放的文字檔，使用者可以先打開看。
 

@@ -82,7 +82,7 @@ During the real run, three more guards stop it if any fails:
 And three more guards:
 - A chat whose turns are all empty is recorded as failed; if more than 1/5 fail, the whole run is marked as an error.
 - If more than 5% of turns cannot be matched via `t[3][3]`, the whole run is marked as an error.
-- If any reply mentions a Canvas whose content cannot be fetched, it is re-read once; if it still fails it is recorded as failed (tagged `[改版?]`, "site changed?") and the whole run is marked as an error.
+- If any reply mentions a Canvas whose content cannot be fetched, it is re-read once; if it still fails it is recorded as failed (tagged `[site change?]`) and the whole run is marked as an error.
 
 To check without fetching: set `SELFTEST_ONLY` to `true` (or generate the script with `snippet … --selftest-only`), send it, and poll `window.__gem.status` for `selftest-passed`. Tested 2026-12-08: v2.2 passed every check on the real site, and fake responses covering 9 situations (empty newest chat, image-only, all empty, empty list, shifted fields, shifted `t[3][3]`, shifted Canvas, and more) all produced the correct result.
 

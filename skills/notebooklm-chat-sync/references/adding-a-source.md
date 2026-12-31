@@ -7,7 +7,7 @@
 - `name`: the source title with a source tag in front (`【GPT】`, `【Gemini】`), so it is recognisable at a glance in NotebookLM.
 - `updated_at`: a UTC ISO string. Its precision must match how the browser script compares timestamps (Gemini uses whole milliseconds), or chats will be wrongly flagged as updated.
 - `msgs`: the number of turns with content; 0 is treated as empty and skipped.
-- `text`: first line `# 【Source】Title`, followed by **two required lines**: `- 最後更新：YYYY-MM-DD` ("last updated") and `- 連結：<original chat URL>` ("link"). These lines are anchors: if the ledger is lost, `rebuild-ledger` uses them to rebuild it from NotebookLM, so the Chinese labels must be written exactly as shown.
+- `text`: first line `# 【Source】Title`, followed by **two required lines**: `- Last updated: YYYY-MM-DD` and `- Link: <original chat URL>` (zh-TW: `- 最後更新：…`, `- 連結：…`). Write them with `cs.head("最後更新", …)` and `cs.head("連結", …)` and every other fixed phrase with `cs.T(…)`, which pick the language (add the English to `EN` in `claude_sync.py`). These lines are anchors: if the ledger is lost, `rebuild-ledger` uses them to rebuild it from NotebookLM, so the labels must be written exactly as shown.
 
 
 **Checklist for adding a new AI source** (for example Perplexity):

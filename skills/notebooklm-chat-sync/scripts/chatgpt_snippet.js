@@ -1,4 +1,4 @@
-// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）
+// 在 chatgpt.com 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）。訊息一律英文（給各國使用者和 agent 看）
 // 只抓「新的」和「有更新的」ChatGPT 對話，背景執行，進度放在 window.__gpt。
 // v1.1：IndexedDB、自我檢查、打包分段回傳。
 // v1.2（實測 2026-12-08，551 篇）：
@@ -11,7 +11,7 @@
 // 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '1.3';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '1.4';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v1.3：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -67,16 +67,16 @@ const get = async (url, S) => {
   for (let i = 0; i < 6; i++) {
     const r = await fetch(url, { headers: H });
     if (r.status === 401) { await auth(); continue; }
-    if (r.status === 429 || r.status >= 500) { if (S) { S.log.push(`${r.status} 等待重試 ${url}`); S.limited = true; } await sleep(10000 * (i + 1)); continue; }
-    if (!r.ok) throw new Error(`HTTP ${r.status} ${url}（可能登入過期或改版）`);
+    if (r.status === 429 || r.status >= 500) { if (S) { S.log.push(`${r.status} retrying ${url}`); S.limited = true; } await sleep(10000 * (i + 1)); continue; }
+    if (!r.ok) throw new Error(`HTTP ${r.status} ${url}(sign-in expired, or the site changed)`);
     return r.json();
   }
-  throw new Error('重試用完 ' + url);
+  throw new Error('retries used up: ' + url);
 };
 const R = CFG.read;
 const chainOf = d => {
-  const mp = R.mapping(d); if (!mp || typeof mp !== 'object') return { ok: false, why: 'mapping 不見了', chain: [] };
-  let cur = mp[R.current(d)]; if (!cur) return { ok: false, why: '找不到目前顯示的分支（current_node）', chain: [] };
+  const mp = R.mapping(d); if (!mp || typeof mp !== 'object') return { ok: false, why: 'mapping is missing', chain: [] };
+  let cur = mp[R.current(d)]; if (!cur) return { ok: false, why: 'cannot find the currently shown branch (current_node)', chain: [] };
   const chain = []; let guard = 0;
   while (cur && guard++ < 10000) { const m = R.msg(cur); if (m) chain.unshift(m); cur = mp[R.parent(cur)]; }
   const user = chain.filter(m => R.role(m) === 'user'), bot = chain.filter(m => R.role(m) === 'assistant');
@@ -109,27 +109,27 @@ window.__gptSelfTest = async () => {
   const checks = []; const add = (name, ok, detail, warn) => { checks.push({ name, ok: !!ok, detail, level: warn ? 'warn' : 'stop' }); return !!ok; };
   const out = () => ({ ok: checks.every(c => c.ok || c.level === 'warn'), version: VERSION, checks, sample });
   let sample = null;
-  if (!add('1 登入（accessToken）', await auth(), H ? '有' : '拿不到 accessToken（沒登入或改版）')) return out();
-  let r; try { r = await get(CFG.LIST(0)); } catch (e) { add('2 清單 API 有回應', false, e.message); return out(); }
+  if (!add('1 signed in (accessToken)', await auth(), H ? 'yes' : 'no accessToken (not signed in, or the site changed)')) return out();
+  let r; try { r = await get(CFG.LIST(0)); } catch (e) { add('2 list API answers', false, e.message); return out(); }
   const items = CFG.list.items(r);
-  if (!add('2 清單第一頁有資料', Array.isArray(items) && items.length > 0, Array.isArray(items) ? `${items.length} 篇（伺服器說總數 ${r.total}）` : `沒有 items 陣列：${JSON.stringify(r).slice(0, 80)}`)) return out();
+  if (!add('2 first list page has chats', Array.isArray(items) && items.length > 0, Array.isArray(items) ? `${items.length} chats (server total ${r.total})` : `no items array: ${JSON.stringify(r).slice(0, 80)}`)) return out();
   const head = items.slice(0, 5);
   const badId = head.filter(c => !CFG.ID_RE.test(String(CFG.list.id(c))));
-  add('3 對話 ID 格式', !badId.length, badId.length ? `不是 UUID：${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `例：${String(CFG.list.id(head[0])).slice(0, 8)}…`);
+  add('3 chat ID format', !badId.length, badId.length ? `not a UUID: ${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `e.g. ${String(CFG.list.id(head[0])).slice(0, 8)}…`);
   const badTime = head.filter(c => !okTime(CFG.list.updated(c)));
-  add('4 更新時間合理', !badTime.length, badTime.length ? `時間欄位異常：${JSON.stringify(CFG.list.updated(badTime[0]))}` : String(CFG.list.updated(head[0])));
+  add('4 update time is plausible', !badTime.length, badTime.length ? `unexpected time field: ${JSON.stringify(CFG.list.updated(badTime[0]))}` : String(CFG.list.updated(head[0])));
   if (badId.length || badTime.length) return out();
-  try { const s = await get(CFG.SIDEBAR); add('5 專案清單（只影響專案對話）', Array.isArray(s && s.items), Array.isArray(s && s.items) ? `${s.items.length} 個` : '格式不同，專案對話改用官方匯出補', true); }
-  catch (e) { add('5 專案清單（只影響專案對話）', false, e.message + '；專案對話改用官方匯出補', true); }
+  try { const s = await get(CFG.SIDEBAR); add('5 project list (only affects project chats)', Array.isArray(s && s.items), Array.isArray(s && s.items) ? `${s.items.length} projects` : 'unexpected shape; use the official export for project chats', true); }
+  catch (e) { add('5 project list (only affects project chats)', false, e.message + '; use the official export for project chats', true); }
   const tried = []; let good = null;
   for (const c of items.slice(0, CFG.PROBE_CHATS)) {
-    let x; try { x = chainOf(await get(CFG.READ(CFG.list.id(c)))); } catch (e) { tried.push(`${CFG.list.title(c)}：${e.message}`); continue; }
-    const why = []; if (!x.ok) why.push(x.why); else { if (!x.userText) why.push('沒有使用者文字'); if (!x.botText) why.push('沒有回答文字'); }
-    tried.push(`${CFG.list.title(c)}：${why.length ? why.join('、') : 'OK'}`);
+    let x; try { x = chainOf(await get(CFG.READ(CFG.list.id(c)))); } catch (e) { tried.push(`${CFG.list.title(c)}: ${e.message}`); continue; }
+    const why = []; if (!x.ok) why.push(x.why); else { if (!x.userText) why.push('no user text'); if (!x.botText) why.push('no reply text'); }
+    tried.push(`${CFG.list.title(c)}: ${why.length ? why.join(', ') : 'OK'}`);
     if (!why.length) { good = { c, x }; break; }
     await sleep(1200);
   }
-  add('6 讀一篇有完整問答', !!good, `試了 ${tried.length} 篇｜${tried.join('｜')}`.slice(0, 400));
+  add('6 one chat reads back complete', !!good, `tried ${tried.length}: ${tried.join(' | ')}`.slice(0, 400));
   if (good) sample = { id: String(CFG.list.id(good.c)).slice(0, 8), title: CFG.list.title(good.c), msgs: good.x.chain.length,
     first_user: R.text(good.x.user.find(m => R.text(m).trim())).slice(0, 80), reply_head: R.text(good.x.bot.find(m => R.text(m).trim())).slice(0, 120) };
   return out();
@@ -141,14 +141,14 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
   try {
     S.status = 'selftest';
     S.selftest = await window.__gptSelfTest();
-    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gpt.selftest，照 references/sources.md「網頁改版時」處理）'; return; }
+    if (!S.selftest.ok) { S.status = 'error: self-test failed, stopped (see window.__gpt.selftest and "When the site changes" in references/sources.md)'; return; }
     if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
     S.status = 'listing';
     const list = new Map();
     // 1) 一般對話清單（不含封存的；封存的請用官方匯出補）
     for (let off = 0; ; off += 100) {
       const r = await get(CFG.LIST(off), S); const items = CFG.list.items(r);
-      if (!Array.isArray(items)) throw new Error('清單沒有 items 陣列（可能改版）');
+      if (!Array.isArray(items)) throw new Error('the list has no items array (site change?)');
       items.forEach(c => list.set(CFG.list.id(c), { id: CFG.list.id(c), title: CFG.list.title(c), update_time: CFG.list.updated(c), gizmo_id: CFG.list.gizmo(c), _project_name: null }));
       if (items.length < 100) break;
       await sleep(800);
@@ -168,16 +168,16 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
           cursor = r.cursor; pages++; await sleep(800);
         }
       }
-    } catch (e) { S.log.push('專案清單跳過：' + e.message); }
+    } catch (e) { S.log.push('project list skipped: ' + e.message); }
     for (const c of list.values()) if (!c._project_name && S.gizmoNames[c.gizmo_id]) c._project_name = S.gizmoNames[c.gizmo_id];
     S.total = list.size;
     // 3) 跟已上傳清單比對：沒傳過的 = NEW，更新時間比快照新的 = CHANGED
     const k8 = {}; for (const [snap, ids] of Object.entries(KNOWN)) ids.split(' ').filter(Boolean).forEach(i => k8[i] = snap);
     S.known = Object.keys(k8).length;
-    if (S.total === 0) { S.status = 'error: 清單抓到 0 篇，停止（可能改版）'; return; }
-    if (S.known && S.total < S.known * CFG.MIN_RATIO) { S.status = `error: 清單只有 ${S.total} 篇，已上傳過 ${S.known} 篇，少太多，停止（封存的對話不在清單裡，也可能是這個原因）`; return; }
+    if (S.total === 0) { S.status = 'error: the chat list is empty, stopped (site change?)'; return; }
+    if (S.known && S.total < S.known * CFG.MIN_RATIO) { S.status = `error: the list has only ${S.total} chats but ${S.known} were uploaded before; far too few, stopped (archived chats are not in the list, which can also cause this)`; return; }
     const badT = [...list.values()].filter(c => !okTime(c.update_time)).length;
-    if (badT > list.size * 0.05) { S.status = `error: ${badT} 篇的更新時間讀不出來，停止（可能改版）`; return; }
+    if (badT > list.size * 0.05) { S.status = `error: the update time of ${badT} chats is unreadable, stopped (site change?)`; return; }
     const todo = [...list.values()].filter(c => !(c.id.slice(0, 8) in k8) || tms(c.update_time) > Date.parse(k8[c.id.slice(0, 8)]));
     S.todo = todo.map(c => [c.id.slice(0, 8), c.title, (c.id.slice(0, 8) in k8) ? 'CHANGED' : 'NEW']);
     S.todoIds = todo.map(c => c.id);
@@ -188,12 +188,12 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
     S.status = 'fetching';
     let broken = 0, streak = 0;
     for (let k = 0; k < queue.length; k++) {
-      if (S.stop) { S.status = 'stopped（已抓的都存好了，重送同一段就會接續）'; return; }
+      if (S.stop) { S.status = 'stopped (fetched chats are saved; run the same script again to continue)'; return; }
       const c = queue[k]; S.limited = false;
       try {
         const d = await get(CFG.READ(c.id), S);
         const x = chainOf(d);
-        if (!x.ok) { broken++; S.failed.push([c.id.slice(0, 8), c.title, '[改版?] ' + x.why]); }
+        if (!x.ok) { broken++; S.failed.push([c.id.slice(0, 8), c.title, '[site change?] ' + x.why]); }
         else {
           const s = slim(d);
           s.conversation_id = s.conversation_id || c.id; s._project_name = c._project_name; s._list_update_ms = tms(c.update_time);
@@ -204,18 +204,18 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
       S.done++;
       streak = S.limited ? streak + 1 : 0;
       if (streak >= CFG.STREAK) {
-        if (S.cooldowns >= CFG.MAX_COOLDOWNS) { S.status = `paused-429：休息 ${CFG.MAX_COOLDOWNS} 次後還是被限流，先停（已抓的都存好了）`; return; }
+        if (S.cooldowns >= CFG.MAX_COOLDOWNS) { S.status = `paused-429: still rate-limited after ${CFG.MAX_COOLDOWNS} rests, stopped for now (fetched chats are saved)`; return; }
         S.cooldowns++; streak = 0;
-        S.status = `cooldown ${S.cooldowns}：連續被限流，休息 ${CFG.COOLDOWN_MS / 60000} 分鐘（${new Date().toLocaleTimeString()} 開始）`;
-        S.failed = S.failed.filter(f => !/重試用完/.test(f[2]));             // 因限流失敗的，休息後補抓
+        S.status = `cooldown ${S.cooldowns}: rate-limited, resting ${CFG.COOLDOWN_MS / 60000} minutes (since ${new Date().toLocaleTimeString()})`;
+        S.failed = S.failed.filter(f => !/retries used up/.test(f[2]));             // 因限流失敗的，休息後補抓
         await sleep(CFG.COOLDOWN_MS); S.status = 'fetching';
         const have = new Set((await idbAll()).map(x => x.conversation_id));
         queue.splice(k + 1, 0, ...queue.slice(0, k + 1).filter(q => !have.has(q.id) && !S.failed.some(f => f[0] === q.id.slice(0, 8))));
       }
       await sleep(CFG.PACE_MS);
     }
-    if (broken >= 2) S.status = `error: ${broken} 篇的對話結構讀不出來（mapping / current_node 可能改版），先別上傳`;
-    else if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length}/${todo.length} 篇失敗，比例過高，先別上傳`;
+    if (broken >= 2) S.status = `error: the structure of ${broken} chats is unreadable (mapping / current_node changed?); do not upload yet`;
+    else if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length} of ${todo.length} chats failed, too many; do not upload yet`;
     else S.status = 'done';
   } catch (e) { S.status = 'error: ' + e.message; }
 })();
@@ -241,10 +241,10 @@ window.__gptChunk = i => {
   return c.length < CFG.PAD_TO ? c + '#PAD' + '#'.repeat(CFG.PAD_TO - c.length) : c;   // 太短的段不會被存成檔案
 };
 window.__gptMarkPacked = async tag => {
-  if (tag !== window.__gptTag) return `tag 不符（這次打包的是 ${window.__gptTag}），沒有標記`;
+  if (tag !== window.__gptTag) return `wrong tag (the current package is ${window.__gptTag}); nothing marked`;
   const want = new Set(window.__gptPendingIds || []); let n = 0;
   for (const x of await idbAll()) if (want.has(x.conversation_id)) { x._packed = tag; await idbPut(x); n++; }
-  return `已標記 ${n} 篇為 ${tag}`;
+  return `marked ${n} chats as ${tag}`;
 };
 window.__gptDownload = async (opt = {}) => {
   const name = `chatgpt_sync_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
@@ -254,7 +254,7 @@ window.__gptDownload = async (opt = {}) => {
 // AUTO_DOWNLOAD：等跑完（done，或 ChatGPT 限流暫停 paused）就自己下載；error 一律不下載（鐵則：寧可停下）
 if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
   while (!/^(done|error|paused)/.test(String(window.__gpt.status))) await new Promise(r => setTimeout(r, 3000));
-  if (/^(done|paused)/.test(window.__gpt.status)) { window.__gpt.downloaded = await window.__gptDownload(); console.log('[sync] 已下載', window.__gpt.downloaded); }
-  else console.warn('[sync] 沒有下載：', window.__gpt.status);
+  if (/^(done|paused)/.test(window.__gpt.status)) { window.__gpt.downloaded = await window.__gptDownload(); console.log('[sync] downloaded', window.__gpt.downloaded); }
+  else console.warn('[sync] NOT downloaded:', window.__gpt.status);
 })();
-'started v' + VERSION + ': 先自我檢查，再輪詢 window.__gpt.status / done / todo.length / failed / cooldowns';
+'started v' + VERSION + ': self-test first, then poll window.__gpt.status / done / todo.length / failed / cooldowns';

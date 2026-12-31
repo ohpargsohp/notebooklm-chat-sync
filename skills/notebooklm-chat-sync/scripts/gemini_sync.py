@@ -1,4 +1,4 @@
-"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.2
+"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.3
   import <json|folder> [--root DIR]   output of gemini_snippet.js (a list, or {"data":[...]} batches; a folder merges
                                       every gemini_part_*.json / gemini_sync_*.json in it)
                                       -> <root>/exports/gemini/gemini_YYYYMMDD.json  (same shape as the Claude export)
@@ -12,9 +12,9 @@ from html.parser import HTMLParser
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.2"
+VERSION = "1.3"
+T, head = cs.T, cs.head   # the words written into sources, in the user's language (claude_sync.lang)
 PREFIX = "gem-"
-TZ = datetime.timezone(datetime.timedelta(hours=8))
 CHIP_RE = re.compile(r"https?://googleusercontent\.com/immersive_entry_chip/\d+")
 OTHER_PH_RE = re.compile(r"https?://googleusercontent\.com/[a-z_]+/\d+")
 
@@ -28,7 +28,8 @@ def iso(ts):
     return d.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 def local(sec):
-    return datetime.datetime.fromtimestamp(sec, TZ).strftime("%Y-%m-%d %H:%M") if sec else ""
+    """1.3: this computer's own time zone (was fixed to UTC+8)."""
+    return datetime.datetime.fromtimestamp(sec).astimezone().strftime("%Y-%m-%d %H:%M") if sec else ""
 
 class _Text(HTMLParser):
     SKIP = {"style", "script", "svg", "head"}
@@ -80,9 +81,9 @@ def load_raw(src):
 
 def convert(c):
     cid = c["id"]; short = cid[2:] if cid.startswith("c_") else cid
-    title = (c.get("title") or "").strip() or "（未命名對話）"
+    title = (c.get("title") or "").strip() or T("（未命名對話）")
     gem = c.get("gem") or ""
-    proj = f"Gem（{gem[:12]}）" if gem and not gem.startswith("notebooks/") else ("Gemini 筆記本" if gem else "無專案")
+    proj = T("Gem（{}）", gem[:12]) if gem and not gem.startswith("notebooks/") else T("Gemini 筆記本" if gem else "無專案")
     turns = c.get("turns") or []
     times = [t["time"] for t in turns if t.get("time")]
     # Canvas: keep only the last version of each file, where it last appears
@@ -90,9 +91,9 @@ def convert(c):
     for i, t in enumerate(turns):
         for v in t.get("canv") or []: last_seen[v.get("file")] = i
     upd = iso(c.get("ts"))
-    out = (f"# 【Gemini】{title}\n- 來源：Gemini\n- 專案：{proj}\n- 最後更新：{upd[:10]}\n"
-           f"- 對話期間：{local(min(times)) if times else '?'} ～ {local(max(times)) if times else '?'}\n"
-           f"- 連結：https://gemini.google.com/app/{short}\n")
+    out = (f"# 【Gemini】{title}\n" + head("來源", "Gemini") + head("專案", proj) + head("最後更新", upd[:10])
+           + head("對話期間", f"{local(min(times)) if times else '?'} ～ {local(max(times)) if times else '?'}")
+           + head("連結", f"https://gemini.google.com/app/{short}"))
     n = 0
     for i, t in enumerate(turns):
         canv_list = t.get("canv") or []
@@ -105,22 +106,22 @@ def convert(c):
                 k = int(m.group(0).rsplit("/", 1)[1]); f = canv_list[k].get("file") if k < len(canv_list) else None
             v = canv.get(f); used.add(f)
             name = (ch and ch.get("title")) or (v and v.get("title")) or "Canvas"
-            if v and last_seen.get(f) == i: return f"\n【Canvas：{name}】\n{canvas_body(v)}\n【Canvas 結束】\n"
-            if v: return f"【Canvas：{name}（後面有更新版，這裡省略）】"
-            return f"【Canvas：{name}（內容未取得）】"
+            if v and last_seen.get(f) == i: return "\n" + T("【Canvas：{}】", name) + f"\n{canvas_body(v)}\n" + T("【Canvas 結束】") + "\n"
+            if v: return T("【Canvas：{}（後面有更新版，這裡省略）】", name)
+            return T("【Canvas：{}（內容未取得）】", name)
         reply = CHIP_RE.sub(chip_sub, cs.clean_markup(t.get("reply") or ""))   # 1.1: clean GenUI tags / inline marks first, so Canvas bodies are never touched
         for f, v in canv.items():   # Canvas edited in this turn but not referenced by a chip
             if f not in used and last_seen.get(f) == i:
-                reply += f"\n\n【Canvas：{v.get('title') or f}】\n{canvas_body(v)}\n【Canvas 結束】\n"
-        reply = OTHER_PH_RE.sub("【圖片或媒體（未匯入）】", reply).strip()
+                reply += "\n\n" + T("【Canvas：{}】", v.get("title") or f) + f"\n{canvas_body(v)}\n" + T("【Canvas 結束】") + "\n"
+        reply = OTHER_PH_RE.sub(T("【圖片或媒體（未匯入）】"), reply).strip()
         user = (t.get("user") or "").strip()
-        files = "\n".join(f"【附件：{x}】" for x in t.get("files") or [])
+        files = "\n".join(T("【附件：{}】", x) for x in t.get("files") or [])
         if user or files:
-            out += f"\n## 🙋 使用者（{local(t.get('time'))}）\n" + (files + "\n" if files else "") + user + "\n"
+            out += "\n## " + T("🙋 使用者（{}）", local(t.get("time"))) + "\n" + (files + "\n" if files else "") + user + "\n"
         if reply:
             out += f"\n## 🤖 Gemini\n{reply}\n"
         if user or reply: n += 1
-    if c.get("more"): out += "\n（注意：這篇對話可能還有更早的回合沒有抓到）\n"
+    if c.get("more"): out += "\n" + T("（注意：這篇對話可能還有更早的回合沒有抓到）") + "\n"
     return {"id": PREFIX + cid, "name": "【Gemini】" + title, "updated_at": upd, "project": proj, "msgs": n, "text": out}
 
 def do_import(src, root):

@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT and Gemini chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, and asks the user to confirm the categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "4.1.6"
+  version: "4.2.0"
 ---
 
-# AI chats → NotebookLM incremental sync (v4.1.6, works across AI agents)
+# AI chats → NotebookLM incremental sync (v4.2.0, works across AI agents)
 
 Supports Claude, ChatGPT and Gemini; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
@@ -54,7 +54,7 @@ The chats can only be read inside a signed-in browser, while the upload tool `nl
 | 4 Classify and confirm | Agent + user | Classify chat by chat, then show a spreadsheet for the user to confirm | `build_review_xlsx.py`, `claude_sync.py assign` |
 | 5 Upload and record | User's computer | Background upload, verification, ledger entries | `claude_sync.py bg upload` |
 
-Standard format: a list where each item is `{id, name, updated_at, msgs, text}`. The start of `text` must contain the two lines `- 最後更新：` ("last updated") and `- 連結：` ("link"); `rebuild-ledger` relies on them, so keep these labels exactly as written, in Chinese. Full spec in `references/adding-a-source.md`.
+Standard format: a list where each item is `{id, name, updated_at, msgs, text}`. The start of `text` must contain the two header lines `- Last updated: ` and `- Link: ` (in a zh-TW data folder `- 最後更新：` and `- 連結：`); `rebuild-ledger` relies on them, so never reword them. The labels follow `language` in `policy.json`. Full spec in `references/adding-a-source.md`.
 Without a browser, Claude and ChatGPT can also be synced from their official data exports (see each source's section in `sources.md`).
 
 ## Step 0: check the environment and fill gaps (every run, in this order)
@@ -62,11 +62,11 @@ Without a browser, Claude and ChatGPT can also be synced from their official dat
 |---|---|---|---|
 | a | Can run commands on the user's computer | Decide as in Step 1 | If not → stop and explain |
 | b | Python ≥ 3.10 | Try `python3 --version`, `python --version`, `py -3 --version` in that order and use the first that is ≥ 3.10. **This is the only command you ever have to guess**: afterwards always use the `python_cmd` that `doctor` reports | After asking: Windows `winget install -e --id Python.Python.3.12`; macOS `brew install python@3.12`; Linux `sudo apt-get install -y python3` (inferred, not tested) |
-| c | Folder and scripts | Look for `<root>/sync/claude_sync.py` | Missing, or `doctor`'s `script_version` is older than the skill's → run the skill's `scripts/claude_sync.py init --root <root>`, which copies all scripts over (the ledger and policy.json are left alone) |
+| c | Folder and scripts | Run **this skill folder's own copy** once: `python <path to this skill>/scripts/claude_sync.py doctor`. `installed_scripts` compares every script in `<root>/sync` with the skill, browser scripts included | `missing` / `outdated` → run the command in `fix_scripts` (`init`; the ledger and policy.json are left alone). `newer` → this skill folder is the old one: keep using the installed scripts, tell the user to update the skill, never `init --force` |
 | d | Overall check | `python claude_sync.py doctor` → JSON: OS, `python_cmd`, package managers, versions, nlm (and whether it starts), sign-in, notebook count, data location, ledger size, notebook prefixes, background jobs | Act on the `fix_*` fields. If `bg_died` lists anything, a background job was interrupted (sleep, reboot, app closed); rerunning the same command resumes it |
 | e | nlm (notebooklm-mcp-cli) | `doctor`'s `nlm` is null, or `nlm_starts` is false | `nlm` is null → after asking, install with the command in `doctor`'s `fix_nlm`. If `appdata_redirected` is set (Windows, Claude Desktop), do not install it yourself: `fix_nlm` says to ask the user to run the command in a normal PowerShell window (see `platform-claude.md`). `--python 3.12` is required (tested: the default picked Python 3.10 and the install failed). `nlm_starts` false → nlm is installed but cannot run here: show `nlm_error` / `nlm_cause` to the user and follow `fix_nlm`; never reinstall with `--force` or refresh the sign-in for it (tested: on Windows this is usually nlm installed through Claude Desktop, see `platform-claude.md`) |
 | f | NotebookLM sign-in | `doctor`'s `nlm_auth_ok` | If false → first run `python claude_sync.py nlm auth refresh` (reuses the saved Google sign-in; tested to work), then `python claude_sync.py nlm login --check`. Only if that still fails, run `python claude_sync.py bg nlm login` and ask the user to sign in themselves in the browser window that opens. The cookies expire after roughly 2–4 weeks |
-| g | Upload ledger | `doctor`'s `root` and `ledger_entries` | `root` is null: synced before (`doctor`'s `sync_notebooks` lists notebooks) → `python claude_sync.py bg rebuild-ledger --root <root_proposed>` (about 40 minutes for a few dozen notebooks); never synced → `init --root <root_proposed>`, which creates an empty ledger only when NotebookLM is confirmed to have no synced notebooks (rule 6). If the user's synced notebooks use their own prefixes, add those prefixes to `owned_notebook_prefixes` in `policy.json` before rebuilding |
+| g | Upload ledger | `doctor`'s `root` and `ledger_entries` | `root` is null: synced before (`doctor`'s `sync_notebooks` lists notebooks) → `python claude_sync.py bg rebuild-ledger --root <root_proposed>` (about 40 minutes for a few dozen notebooks); never synced → `init --root <root_proposed> --lang <en or zh-TW>` (the user's language: categories, review sheet and source labels; other languages: use `en`), which creates an empty ledger only when NotebookLM is confirmed to have no synced notebooks (rule 6). If the user's synced notebooks use their own prefixes, add those prefixes to `owned_notebook_prefixes` in `policy.json` before rebuilding. If `rebuild-ledger` stops with UNREADABLE, nothing was saved: run it again later, and add `--allow-unreadable` only after the user has seen the list |
 | h | Signed in to the source site | Item 1 of the script's self-test checks it | If it fails → ask the user to sign in in that browser |
 | i | Notebook capacity | `doctor`'s `notebooks`; at 95 it reports `warn_notebook_cap` | Tested: creating a notebook at 100 returns `RESOURCE_EXHAUSTED`. `assign --create` stops by itself above 95. Before adding notebooks, ask the user which ones to merge; never delete any yourself |
 | j | Platform-specific setup | See your `platform-*.md` | For example, in the Claude cloud you need folder access to `<root>` |
@@ -86,7 +86,7 @@ Practical tips:
    - If more than one source has been synced, run the cross-source duplicate check (`dupes`, see `quality-checks.md`).
    - **If dozens or hundreds of CHANGED or NEW chats suddenly appear, stop and investigate** before uploading anything.
 3. **Classify**: follow `references/classification.md` (on first use, agree with the user on shared vs separate notebooks, the notebook prefixes and the category list).
-4. **User confirmation**: first `python claude_sync.py nlm notebook list --json --out nb_list.json`, then `python build_review_xlsx.py <standard-format.json> classification.json <root>/scratch/review.xlsx --existing nb_list.json --hide <ids>`. When the user has finished editing, read the changes back with `--read`. If the sheet might have changed again before the user says "start the import", read it once more.
+4. **User confirmation**: first `python claude_sync.py nlm notebook list --json --out nb_list.json`, then (needs openpyxl: if `doctor` says `openpyxl: false`, ask and run its `fix_openpyxl`) `python build_review_xlsx.py <standard-format.json> classification.json <root>/scratch/review.xlsx --existing nb_list.json --hide <ids>`. When the user has finished editing, read the changes back with `--read`. If the sheet might have changed again before the user says "start the import", read it once more.
 5. **Assign notebooks**: `python claude_sync.py assign <assign.json> classification.json`.
    - If a notebook does not exist yet, it lists it and stops: after asking the user, rerun with `--create`. New notebooks must use one of the prefixes in `policy.json`.
    - Any mismatch, or going over 95 notebooks, stops without saving.
@@ -100,7 +100,7 @@ Practical tips:
    - **Always delete sources one at a time** (tested: one call with several IDs spread over different notebooks failed as a whole batch). The code already does this; if you run `nlm source delete` by hand, pass one ID per call.
    - Afterwards confirm with `nlm source list <notebook> --json` that the deleted sources are gone and the current versions are still there.
 8. **Verify and report**:
-   - Read NEW / REPLACED / FAIL from `log_counts` in `bg-status`. If anything failed, rerun the upload (already uploaded chats are skipped).
+   - Read the last line, `DONE new … | replaced … | empty … | failed …`. If anything failed, `upload` exits with code 1 and `bg-status` shows `failed`: rerun the same command (already uploaded chats are skipped) until `failed 0`.
    - **Look for leftovers from failed uploads** (tested): when an upload fails (timeout, server 503, NotebookLM processing error), NotebookLM often keeps a source anyway, titled with the temporary file name and ending in something like `_gem-c_3f.md`. After a successful retry this becomes a duplicate. Use `nlm source list <notebook> --json` to find sources whose titles end in `.md`, show the list to the user, and delete them one at a time only after a yes (rule 4). A `bg-stop` in the middle of an upload can leave one too.
    - Compare each notebook's source count from `nlm notebook list --json`: expected = number of chats + extra parts for chats split into several sources (`(2 part)` in the log) + sources that were already there. Explain every extra source; it is usually a leftover.
    - If a notebook has two sources with the same title, first check whether the original data really contains several different chats with that title; do not delete them as duplicates without checking.
@@ -117,11 +117,11 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `claude_sync.py` | 2.9.6 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--mcp-config` lets the MCP server start it, for agents that close programs their terminal starts; `--launcher-only` is the double-click fallback), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending, bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
-| `chatgpt_sync.py` | 1.3 | ChatGPT official export or browser data → standard format |
-| `gemini_sync.py` | 1.2 | Gemini browser data → standard format |
-| `export_snippet.js` | 2.2 | Runs on claude.ai and fetches Claude chats |
-| `chatgpt_snippet.js` | 1.3 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
-| `gemini_snippet.js` | 2.5 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
+| `claude_sync.py` | 2.10.0 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--mcp-config` lets the MCP server start it, for agents that close programs their terminal starts; `--launcher-only` is the double-click fallback), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending, bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
+| `chatgpt_sync.py` | 1.4 | ChatGPT official export or browser data → standard format |
+| `gemini_sync.py` | 1.3 | Gemini browser data → standard format |
+| `export_snippet.js` | 2.3 | Runs on claude.ai and fetches Claude chats |
+| `chatgpt_snippet.js` | 1.4 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
+| `gemini_snippet.js` | 2.6 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
 | `collect_chunks.py` | 1.3 | Claude cloud only: reassembles data returned in chunks |
-| `build_review_xlsx.py` | 1.2 | Builds the classification review spreadsheet; `--read` reads the user's changes back |
+| `build_review_xlsx.py` | 1.3 | Builds the classification review spreadsheet; `--read` reads the user's changes back |

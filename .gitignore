@@ -25,3 +25,6 @@ nb_list.json
 .env.*
 .DS_Store
 Thumbs.db
+
+# Test helpers
+build/

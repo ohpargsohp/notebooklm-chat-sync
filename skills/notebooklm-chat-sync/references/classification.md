@@ -11,25 +11,25 @@
 3. **Category list** (`categories`): `init` writes a generic starter list (below). After looking at the titles in this batch, suggest which categories to add, remove or merge, and update `policy.json` once the user agrees.
 
 ### Generic starter list (written by init)
-`init` currently writes these names in Traditional Chinese. Category and notebook names can be in any language, so rename them in `policy.json` to suit the user.
+`init --lang en` writes the English names, `init --lang zh-TW` the Chinese ones. Category and notebook names can be in any language, so rename them in `policy.json` to suit the user.
 
-| Category (as written by init) | Meaning | What goes in |
+| Category (en) | Category (zh-TW) | What goes in |
 |---|---|---|
-| 工作與專案 | Work & projects | Work tasks, projects, meetings, reports, talking with managers and colleagues |
-| 程式與技術 | Programming & tech | Coding, debugging, system architecture, cloud, databases, IT operations |
-| AI 與工具 | AI & tools | Using AI, prompting, software and automation tools |
-| 學習與研究 | Learning & research | Courses, exams, certifications, study notes, knowledge questions |
-| 寫作與溝通 | Writing & communication | Articles, translation, email, slide text, editing |
-| 商業與理財 | Business & money | Investing, budgeting, career, starting a business, market analysis |
-| 生活與興趣 | Life & hobbies | Travel, food, home, gadgets, entertainment, sport |
-| 健康與個人 | Health & personal | Health, mental health, relationships, family (sensitive; a notebook of its own so it can be deleted as a whole) |
+| Work & projects | 工作與專案 | Work tasks, projects, meetings, reports, talking with managers and colleagues |
+| Programming & tech | 程式與技術 | Coding, debugging, system architecture, cloud, databases, IT operations |
+| AI & tools | AI 與工具 | Using AI, prompting, software and automation tools |
+| Learning & research | 學習與研究 | Courses, exams, certifications, study notes, knowledge questions |
+| Writing & communication | 寫作與溝通 | Articles, translation, email, slide text, editing |
+| Business & money | 商業與理財 | Investing, budgeting, career, starting a business, market analysis |
+| Life & hobbies | 生活與興趣 | Travel, food, home, gadgets, entertainment, sport |
+| Health & personal | 健康與個人 | Health, mental health, relationships, family (sensitive; a notebook of its own so it can be deleted as a whole) |
 
-Notebook name = prefix + category, for example `ChatGPT｜程式與技術`. Which notebooks actually exist is whatever `python claude_sync.py nlm notebook list --json` says: reuse existing ones, and create new ones only when needed (ask first).
+Notebook name = prefix + category, for example `ChatGPT｜Programming & tech`. Which notebooks actually exist is whatever `python claude_sync.py nlm notebook list --json` says: reuse existing ones, and create new ones only when needed (ask first).
 
 ## How to classify
 1. List each NEW chat's title and the user's first message, and **decide chat by chat yourself** (do not write keyword rules). Write the result to `classification.json` as `{conversation ID: notebook name}`.
 2. Rules:
-   - Empty, one or two words, adult content, refused requests → `"SKIP"` (the code also accepts `"（建議不匯入）"`, "suggest not importing").
+   - Empty, one or two words, adult content, refused requests → `"SKIP"` (shown as "(skip)" or 「（建議不匯入）」 in the sheet; the code accepts all three).
    - Titles that are sensitive in themselves (for example involving minors) → note the IDs and hide those titles in the spreadsheet with `--hide`.
    - **Chats that involve other people's privacy, or may involve minors** → suggest not importing, and `--hide` their titles too. Let the user decide whether to put them back.
    - CHANGED chats go back to their original notebook and need no new decision. `build_review_xlsx.py` still expects an entry for every chat in the export, so give each CHANGED chat its current notebook name (tested).
@@ -46,6 +46,6 @@ Notebook name = prefix + category, for example `ChatGPT｜程式與技術`. Whic
 ## User confirmation
 `python build_review_xlsx.py <standard-format.json> classification.json <root>/scratch/review.xlsx --existing nb_list.json --hide <ids>`
 - Create `nb_list.json` with `python claude_sync.py nlm notebook list --json --out nb_list.json`. Do not save it with PowerShell's `>` or `| Out-File`: tested, non-ASCII text such as Chinese is garbled by the console code page (cp950).
-- The workbook has a 總覽 sheet ("overview": how many chats go to each notebook and whether the notebook is new) and a 明細 sheet ("details": one row per chat, with a dropdown in the 改成 ("change to") column whose choices include the existing notebooks). These sheet and column names are what the code reads, so they stay as they are.
+- The workbook has an Overview (總覽) sheet: how many chats go to each notebook and whether the notebook is new; and a Details (明細) sheet: one row per chat, with a dropdown in the "Change to" (改成) column whose choices include the existing notebooks. The language follows `policy.json`, or `--lang` where that file is not at hand (for example in the Claude cloud). `--read` understands both; do not rename sheets or columns.
 - When the user is done: `python build_review_xlsx.py --read <review.xlsx> classification.json` lists what changed and keeps the old file as `.bak`.
-- If the platform can show a spreadsheet inside the conversation (for example Claude's Sheets), you can use that instead; read back the same 改成 column.
+- If the platform can show a spreadsheet inside the conversation (for example Claude's Sheets), you can use that instead; read back the same "Change to" (改成) column.

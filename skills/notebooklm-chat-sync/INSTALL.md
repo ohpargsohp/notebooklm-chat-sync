@@ -9,6 +9,7 @@ A Traditional Chinese version of this guide is in `INSTALL-TW.md`.
   Web apps, plain chat and agents that run in the cloud **will not work**: the upload tool and your Google sign-in live on your computer.
 - Python 3.10 or newer (if it is missing, the agent will ask before installing it).
 - nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it). **Windows with Claude Desktop**: the agent will ask you to run the install command yourself in a normal PowerShell window, because anything Claude Desktop installs under `AppData` is visible only inside Claude. Installed that way, it works for every AI app on your computer.
+- openpyxl (a Python package, for the review spreadsheet). The agent checks for it and asks before installing: `python -m pip install --user openpyxl`.
 - Chrome or Edge, signed in to claude.ai / chatgpt.com / gemini.google.com.
 
 ## Install
@@ -24,6 +25,8 @@ The folder must be named `notebooklm-chat-sync`, with `SKILL.md` directly inside
 | Other tools that support Agent Skills | Put it in that tool's skills folder |
 
 Once installed, ask the agent "list the skills you can use" and check that `notebooklm-chat-sync` is there.
+
+**Updating**: install the new version the same way, then tell the agent "check that the sync scripts are up to date". It compares every script in your data folder with the new skill and copies the newer ones; your ledger and settings are kept.
 
 ## First run
 Tell the agent: "sync my ChatGPT chats to NotebookLM" (or Claude, or Gemini). It will:

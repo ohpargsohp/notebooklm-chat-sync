@@ -11,7 +11,7 @@ If your shell itself runs on the user's computer (Claude Code, Claude desktop in
 | Run JS in a signed-in page | The built-in browser's javascript tool, or Claude in Chrome (the user's real Chrome) |
 | Ask the user | `AskUserQuestion` |
 | Schedule a follow-up check | `send_later` (facts only; see rule 16) |
-| Classification review | `build_review_xlsx.py` produces the xlsx. You can also import it as a Sheets spreadsheet (`importFile`) so the user edits it in the conversation, then read the 改成 ("change to") column back with `readSheets`. When the user says "start the import", read the sheet once more before running `assign`, since they may have edited it outside the conversation |
+| Classification review | `build_review_xlsx.py` produces the xlsx. You can also import it as a Sheets spreadsheet (`importFile`) so the user edits it in the conversation, then read the "Change to" (改成) column back with `readSheets`. When the user says "start the import", read the sheet once more before running `assign`, since they may have edited it outside the conversation |
 
 Tip: Desktop Commander's `write_file` does not overwrite existing files by default; pass `mode: "rewrite"` explicitly to overwrite.
 

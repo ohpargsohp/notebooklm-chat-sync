@@ -1,30 +1,55 @@
-"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.2
+"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.3
 Runs wherever Python runs: the agent's workspace or the user's computer (any agent platform).
-usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide id1,id2]
+usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide id1,id2] [--lang en|zh-TW]
        python3 build_review_xlsx.py --read <review.xlsx> <classification.json>
-                       (1.2) copies every filled "改成" cell into classification.json (old file kept as .bak) and prints
+                       (1.2) copies every filled "Change to" / "改成" cell into classification.json (old file kept as .bak) and prints
                        what changed. The user can edit the .xlsx in Excel, Numbers, LibreOffice or Google Sheets
                        (download it back as .xlsx); on Claude a Sheets artifact works too.
   export.json          a standard export (list of {id, name, text, ...}) from claude/chatgpt/gemini import
-  classification.json  {conversation id: notebook title or "（建議不匯入）"}; ids may omit the gem-/gpt- prefix
+  classification.json  {conversation id: notebook title or "SKIP"}; ids may omit the gem-/gpt- prefix
   nb_list.json         optional output of `nlm notebook list --json` (adds "existing sources" per notebook)
   --hide               ids whose title and first message are sensitive: shown as a neutral placeholder
-Sheets: 總覽 (count per notebook), 明細 (one row per conversation, sorted by notebook, with a 改成 dropdown),
-        選項 (hidden list behind the dropdown: Excel caps inline lists at 255 characters).
+Language (1.3): --lang, else "language" in the policy.json next to this script, else the language of the export.
+Sheets: Overview / 總覽 (count per notebook), Details / 明細 (one row per conversation, sorted by notebook, with a
+        "Change to" / 改成 dropdown), Options / 選項 (hidden list behind the dropdown: Excel caps inline lists at 255 characters).
 Import the result into a Sheets artifact (importFile); over 500 cells a file is the recommended way in.
 """
-import json, re, sys, collections
-from openpyxl import Workbook
-from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.worksheet.table import Table, TableStyleInfo
+import json, os, re, sys, collections
+try:
+    from openpyxl import Workbook
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+except ImportError:
+    sys.exit("STOP: this needs the Python package openpyxl. Ask the user, then run the command that `claude_sync.py doctor` gives as fix_openpyxl.")
 
-SKIP = "（建議不匯入）"
+SKIP_WORDS = ("SKIP", "（建議不匯入）", "（不匯入）", "(skip)")
+WORDS = {
+    "zh-TW": dict(skip="（建議不匯入）", overview="總覽", details="明細", options="選項", hidden="（敏感主題，標題省略）",
+                  h1=["筆記本", "這次要放入", "筆記本現有來源", "狀態"], has="已有", new="新建", total="合計（匯入）", nnew=" 本新建",
+                  h2=["要放入的筆記本", "標題", "第一句話", "改成（要改才填）", "對話 ID"]),
+    "en": dict(skip="(skip)", overview="Overview", details="Details", options="Options", hidden="(sensitive topic, title hidden)",
+               h1=["Notebook", "Chats to add", "Sources already there", "Status"], has="exists", new="new", total="Total to import", nnew=" new",
+               h2=["Goes to notebook", "Title", "First message", "Change to (only if needed)", "Chat ID"]),
+}
+def words(X=()):
+    """--lang > policy.json next to this script > the language the export is written in."""
+    l, pol = arg("--lang"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "policy.json")
+    if not l and os.path.exists(pol): l = json.loads(rt(pol)).get("language") or "zh-TW"
+    if not l: l = "zh-TW" if any("\n- 最後更新：" in (x.get("text") or "")[:2000] for x in X) else "en"
+    return WORDS["zh-TW" if l.lower().startswith("zh") else "en"]
+BAD_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")   # not allowed in an .xlsx file: openpyxl refuses the whole sheet
+def add_rows(ws, rows, formulas=()):
+    """Append rows of plain text. A chat title starting with = stays text instead of becoming a live formula (1.3)."""
+    for r in rows:
+        ws.append([BAD_CHARS.sub(" ", v) if isinstance(v, str) else v for v in r])
+        for c in ws[ws.max_row]:
+            if c.data_type == "f" and c.column not in formulas: c.data_type = "s"; c.quotePrefix = True
 def arg(name):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
 
 def first_user_line(text):
-    m = re.search(r"## 🙋 使用者[^\n]*\n(.*?)(?:\n## |\Z)", text, re.S)
-    s = re.sub(r"【附件：[^】]*】", "", m.group(1)) if m else ""
+    m = re.search(r"## 🙋 (?:使用者|User)[^\n]*\n(.*?)(?:\n## |\Z)", text, re.S)
+    s = re.sub(r"【附件：[^】]*】|\[Attachment: [^\]]*\]", "", m.group(1)) if m else ""
     return re.sub(r"\s+", " ", s).strip()[:60]
 
 def rt(p):
@@ -37,7 +62,7 @@ def rt(p):
 def main():
     X = json.loads(rt(sys.argv[1]))
     C = json.loads(rt(sys.argv[2]))
-    out = sys.argv[3]
+    out = sys.argv[3]; w_ = words(X); SKIP = w_["skip"]
     hide = set((arg("--hide") or "").split(",")) - {""}
     existing = {}
     if arg("--existing"):
@@ -50,34 +75,35 @@ def main():
     for x in X:
         nb = look(x["id"])
         if nb is None: missing.append(x["id"]); continue
+        if nb in SKIP_WORDS: nb = SKIP
         bare = x["id"][4:] if x["id"][:4] in ("gem-", "gpt-") else x["id"]
         sens = x["id"] in hide or bare in hide
-        rows.append([nb, "（敏感主題，標題省略）" if sens else x["name"], "" if sens else first_user_line(x["text"]), x["id"]])
+        rows.append([nb, w_["hidden"] if sens else x["name"], "" if sens else first_user_line(x["text"]), x["id"]])
     if missing: sys.exit(f"STOP: {len(missing)} conversations have no classification. First: {missing[:5]}")
     cnt = collections.Counter(r[0] for r in rows)
     order = [n for n, _ in cnt.most_common() if n != SKIP] + ([SKIP] if SKIP in cnt else [])
     rank = {n: i for i, n in enumerate(order)}
     rows.sort(key=lambda r: (rank[r[0]], r[1]))
 
-    wb = Workbook(); ws = wb.active; ws.title = "總覽"
-    ws.append(["筆記本", "這次要放入", "筆記本現有來源", "狀態"])
+    wb = Workbook(); ws = wb.active; ws.title = w_["overview"]
+    ws.append(w_["h1"])
     for n in order:
         if n == SKIP: continue
-        ws.append([n, cnt[n], existing.get(n, 0), "已有" if n in existing else "新建"])
+        add_rows(ws, [[n, cnt[n], existing.get(n, 0), w_["has"] if n in existing else w_["new"]]])
     last = ws.max_row
-    ws.append(["合計（匯入）", f"=SUM(B2:B{last})", None, f'=COUNTIF(D2:D{last},"新建")&" 本新建"'])
+    ws.append([w_["total"], f"=SUM(B2:B{last})", None, f'=COUNTIF(D2:D{last},"{w_["new"]}")&"{w_["nnew"]}"'])
     if SKIP in cnt: ws.append([SKIP, cnt[SKIP], None, None])
     for c, w in zip("ABCD", (36, 12, 15, 14)): ws.column_dimensions[c].width = w
     ws.freeze_panes = "A2"
     t = Table(displayName="Summary", ref=f"A1:D{last}"); t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1"); ws.add_table(t)
 
-    d = wb.create_sheet("明細")
-    d.append(["要放入的筆記本", "標題", "第一句話", "改成（要改才填）", "對話 ID"])
-    for r in rows: d.append([r[0], r[1], r[2], None, r[3]])
+    d = wb.create_sheet(w_["details"])
+    d.append(w_["h2"])
+    add_rows(d, ([r[0], r[1], r[2], None, r[3]] for r in rows))
     n = d.max_row
     opts = order + sorted(t for t in existing if t not in order)   # 1.2: existing notebooks are choices too
-    s = wb.create_sheet("選項"); [s.append([o]) for o in opts]; s.sheet_state = "hidden"
-    dv = DataValidation(type="list", formula1=f"選項!$A$1:$A${len(opts)}", allow_blank=True)
+    s = wb.create_sheet(w_["options"]); add_rows(s, ([o] for o in opts)); s.sheet_state = "hidden"
+    dv = DataValidation(type="list", formula1=f"{w_['options']}!$A$1:$A${len(opts)}", allow_blank=True)
     d.add_data_validation(dv); dv.add(f"D2:D{n}")
     for c, w in zip("ABCDE", (32, 40, 46, 30, 26)): d.column_dimensions[c].width = w
     d.freeze_panes = "A2"
@@ -87,10 +113,13 @@ def main():
 
 def read_back(xlsx, cls_path):
     from openpyxl import load_workbook
-    ws = load_workbook(xlsx, data_only=True)["明細"]
+    wb = load_workbook(xlsx, data_only=True)
+    w_ = next((w for w in WORDS.values() if w["details"] in wb.sheetnames), None)   # whichever language it was built in
+    if not w_: sys.exit(f"STOP: no sheet named {[w['details'] for w in WORDS.values()]} in {xlsx}: {wb.sheetnames}")
+    ws = wb[w_["details"]]
     head = [str(c.value or "").strip() for c in ws[1]]
-    try: i_new, i_id, i_title = head.index("改成（要改才填）"), head.index("對話 ID"), head.index("標題")
-    except ValueError: sys.exit(f"STOP: sheet 明細 does not have the expected columns: {head}")
+    try: i_new, i_id, i_title = head.index(w_["h2"][3]), head.index(w_["h2"][4]), head.index(w_["h2"][1])
+    except ValueError: sys.exit(f"STOP: sheet {w_['details']} does not have the expected columns: {head}")
     C = json.loads(rt(cls_path)); changes = []
     for row in ws.iter_rows(min_row=2, values_only=True):
         new, cid = (row[i_new] or ""), (row[i_id] or "")

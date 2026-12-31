@@ -1,4 +1,4 @@
-// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）
+// 在 gemini.google.com 頁面執行（內建瀏覽器的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）。訊息一律英文（給各國使用者和 agent 看）
 // 只抓 NEW + CHANGED。每篇讀完立刻存進瀏覽器的 IndexedDB（gemSync），頁面重整或卡死也不會掉資料，重跑會接續。
 // 用的是 Gemini 網頁內部 RPC，不是公開 API，Google 改版可能失效。
 // v2.1：正式抓之前一定先跑自我檢查（window.__gemSelfTest），任何一項不過就停，不會「默默抓到 0 篇」。
@@ -14,7 +14,7 @@
 //       window.__gem.listPasses 記每輪合併後的篇數；known_missing 是最後仍不在清單裡的已上傳對話數。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.5';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.6';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v2.4：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -72,13 +72,13 @@ const rpc = async (id, payload, log) => {
     const q = new URLSearchParams({ rpcids: id, 'source-path': '/app', bl: w[CFG.TOKENS.bl], 'f.sid': w[CFG.TOKENS.sid], hl: 'zh-TW', _reqid: String(Math.floor(Math.random() * 900000) + 100000), rt: 'c' });
     const body = new URLSearchParams({ 'f.req': JSON.stringify([[[id, JSON.stringify(payload), null, 'generic']]]), at: w[CFG.TOKENS.at] });
     const r = await fetch(CFG.ENDPOINT + '?' + q, { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' } });
-    if (r.status === 429 || r.status >= 500) { log && log.push(`${r.status} 等待重試 ${id}`); await sleep(15000 * (i + 1)); continue; }
-    if (r.status >= 400) throw new Error(`${id} 回 HTTP ${r.status}（可能改版或登入失效）`);
+    if (r.status === 429 || r.status >= 500) { log && log.push(`${r.status} retrying ${id}`); await sleep(15000 * (i + 1)); continue; }
+    if (r.status >= 400) throw new Error(`${id} answered HTTP ${r.status} (site change, or sign-in expired)`);
     const t = await r.text();
     for (const line of t.split('\n')) { if (!line.startsWith('[["wrb.fr"')) continue; const hit = JSON.parse(line).find(x => x[0] === 'wrb.fr' && x[1] === id); if (hit) return hit[2] ? JSON.parse(hit[2]) : null; }
     await sleep(5000 * (i + 1));
   }
-  throw new Error('重試用完 ' + id + '（回應裡找不到這個代號，可能改版）');
+  throw new Error('retries used up: ' + id + ' (not found in the response; site change?)');
 };
 
 // Canvas 的 HTML 在頁面裡先轉成純文字（DOMParser 被 TrustedTypes 擋，所以用 regex）
@@ -106,42 +106,42 @@ window.__gemSelfTest = async () => {
   const out = () => ({ ok: checks.every(c => c.ok), version: VERSION, checks, sample });
   let sample = null;
   const w = W(); const miss = Object.entries(CFG.TOKENS).filter(([, k]) => !w[k]).map(([n, k]) => `${n}=${k}`);
-  if (!add('1 登入憑證變數', !miss.length, miss.length ? `找不到 ${miss.join(', ')}（沒登入，或 Google 換了變數名稱）` : '三個都在')) return out();
+  if (!add('1 sign-in variables', !miss.length, miss.length ? `missing ${miss.join(', ')} (not signed in, or Google renamed them)` : 'all three found')) return out();
   let items = [];
   try { for (const [, f] of CFG.LIST_MODES) { items = CFG.list.items(await rpc(CFG.LIST_RPC, CFG.listPayload(null, f))); if (items.length) break; } }
-  catch (e) { add('2 清單 RPC 有回應', false, e.message); return out(); }
-  if (!add('2 清單第一頁有資料', items.length > 0, `${items.length} 篇`)) return out();
+  catch (e) { add('2 list RPC answers', false, e.message); return out(); }
+  if (!add('2 first list page has chats', items.length > 0, `${items.length} chats`)) return out();
   const head = items.slice(0, 5);
   const badId = head.filter(c => !CFG.ID_RE.test(String(CFG.list.id(c))));
-  add('3 對話 ID 格式', !badId.length, badId.length ? `不符合 c_+16 碼：${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `例：${CFG.list.id(head[0])}`);
+  add('3 chat ID format', !badId.length, badId.length ? `not c_ + 16 hex digits: ${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `e.g. ${CFG.list.id(head[0])}`);
   const badTitle = head.filter(c => typeof CFG.list.title(c) !== 'string');
-  add('4 標題是文字', !badTitle.length, badTitle.length ? '標題欄位不是文字' : `例：${CFG.list.title(head[0])}`);
+  add('4 title is text', !badTitle.length, badTitle.length ? 'the title field is not text' : `e.g. ${CFG.list.title(head[0])}`);
   const badTs = head.filter(c => !okSec((CFG.list.ts(c) || [])[0]));
-  add('5 時間在合理範圍', !badTs.length, badTs.length ? `時間欄位異常：${JSON.stringify(CFG.list.ts(badTs[0])).slice(0, 80)}` : new Date(ms(CFG.list.ts(head[0]))).toISOString());
+  add('5 time is plausible', !badTs.length, badTs.length ? `unexpected time field: ${JSON.stringify(CFG.list.ts(badTs[0])).slice(0, 80)}` : new Date(ms(CFG.list.ts(head[0]))).toISOString());
   if (badId.length) return out();
   // 讀一篇：前幾篇（不在 Gemini 原生筆記本的）逐篇試，找到 1 篇「有回合、有使用者文字、有回答、時間合理」就算過。
   // 最新一篇可能剛好是空白或只傳圖片（實測 746 篇裡有 7 篇沒有使用者文字），只看 1 篇會誤判停機。
   const pool = items.filter(c => CFG.ID_RE.test(String(CFG.list.id(c))) && !String(CFG.list.gem(c) || '').startsWith('notebooks/')).slice(0, CFG.PROBE_CHATS);
   const tried = []; const an = newAn(); let good = null;
   for (const c of pool) {
-    let x; try { x = await readAll(CFG.list.id(c)); } catch (e) { tried.push(`${CFG.list.title(c)}：${e.message}`); continue; }
+    let x; try { x = await readAll(CFG.list.id(c)); } catch (e) { tried.push(`${CFG.list.title(c)}: ${e.message}`); continue; }
     an.turns += x.an.turns; an.chosenMiss += x.an.chosenMiss; an.marks += x.an.marks; an.canvasMiss += x.an.canvasMiss;
     const t = x.turns; const why = [];
-    if (!t.length) why.push('0 回合'); if (!t.some(z => (z.user || '').trim())) why.push('沒有使用者文字');
-    if (!t.some(z => (z.reply || '').trim() || z.canv.length)) why.push('沒有回答文字');
-    if (!(t.every(z => z.time == null || okSec(z.time)) && t.some(z => okSec(z.time)))) why.push('回合時間不合理');
-    tried.push(`${CFG.list.title(c)}：${why.length ? why.join('、') : 'OK'}`);
+    if (!t.length) why.push('0 turns'); if (!t.some(z => (z.user || '').trim())) why.push('no user text');
+    if (!t.some(z => (z.reply || '').trim() || z.canv.length)) why.push('no reply text');
+    if (!(t.every(z => z.time == null || okSec(z.time)) && t.some(z => okSec(z.time)))) why.push('implausible turn times');
+    tried.push(`${CFG.list.title(c)}: ${why.length ? why.join(', ') : 'OK'}`);
     if (!why.length) { good = { c, t }; break; }
   }
-  add('6–9 讀一篇有完整問答', !!good, `試了 ${tried.length} 篇｜${tried.join('｜')}`.slice(0, 400));
+  add('6-9 one chat reads back complete', !!good, `tried ${tried.length}: ${tried.join(' | ')}`.slice(0, 400));
   if (good) {
     const first = good.t.find(z => (z.user || '').trim()) || {}; const rep = good.t.find(z => (z.reply || '').trim()) || {};
     sample = { id: CFG.list.id(good.c), title: CFG.list.title(good.c), turns: good.t.length, first_user: (first.user || '').slice(0, 80), reply_head: (rep.reply || '').slice(0, 120) };
   }
   // 10：畫面上那個回答的指標 t[3][3] 要對得到候選清單（實測 416/416 回合都對得到）。對不到時程式會默默退回第一個候選。
-  add('10 回答指標 t[3][3]', an.turns > 0 && an.chosenMiss === 0, an.turns ? `${an.turns - an.chosenMiss}/${an.turns} 回合對得到` : '沒有可驗的回合');
+  add('10 shown-reply pointer t[3][3]', an.turns > 0 && an.chosenMiss === 0, an.turns ? `${an.turns - an.chosenMiss}/${an.turns} turns match` : 'no turns to check');
   // 11：回答裡有 Canvas 標記，c[30] 就不能是空的（實測 22/22 對得上）。試讀的幾篇剛好沒有 Canvas 時略過，正式跑時再驗。
-  add('11 Canvas 欄位 c[30]', an.canvasMiss === 0, an.marks ? `${an.marks - an.canvasMiss}/${an.marks} 個 Canvas 抓得到內容` : '試讀的幾篇沒有 Canvas，略過；正式跑時再驗');
+  add('11 Canvas field c[30]', an.canvasMiss === 0, an.marks ? `${an.marks - an.canvasMiss}/${an.marks} Canvas documents readable` : 'no Canvas in the chats tried; checked again during the run');
   return out();
 };
 
@@ -151,7 +151,7 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
   try {
     S.status = 'selftest';
     S.selftest = await window.__gemSelfTest();
-    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__gem.selftest，照 references/sources.md「網頁改版時」處理）'; return; }
+    if (!S.selftest.ok) { S.status = 'error: self-test failed, stopped (see window.__gem.selftest and "When the site changes" in references/sources.md)'; return; }
     if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
     S.status = 'running';
     const list = new Map();
@@ -168,15 +168,15 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
     S.listPasses.push(list.size); S.known_missing = [...knownIds].filter(i => !list.has(i)).length;
     if (list.size === before && covered >= CFG.KNOWN_COVER) break;   // 不再變多、已知的也都在：清單完整
     }
-    if (knownIds.size && S.known_missing > knownIds.size * (1 - CFG.KNOWN_COVER)) S.log.push(`清單翻了 ${S.listPasses.length} 輪，仍有 ${S.known_missing} 篇已上傳的對話不在清單裡（可能已被刪除，或清單還沒翻完整）`);
+    if (knownIds.size && S.known_missing > knownIds.size * (1 - CFG.KNOWN_COVER)) S.log.push(`after ${S.listPasses.length} passes, ${S.known_missing} uploaded chats are still not in the list (deleted, or the list is incomplete)`);
     S.total = list.size;
     const known = {}; for (const [snap, ids] of Object.entries(KNOWN)) ids.split(' ').filter(Boolean).forEach(i => known[i] = Date.parse(snap));
     S.known = Object.keys(known).length;
     // 清單篇數防呆：比已上傳的少一半以上，或時間欄位算不出來，就停
-    if (S.total === 0) { S.status = 'error: 清單抓到 0 篇，停止（可能改版）'; return; }
-    if (S.known && S.total < S.known * CFG.MIN_RATIO) { S.status = `error: 清單只有 ${S.total} 篇，已上傳過 ${S.known} 篇，少太多，停止（可能改版或清單沒抓完）`; return; }
+    if (S.total === 0) { S.status = 'error: the chat list is empty, stopped (site change?)'; return; }
+    if (S.known && S.total < S.known * CFG.MIN_RATIO) { S.status = `error: the list has only ${S.total} chats but ${S.known} were uploaded before; far too few, stopped (site change, or an incomplete list)`; return; }
     const badTs = [...list.values()].filter(c => Number.isNaN(ms(c.ts))).length;
-    if (badTs > list.size * 0.05) { S.status = `error: ${badTs} 篇的時間欄位讀不出來，停止（可能改版）`; return; }
+    if (badTs > list.size * 0.05) { S.status = `error: the time field of ${badTs} chats is unreadable, stopped (site change?)`; return; }
     const saved = {}; (await idbAll()).forEach(x => saved[x.id] = ms(x.ts));
     let todo = [...list.values()].filter(c => !(c.id in known) || ms(c.ts) > known[c.id]);
     S.skipped_notebook = todo.filter(c => String(c.gem || '').startsWith('notebooks/')).map(c => c.title);   // 已在 Gemini 筆記本裡：原生同步，不重複
@@ -190,17 +190,17 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
       let x = await readAll(c.id, S.log);
       if (!hasText(x.turns) || x.an.canvasMiss) { await sleep(4000); x = await readAll(c.id, S.log); }   // 空的或 Canvas 對不上：重讀一次
       const A = S.anomaly; A.turns += x.an.turns; A.chosenMiss += x.an.chosenMiss; A.marks += x.an.marks; A.canvasMiss += x.an.canvasMiss;
-      if (!x.turns.length) S.failed.push([c.id, c.title, '讀不到任何內容']);
-      else if (!hasText(x.turns)) S.failed.push([c.id, c.title, `${x.turns.length} 回合但文字全空（可能改版）`]);
-      else if (x.an.canvasMiss) { A.canvasMissChats.push(c.title); S.failed.push([c.id, c.title, `[改版?] 回答提到 ${x.an.marks} 個 Canvas，其中 ${x.an.canvasMiss} 個抓不到內容`]); }
+      if (!x.turns.length) S.failed.push([c.id, c.title, 'nothing readable']);
+      else if (!hasText(x.turns)) S.failed.push([c.id, c.title, `${x.turns.length} turns but no text at all (site change?)`]);
+      else if (x.an.canvasMiss) { A.canvasMissChats.push(c.title); S.failed.push([c.id, c.title, `[site change?] the replies mention ${x.an.marks} Canvas documents, ${x.an.canvasMiss} of them unreadable`]); }
       else await idbPut({ ...c, more: x.more, turns: x.turns });
     } catch (e) { S.failed.push([c.id, c.title, e.message]); } S.done++; await sleep(800); } };
     await Promise.all([worker(), worker()]);   // 兩條同時讀，實測 0 次 429
     // 失敗太多也算異常：超過 1/5 就標示出來，不要當成正常完成
     const A = S.anomaly;
-    if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length}/${todo.length} 篇失敗，比例過高（可能改版），先別上傳`;
-    else if (A.turns && A.chosenMiss > A.turns * 0.05) S.status = `error: ${A.chosenMiss}/${A.turns} 回合對不到畫面上那個回答（t[3][3] 可能改版），先別上傳`;
-    else if (A.canvasMissChats.length) S.status = `error: ${A.canvasMissChats.length} 篇的 Canvas 抓不到內容（c[30] 可能改版），先別上傳；看 failed 裡標 [改版?] 的`;
+    if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length} of ${todo.length} chats failed, too many (site change?); do not upload yet`;
+    else if (A.turns && A.chosenMiss > A.turns * 0.05) S.status = `error: ${A.chosenMiss} of ${A.turns} turns do not match the shown reply (t[3][3] changed?); do not upload yet`;
+    else if (A.canvasMissChats.length) S.status = `error: the Canvas of ${A.canvasMissChats.length} chats is unreadable (c[30] changed?); do not upload yet; see [site change?] in failed`;
     else S.status = 'done';
   } catch (e) { S.status = 'error: ' + e.message; }
 })();
@@ -231,7 +231,7 @@ window.__gemDownload = async () => {
 // AUTO_DOWNLOAD：等跑完（done，或 ChatGPT 限流暫停 paused）就自己下載；error 一律不下載（鐵則：寧可停下）
 if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
   while (!/^(done|error|paused)/.test(String(window.__gem.status))) await new Promise(r => setTimeout(r, 3000));
-  if (/^(done|paused)/.test(window.__gem.status)) { window.__gem.downloaded = await window.__gemDownload(); console.log('[sync] 已下載', window.__gem.downloaded); }
-  else console.warn('[sync] 沒有下載：', window.__gem.status);
+  if (/^(done|paused)/.test(window.__gem.status)) { window.__gem.downloaded = await window.__gemDownload(); console.log('[sync] downloaded', window.__gem.downloaded); }
+  else console.warn('[sync] NOT downloaded:', window.__gem.status);
 })();
-'started v' + VERSION + ': 先自我檢查，再輪詢 window.__gem.status / done / todo.length / failed / selftest';
+'started v' + VERSION + ': self-test first, then poll window.__gem.status / done / todo.length / failed / selftest';

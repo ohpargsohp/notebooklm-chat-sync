@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fake-nlm"
+version = "0.0.1"
+description = "Test stand-in for the nlm command. Keeps notebooks in a JSON file; talks to nobody."
+
+[project.scripts]
+fake-nlm = "fake_nlm:main"
+
+[tool.setuptools]
+py-modules = ["fake_nlm"]

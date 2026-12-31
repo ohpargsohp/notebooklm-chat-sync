@@ -1,4 +1,4 @@
-"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.3
+"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.4
   import <zip|folder|json> [--root DIR]  official export (conversations.json / conversations-NNN.json)
                                          or the output of chatgpt_snippet.js
                                          -> <root>/exports/chatgpt_YYYYMMDD.json  (same shape as the Claude export)
@@ -11,7 +11,8 @@ import json, os, re, sys, zipfile, datetime, glob, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.3"
+VERSION = "1.4"
+T, head = cs.T, cs.head   # the words written into sources, in the user's language (claude_sync.lang)
 PREFIX = "gpt-"
 CONV_FILE_RE = re.compile(r"(^|[\\/])conversations(-\d+)?\.json$")
 SKIP_TYPES = {"thoughts", "reasoning_recap", "user_editable_context", "model_editable_context",
@@ -73,12 +74,12 @@ def msg_text(m):
         t = c.get("text") or ""
         return f"```{c.get('language') or ''}\n{t}\n```" if t.strip() else ""
     if ct == "tether_quote":
-        return f"> 引用：{c.get('title', '')} {c.get('url', '')}\n> {c.get('text', '')}"
+        return T("> 引用：{} {}\n> {}", c.get("title", ""), c.get("url", ""), c.get("text", ""))
     out = []
     for p in c.get("parts") or []:
         if isinstance(p, str): out.append(p)
         elif isinstance(p, dict):
-            if "image" in str(p.get("content_type", "")): out.append("【圖片（未匯入）】")
+            if "image" in str(p.get("content_type", "")): out.append(T("【圖片（未匯入）】"))
             elif isinstance(p.get("text"), str): out.append(p["text"])
     if not out and isinstance(c.get("text"), str): out.append(c["text"])
     return "\n".join(x for x in out if x.strip())
@@ -94,22 +95,22 @@ def canvas_text(m):
     except Exception: return ""
     if not isinstance(d, dict): return ""
     body = d.get("content") or "\n".join(u.get("replacement", "") for u in d.get("updates", []) if isinstance(u, dict))
-    return f"【Canvas：{d.get('name') or '未命名'}】\n{body}" if body else ""
+    return T("【Canvas：{}】", d.get("name") or T("未命名")) + "\n" + body if body else ""
 
 def project_of(c):
     if c.get("_project_name"): return c["_project_name"]
     g = c.get("gizmo_id") or ""
-    if g.startswith("g-p-"): return f"ChatGPT 專案（{g[:14]}）"
-    if g: return f"自訂 GPT（{g[:14]}）"
-    return "無專案"
+    if g.startswith("g-p-"): return T("ChatGPT 專案（{}）", g[:14])
+    if g: return T("自訂 GPT（{}）", g[:14])
+    return T("無專案")
 
 def convert(c):
     cid = c.get("conversation_id") or c.get("id")
-    title = (c.get("title") or "").strip() or "（未命名對話）"
+    title = (c.get("title") or "").strip() or T("（未命名對話）")
     upd = iso(c.get("update_time") or c.get("create_time"))
     proj = project_of(c)
-    t = (f"# 【ChatGPT】{title}\n- 來源：ChatGPT\n- 專案：{proj}\n- 最後更新：{upd[:10]}\n"
-         f"- 連結：https://chatgpt.com/c/{cid}\n")
+    t = (f"# 【ChatGPT】{title}\n" + head("來源", "ChatGPT") + head("專案", proj) + head("最後更新", upd[:10])
+         + head("連結", f"https://chatgpt.com/c/{cid}"))
     n = 0
     for m in branch(c):
         role = (m.get("author") or {}).get("role")
@@ -119,10 +120,10 @@ def convert(c):
         if role == "assistant" and rcpt.startswith("canmore."): txt = canvas_text(m)
         elif role in ("user", "assistant") and rcpt == "all": txt = clean_markup(msg_text(m)) if role == "assistant" else msg_text(m)
         else: continue
-        att = "\n".join(f"【附件：{a.get('name', '')}（檔案內容不在 ChatGPT 匯出裡）】" for a in meta.get("attachments") or [])
+        att = "\n".join(T("【附件：{}（檔案內容不在 ChatGPT 匯出裡）】", a.get("name", "")) for a in meta.get("attachments") or [])
         if not txt and not att: continue
         n += 1
-        t += f"\n## {'🙋 使用者' if role == 'user' else '🤖 ChatGPT'}\n" + (att + "\n" if att else "") + f"{txt}\n"
+        t += f"\n## {T('🙋 使用者') if role == 'user' else '🤖 ChatGPT'}\n" + (att + "\n" if att else "") + f"{txt}\n"
     return {"id": PREFIX + cid, "name": "【GPT】" + title, "updated_at": upd, "project": proj, "msgs": n, "text": t}
 
 def do_import(src, root):

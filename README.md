@@ -4,7 +4,8 @@
 
 **Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.1.6-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.2.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -25,7 +26,7 @@ Your AI conversations are spread across three apps, and none of them can search 
 
 | Feature | What you get |
 | :--- | :--- |
-| **Three AIs, one knowledge base** | Claude, ChatGPT and Gemini (including Gemini Canvas) go into topic notebooks — shared across AIs or kept separate, with your own category names in any language. |
+| **Three AIs, one knowledge base** | Claude, ChatGPT and Gemini (including Gemini Canvas) go into topic notebooks — shared across AIs or kept separate, with your own category names in any language. The review sheet and source labels come in English and Traditional Chinese. |
 | **Incremental, never duplicated** | Every chat is tracked by its ID in a local ledger. Later runs upload only new chats; a chat you continued replaces its old copy instead of adding a second one. |
 | **AI proposes, you decide** | The agent suggests a topic for every new chat in `review.xlsx`. Nothing is uploaded until you confirm or edit the sheet. |
 | **Clean sources** | Strips hidden web-UI markup and invisible citation characters, blocks dirty uploads with a built-in linter, and flags the same chat imported from two AIs. |
@@ -58,20 +59,21 @@ Support is reported honestly, per platform and per source:
 | Agent | Claude | ChatGPT | Gemini | Notes |
 | :--- | :---: | :---: | :---: | :--- |
 | **Claude Desktop** (Windows) | ✅ | ✅ | ✅ | Install `nlm` from a normal terminal on Windows (Claude Desktop is an MSIX app) |
-| **Google Antigravity** (Windows) | ✅ | ⚪ | 🟡 | Gemini fetch verified, Gemini upload not yet. Background jobs do not outlive the command there, so uploads run in the foreground |
+| **Google Antigravity** (Windows) | ✅ | 🟡 | ✅ | In regular use. Chrome DevTools MCP opens a sync-only Chrome by itself; uploads run in the foreground. ChatGPT: new chats uploaded, replacing a continued chat not yet seen |
 | **Claude Code** | ⚪ | ⚪ | ⚪ | Same workflow as other local agents |
 | **ChatGPT desktop (Work, local mode)** | ⚪ | ⚪ | ⚪ | Local mode only |
 | **Codex CLI · Cursor · Gemini CLI** | ⚪ | ⚪ | ⚪ | Any tool that reads the Agent Skills format |
 
-All verification so far ran on **Windows**. macOS and Linux are handled in the code (paths, `caffeinate`, `systemd-inhibit`) but have not been run on real machines. Dates and details: [`testing.md`](skills/notebooklm-chat-sync/references/testing.md).
+Real-account use so far has been on **Windows**. The scripts are also tested automatically on **Windows, macOS and Linux** for every change, with a stand-in for NotebookLM; on macOS and Linux nobody has reported a full run on a real account yet. Dates and details: [`testing.md`](skills/notebooklm-chat-sync/references/testing.md).
 
 ## Install
 
-**You need:** Python 3.10+ · Chrome or Edge signed in to the chat sites you want to sync · [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) (`nlm`), which your agent offers to install if it is missing:
+**You need** Python 3.10+, and Chrome or Edge signed in to the chat sites you want to sync. Your agent checks for the rest and asks before installing it:
 
-```bash
-uv tool install --python 3.12 notebooklm-mcp-cli
-```
+| Tool | For | Install by hand |
+| :--- | :--- | :--- |
+| [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) (`nlm`) | Uploading to NotebookLM | `uv tool install --python 3.12 notebooklm-mcp-cli`, then `nlm login` to sign in with your Google account |
+| `openpyxl` | The review spreadsheet | `python -m pip install --user openpyxl` |
 
 Then add the skill to your agent:
 
@@ -85,7 +87,9 @@ Then add the skill to your agent:
 
 Check that it worked by asking your agent *"List the skills you can use"*. Full guide: [`INSTALL.md`](skills/notebooklm-chat-sync/INSTALL.md) · [繁體中文](skills/notebooklm-chat-sync/INSTALL-TW.md).
 
-> **Windows + Claude Desktop:** run the `uv tool install` line yourself in a normal PowerShell window. Anything Claude Desktop installs under `AppData` is visible only inside Claude; installed from a normal terminal, `nlm` works for every agent on the computer.
+**Updating:** install again the same way, then tell your agent *"Check that the sync scripts are up to date"*. Your ledger and settings are kept.
+
+> **Windows + Claude Desktop:** run the `uv tool install` command yourself in a normal PowerShell window. Anything Claude Desktop installs under `AppData` is visible only inside Claude; installed from a normal terminal, `nlm` works for every agent on the computer.
 
 ## Usage
 
@@ -150,6 +154,15 @@ skills/notebooklm-chat-sync/
     ├── collect_chunks.py         reassembles chunked data (Claude Desktop)
     └── build_review_xlsx.py      the review spreadsheet
 assets/                           README images; sources in assets/src/
+tests/                            automatic tests; tests/fake_nlm stands in for NotebookLM
+```
+
+Run the tests (no account needed, nothing leaves your computer):
+
+```bash
+python -m pip install ./tests/fake_nlm openpyxl
+python -m unittest discover -s tests
+node --test tests/snippets.test.js
 ```
 
 The README images are generated from code with sample data, so they can be redrawn after any change:

@@ -1,0 +1,244 @@
+"""End-to-end tests of the scripts, as a new user's agent would run them. NotebookLM is replaced by tests/fake_nlm.
+
+Setup:  python -m pip install ./tests/fake_nlm openpyxl      Run:  python -m unittest discover -s tests -v
+"""
+import json, os, re, shutil, subprocess, sys, tempfile, time, unittest, uuid, zipfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILL = os.path.join(REPO, "skills", "notebooklm-chat-sync")
+SCRIPTS = os.path.join(SKILL, "scripts")
+FAKE = shutil.which("fake-nlm") or shutil.which("fake-nlm", path=os.path.dirname(sys.executable))
+
+
+def read(p):
+    with open(p, encoding="utf-8-sig") as fh: return fh.read()
+def load(p): return json.loads(read(p))
+def dump(x, p):
+    with open(p, "w", encoding="utf-8") as fh: json.dump(x, fh, ensure_ascii=False)
+
+
+class Case(unittest.TestCase):
+    LANG = "en"
+
+    def setUp(self):
+        if not FAKE: self.fail("fake-nlm is not installed: python -m pip install ./tests/fake_nlm")
+        self.tmp = tempfile.mkdtemp(prefix="ncs 測試 ")          # a space and non-ASCII characters on purpose
+        self.root = os.path.join(self.tmp, "Data", "Claude")
+        self.db = os.path.join(self.tmp, "nlm.json")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def run_(self, script, *args, fail="", ok=True, where=None, **env):
+        e = dict(os.environ, NLM_EXE=FAKE, FAKE_NLM_DB=self.db, FAKE_NLM_FAIL=fail, CLAUDE_SYNC_RETRY_WAIT="0",
+                 CLAUDE_SYNC_ROOT=self.root, PYTHONDONTWRITEBYTECODE="1", **env)
+        p = subprocess.run([sys.executable, os.path.join(where or os.path.join(self.root, "sync"), script), *args],
+                           capture_output=True, text=True, encoding="utf-8", env=e, timeout=180)
+        out = p.stdout + p.stderr
+        self.assertNotIn("Traceback", out)
+        if ok is not None: self.assertEqual(p.returncode == 0, ok, out)
+        return out
+
+    def init(self, *a, **k): return self.run_("claude_sync.py", "init", "--root", self.root, "--lang", self.LANG, *a, where=SCRIPTS, **k)
+    def sync(self, *a, **k): return self.run_("claude_sync.py", *a, **k)
+    def ledger(self): return {e["id"]: e for e in load(os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json"))["conversations"]}
+    def notebooks(self): return {v["title"]: v["sources"] for v in load(self.db).values()}
+
+    # ---- sample exports, one per AI ----
+    def claude_zip(self, names=("Terraform state", "Trip ideas", "Long chat")):
+        d = [{"uuid": str(uuid.uuid5(uuid.NAMESPACE_DNS, n)), "name": n, "updated_at": f"2026-12-0{i + 1}T10:00:00.123456+00:00", "chat_messages": [
+              {"sender": "human", "text": "hello " + n, "created_at": "1"},
+              {"sender": "assistant", "text": "x" * 900000 if n == "Long chat" else "reply", "created_at": "2"}]} for i, n in enumerate(names)]
+        p = os.path.join(self.tmp, "claude.zip")
+        with zipfile.ZipFile(p, "w") as z: z.writestr("conversations.json", json.dumps(d))
+        return p
+    def chatgpt_zip(self, n=4):
+        d = [{"conversation_id": str(uuid.uuid5(uuid.NAMESPACE_URL, str(i))), "title": f"GPT chat {i}", "update_time": 1765000000 + i, "current_node": "2", "mapping": {
+              "1": {"parent": None, "message": {"author": {"role": "user"}, "content": {"content_type": "text", "parts": [f"q{i}"]}}},
+              "2": {"parent": "1", "message": {"author": {"role": "assistant"}, "content": {"content_type": "text", "parts": [f"a{i}"]}}}}} for i in range(n)]
+        p = os.path.join(self.tmp, "gpt.zip")
+        with zipfile.ZipFile(p, "w") as z: z.writestr("conversations-000.json", json.dumps(d))
+        return p
+    def gemini_json(self, n=4):
+        p = os.path.join(self.tmp, "gem.json")
+        dump({"data": [{"id": f"c_{i:016x}", "title": f"Gem {i}", "ts": [1765000000 + i, 0], "turns": [{"user": f"q{i}", "reply": f"a{i}", "time": 1765000000}]} for i in range(n)]}, p)
+        return p
+    def imported(self, source):
+        script, args = {"claude": ("claude_sync.py", ("import-official", self.claude_zip())), "chatgpt": ("chatgpt_sync.py", ("import", self.chatgpt_zip())),
+                        "gemini": ("gemini_sync.py", ("import", self.gemini_json()))}[source]
+        return re.search(r"^NEXT .* plan (.+\.json)$", self.run_(script, *args), re.M).group(1)
+    def assigned(self, export, notebook="AI｜Programming & tech"):
+        self.sync("plan", export); c = os.path.join(self.tmp, "c.json"); dump({x["id"]: notebook for x in load(export)}, c)
+        self.sync("assign", export[:-5] + ".assign.json", c, "--create")
+        return export[:-5] + ".assign.json"
+    def uploaded(self, source):
+        e = self.imported(source); a = self.assigned(e); self.sync("upload", e, a); return e, a
+
+
+class NewUser(Case):
+    def test_every_source_from_import_to_replacement(self):
+        self.assertIn("ledger exists: True", self.init())
+        for source, n in (("claude", 3), ("chatgpt", 4), ("gemini", 4)):
+            with self.subTest(source):
+                e = self.imported(source); self.assertIn("LINT OK", self.sync("lint", e)); a = self.assigned(e)
+                self.assertIn("LIMIT 2 reached", self.sync("upload", e, a, "--limit", "2"))
+                self.assertIn(f"new {n - 2} | replaced 0 | empty 0 | failed 0", self.sync("upload", e, a))
+                self.assertIn(f"'UNCHANGED': {n}", self.sync("plan", e))
+                X = load(e); X[0]["updated_at"] = "2026-12-30T00:00:00.000000Z"; X[0]["text"] += "\nmore"; dump(X, e)   # the user continued one chat
+                self.assertIn("'CHANGED': 1", self.sync("plan", e)); self.assertIn("replaced 1", self.sync("upload", e, a))
+                before = sum(map(len, self.notebooks().values()))
+                self.assertIn("DRY RUN", self.sync("delete-pending")); self.assertEqual(before, sum(map(len, self.notebooks().values())))
+                self.sync("delete-pending", "--yes"); self.assertLess(sum(map(len, self.notebooks().values())), before)
+        self.assertEqual(len(self.notebooks()["AI｜Programming & tech"]), 2 + 3 + 4 + 4)   # the long chat is split into 3 parts
+
+    def test_background_upload(self):
+        self.init(); e = self.imported("gemini"); a = self.assigned(e); self.sync("bg", "upload", e, a, "--name", "t")
+        for _ in range(60):
+            st = self.sync("bg-status", "t")
+            if '"state": "done"' in st: break
+            time.sleep(0.5)
+        self.assertIn('"state": "done"', st); self.assertEqual(len(self.ledger()), 4)
+
+    def test_doctor(self):
+        d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
+        self.assertEqual((d["nlm_version"], d["installed_scripts"]["state"]), ("0.21.5", "missing")); self.assertIn("init", d["fix_scripts"])
+        self.init(); d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
+        self.assertEqual((d["installed_scripts"]["state"], d["ledger_entries"], d["language"]), ("same", 0, "en")); self.assertNotIn("fix_scripts", d)
+        self.assertIn("fix_auth", json.loads(self.run_("claude_sync.py", "doctor", fail="auth")))
+
+    def test_not_signed_in_never_creates_an_empty_ledger(self):
+        self.assertIn("no ledger was created", self.init(fail="auth"))
+
+
+class Updates(Case):
+    def test_a_change_in_only_a_browser_script_is_noticed(self):
+        self.init(); p = os.path.join(self.root, "sync", "gemini_snippet.js"); s = read(p)
+        with open(p, "w", encoding="utf-8", newline="\r\n") as fh: fh.write(s)                      # Windows line endings alone are no difference
+        doc = lambda: json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
+        self.assertEqual(doc()["installed_scripts"]["state"], "same")
+        with open(p, "a", encoding="utf-8") as fh: fh.write("// old version\n")
+        d = doc(); self.assertEqual((d["installed_scripts"]["state"], d["installed_scripts"]["different"]), ("outdated", ["gemini_snippet.js"]))
+        self.assertIn("COPIED", self.init()); self.assertEqual(doc()["installed_scripts"]["state"], "same")
+
+    def test_an_old_skill_copy_cannot_downgrade(self):
+        self.init(); p = os.path.join(self.root, "sync", "claude_sync.py")
+        with open(p, encoding="utf-8") as fh: s = fh.read()
+        newer = re.sub(r'^SKILL_VERSION = "[^"]+"', 'SKILL_VERSION = "99.0.0"', s, flags=re.M)
+        with open(p, "w", encoding="utf-8") as fh: fh.write(newer)
+        self.assertIn("KEPT the scripts", self.init()); self.assertIn("99.0.0", read(p))
+        self.assertIn("newer than this skill", json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))["warn_scripts"])
+        self.assertIn("COPIED", self.init("--force")); self.assertNotIn("99.0.0", read(p))
+
+
+class Failures(Case):
+    def test_rebuild_never_saves_a_partial_ledger(self):
+        self.init(); self.uploaded("gemini"); before = self.ledger()
+        for fail in ("list:AI｜Programming & tech", "content:Gem 0"):
+            with self.subTest(fail):
+                out = self.sync("rebuild-ledger", "--force", fail=fail, ok=False)
+                self.assertIn("nothing saved", out); self.assertEqual(self.ledger(), before)
+        self.assertIn("UNREADABLE 1", self.sync("rebuild-ledger", "--force", "--allow-unreadable", fail="content:Gem 0")); self.assertEqual(len(self.ledger()), 3)
+        self.sync("rebuild-ledger", "--force"); self.assertEqual(set(self.ledger()), set(before))
+
+    def test_rebuild_finds_split_chats(self):
+        self.init(); e, _ = self.uploaded("claude"); self.sync("rebuild-ledger", "--force")
+        self.assertEqual(sorted(len(x["sources"]) for x in self.ledger().values()), [1, 1, 3]); self.assertIn("'UNCHANGED': 3", self.sync("plan", e))
+
+    def test_failed_upload_is_reported_and_retried_without_duplicates(self):
+        self.init(); e = self.imported("chatgpt"); a = self.assigned(e)
+        self.assertIn("failed 1", self.sync("upload", e, a, fail="add:GPT chat 1", ok=False))
+        self.assertIn("new 1 | replaced 0 | empty 0 | failed 0", self.sync("upload", e, a))
+        self.assertEqual(len(self.notebooks()["AI｜Programming & tech"]), 4)
+
+    def test_deleting_needs_yes(self):
+        self.init(); e, a = self.uploaded("gemini"); self.assertIn("STOP", self.sync("upload", e, a, "--delete-old", ok=False))
+
+
+class ReviewSheet(Case):
+    def sheet(self, X, C):
+        self.init(); e, c, o = (os.path.join(self.tmp, n) for n in ("e.json", "c.json", "r.xlsx")); dump(X, e); dump(C, c)
+        self.run_("build_review_xlsx.py", e, c, o); return o, c
+
+    def test_odd_titles_stay_text(self):
+        from openpyxl import load_workbook
+        titles = ['=HYPERLINK("http://x","click")', "=1+1", "bell\x07 and null\x00", "+1 plan", "normal"]
+        o, _ = self.sheet([{"id": f"i{n}", "name": t, "text": f"# t\n## 🙋 User\n{t}\n"} for n, t in enumerate(titles)], {f"i{n}": "AI｜Tech" for n in range(5)})
+        cells = [c for r in load_workbook(o)["Details"].iter_rows(min_row=2) for c in r]
+        self.assertEqual([c.value for c in cells if c.data_type == "f"], []); self.assertIn("=1+1", [c.value for c in cells])
+
+    def test_changes_are_read_back(self):
+        from openpyxl import load_workbook
+        o, c = self.sheet([{"id": "gem-c_1", "name": "a", "text": ""}, {"id": "gem-c_2", "name": "b", "text": ""}], {"gem-c_1": "AI｜A", "gem-c_2": "SKIP"})
+        wb = load_workbook(o); ws = wb["Details"]; ws["D2"] = "AI｜B"; wb.save(o)
+        self.assertIn("READ-BACK 1 changes", self.run_("build_review_xlsx.py", "--read", o, c)); self.assertEqual(load(c)["gem-c_1"], "AI｜B")
+
+
+class Languages(Case):
+    ZH = re.compile("[\u4e00-\u9fff]")
+
+    def test_english_user_gets_no_chinese(self):
+        self.init(); pol = load(os.path.join(self.root, "sync", "policy.json"))
+        self.assertEqual(pol["language"], "en"); self.assertIsNone(self.ZH.search(json.dumps(pol["categories"], ensure_ascii=False)))
+        for s in ("claude", "chatgpt", "gemini"): self.uploaded(s)
+        for srcs in self.notebooks().values():
+            for x in srcs:
+                self.assertIsNone(self.ZH.search(x["title"] + x["content"][:2000]), x["title"])
+                later_part = re.search(r"\(part [2-9] of", x["title"])
+                self.assertIn("(continued from the previous part)" if later_part else "\n- Last updated: 202", x["content"][:2000])
+
+    def test_a_folder_made_before_4_2_stays_chinese(self):
+        self.init(); p = os.path.join(self.root, "sync", "policy.json"); d = load(p); del d["language"]; dump(d, p)
+        e, _ = self.uploaded("gemini"); t = load(e)[0]["text"]
+        for w in ("- 最後更新：2025-12-06\n", "- 連結：https://gemini.google.com/app/", "## 🙋 使用者（"): self.assertIn(w, t)
+        self.sync("rebuild-ledger", "--force"); self.assertEqual(len(self.ledger()), 4)
+
+    @unittest.skipIf(os.name == "nt", "TZ is a POSIX setting")
+    def test_gemini_times_use_the_local_time_zone(self):
+        self.init(); self.run_("gemini_sync.py", "import", self.gemini_json(1), TZ="America/New_York")
+        d = os.path.join(self.root, "exports", "gemini"); self.assertIn("User (2025-12-06 00:46)", load(os.path.join(d, os.listdir(d)[0]))[0]["text"])
+
+
+class Snippets(Case):
+    def test_known_chats_language_and_path(self):
+        self.init(); self.uploaded("gemini")
+        for s in ("claude", "chatgpt", "gemini"):
+            with self.subTest(s):
+                info = json.loads(self.sync("snippet", s, "--auto-download", "--as-function"))
+                self.assertTrue(os.path.realpath(info["source_path"]).startswith(os.path.realpath(tempfile.gettempdir())))
+                self.addCleanup(shutil.rmtree, os.path.dirname(info["source_path"]), ignore_errors=True)
+                if os.name != "nt": self.assertEqual(os.stat(os.path.dirname(info["source_path"])).st_mode & 0o077, 0)   # private to this user
+                js = read(info["source_path"]); self.assertEqual(js, read(info["function"])); self.assertIn("return 'started v'", js)
+                if s == "claude": self.assertIn("const LANG = 'en';", js)
+                if s == "gemini": self.assertEqual(info["known_conversations"], 4); self.assertIn("c_0000000000000003", js)
+
+    def test_mcp_config(self):
+        self.init(); a = json.loads(self.sync("sync-chrome", "--mcp-config"))["mcp_server"]["args"]
+        self.assertTrue(any(x.startswith("--userDataDir=") for x in a)); self.assertEqual(any("mock-keychain" in x for x in a), os.name != "nt")
+
+
+class Package(unittest.TestCase):
+    def test_versions_agree(self):
+        v = re.search(r'^SKILL_VERSION = "([^"]+)"', read(os.path.join(SCRIPTS, "claude_sync.py")), re.M).group(1)
+        self.assertEqual(v, load(os.path.join(REPO, ".claude-plugin", "plugin.json"))["version"])
+        for f in ("SKILL.md", "SKILL-TW.md"):
+            t = read(os.path.join(SKILL, f)); self.assertIn(f'version: "{v}"', t); self.assertIn(f"v{v}", t.split("\n# ", 1)[1][:120])
+        self.assertIn(f"release-v{v}-", read(os.path.join(REPO, "README.md")))
+
+    def test_script_table_matches_the_scripts(self):
+        t = read(os.path.join(SKILL, "SKILL.md"))
+        for f in os.listdir(SCRIPTS):
+            if not f.endswith((".py", ".js")): continue
+            v = re.search(r"^(?:const )?VERSION = ['\"]([\d.]+)|VERSION ([\d.]+)", read(os.path.join(SCRIPTS, f)), re.M)
+            self.assertTrue(f"| `{f}` | {v.group(1) or v.group(2)} |" in t, f"{f}: SKILL.md lists another version")
+
+    def test_every_document_has_both_languages_and_working_links(self):
+        docs = [os.path.join(d, f) for d in (SKILL, os.path.join(SKILL, "references")) for f in os.listdir(d) if f.endswith(".md")]
+        for p in docs:
+            if not p.endswith("-TW.md"):
+                tw = p[:-3] + "-TW.md"; self.assertTrue(os.path.exists(tw), tw)
+                count = lambda q: len(re.findall(r"^#+ ", re.sub(r"```.*?```", "", read(q), flags=re.S), re.M)); self.assertEqual(count(p), count(tw), p)
+        for p in docs + [os.path.join(REPO, "README.md")]:
+            for link in re.findall(r"\]\(([^)#\s]+)\)", re.sub(r"`[^`\n]*`", "", read(p))):
+                if "://" not in link: self.assertTrue(os.path.exists(os.path.join(os.path.dirname(p), link)), f"{p}: {link}")
+
+
+if __name__ == "__main__":
+    unittest.main()

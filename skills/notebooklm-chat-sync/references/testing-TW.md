@@ -12,7 +12,7 @@
 |---|---|
 | Claude 桌面版（雲端＋電腦橋接） | 作者環境（Windows）三個來源都**完整流程實測** |
 | Claude Code／Claude 本機模式 | 設計上相容（未實測）；流程同 `platform-local-TW.md` |
-| Google Antigravity（Windows） | **Claude：完整流程實測**（2026-12-14：抓取、上傳、換新版，作者的 Antigravity 執行回報，帳本也有這次上傳的紀錄）。**Gemini：部分實測**（2026-12-14：透過 Chrome DevTools MCP `--autoConnect` 抓取，自我檢查通過；那次撞到 2.5 版才修好的清單問題，而且還沒從 Antigravity 上傳過 Gemini）。**ChatGPT：設計上相容（未實測）**。另外實測過：用 `npx skills add … -g -a antigravity --copy` 安裝到 `~/.gemini/config/skills/`（新對話列得出來）；**在那裡不能用的：背景工作和 `sync-chrome` 開的 Chrome，都會在啟動它們的指令結束時被關掉**（`bg` 冒煙測試一直是 `died`，2026-12-13；`sync-chrome`，2026-12-16），所以上傳要在前景跑，同步專用 Chrome 由使用者用啟動檔開。它的內建瀏覽器不能跑自訂 JS、也沒有登入，所以抓取要用方式 A2 或 B。透過 Claude 桌面版裝的 `nlm` 在它那裡起不來，要照 `platform-claude-TW.md` 的 MSIX 做法處理 |
+| Google Antigravity（Windows） | **Claude、Gemini：完整流程實測**，日常使用中（2026-12-14 到 2026-12-31，一個真實帳號）：很多天都有上傳新對話、把續聊過的換成新版、刪掉舊版；上傳紀錄最後是失敗 0、待刪 0。**ChatGPT：部分實測**（2026-12-16：抓取、分類、上傳 4 篇新對話；還沒遇到要換新版的）。抓取用 `--autoConnect`（模式 1），2026-12-31 起用模式 3。安裝用 `npx skills add … -g -a antigravity --copy` → `~/.gemini/config/skills/` 測過。**在那裡不能用的：它的終端機啟動的東西，指令一結束就會被關掉**（`bg` 背景工作、`sync-chrome`），所以上傳在前景跑，同步專用 Chrome 由 MCP 伺服器開。它的內建瀏覽器不能跑自訂 JS、也沒有登入，所以抓取要用方式 A2 或 B |
 | ChatGPT Work 本機模式 | 設計上相容（未實測）：上傳格式、Chrome plugin 能否跑頁面 JS 都要驗；保底同上 |
 | 其他支援 Agent Skills 的工具（Codex CLI、Cursor、Gemini CLI…） | 設計上相容（未實測） |
 
@@ -35,7 +35,8 @@
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
   - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
-  - **2.9.6（2026-12-31，Linux）**：`sync-chrome --mcp-config` 會印出模式 3 的 MCP 設定（`chrome-devtools-mcp --userDataDir=<root>/chrome-sync-profile`），由 MCP 伺服器自己開同步專用 Chrome，不用再雙擊啟動檔。還沒在 Antigravity 實測：那個 Chrome 會不會在指令之間一直開著，以及各網站肯不肯在裡面登入。
+  - **v4.2.0（2026-12-31）**：`tests/` 的自動測試（假的 nlm；瀏覽器腳本對著模擬的 claude.ai 跑）每次改程式都會在 Windows、macOS、Linux 執行。涵蓋三個來源從匯入到換新版、背景上傳、英文和繁中、`rebuild-ledger` 遇到讀不到的筆記本或來源（什麼都不存）、只改瀏覽器腳本的更新、舊 skill 想蓋掉新版、上傳失敗、確認表裡的特殊標題。繁中輸出和 4.1.6 逐字相同（用自編的對話比對轉換程式）。全新安裝：在乾淨的家目錄用 `npx skills add` 裝到 Antigravity、Claude Code、Codex、Cursor、Gemini CLI 都成功；nlm 0.21.5 的指令和輸出格式對照過它的原始碼。
+  - **2.9.6（2026-12-31，Linux）**：`sync-chrome --mcp-config` 會印出模式 3 的 MCP 設定（`chrome-devtools-mcp --userDataDir=<root>/chrome-sync-profile`），由 MCP 伺服器自己開同步專用 Chrome，不用再雙擊啟動檔。同一天在 Windows 的 Antigravity 實測：Chrome 在指令之間一直開著，Claude 的登入也還在。
   - **v4.1.5（2026-12-16，Linux，Node＋假的瀏覽器 API）**：三支瀏覽器腳本各自只有一個 `const VERSION`，自我檢查結果和 `started …` 訊息都用它（之前自我檢查回報的是舊號碼：Claude 報 2.0 而不是 2.2，ChatGPT 報 1.2 而不是 1.3，Gemini 報 2.2 而不是 2.5）。三支都測過，一般區塊和 `--as-function` 兩種形式：`started v2.2／v1.3／v2.5`，自我檢查 `version` 2.2／1.3／2.5。
   - **2.9.5（2026-12-16）**：在實機 Windows 上 `sync-chrome --launcher-only` 寫出了 `start-sync-chrome.cmd`（UTF-8 字碼頁、實際的 Python 和腳本路徑、port 9223），沒有啟動 Chrome。從這個檔案開同步專用 Chrome、Antigravity 再連上它，都還沒測。更正：2026-12-13 Antigravity 的 `bg` 冒煙測試，之前只看 log 就當成通過；看工作檔才發現它沒跑完（`died`）。
   - **v4.1.3（2026-12-16，只改文件）**：支援程度改成三個等級（完整流程實測／部分實測／設計上相容），按平台和來源分開標；隱私說明改成逐步寫清楚哪些資料會離開電腦。程式沒有改。
@@ -47,7 +48,7 @@
 - **未實測（舊的）**：自動安裝指令、`import-official` 的格式、ChatGPT 官方匯出 zip、`chatgpt_snippet.js` 的休息機制在真實頁面跑、真實 Chrome 的下載。第一次用要先小量驗證。
 - **v4.0 新增（2026-12-13，Linux、用假的 nlm 和 node 模擬瀏覽器）**：`init` 把全部腳本複製過去並寫入通用 `policy.json`；`snippet` 三個來源填入的 `KNOWN` 跟各轉換器自己的 `known` 輸出一致、產生的檔通過 `node --check`；`AUTO_DOWNLOAD` 在 `done`／ChatGPT `paused-429` 時下載、`error` 時不下載（三支腳本）；`find-download` 挑最新的檔、壞掉的 JSON 會停、找不到會停；`build_review_xlsx.py --read` 讀回改成欄並留 `.bak`；`assign --create` 擋下不符合筆記本開頭的新筆記本；`delete-pending` 沒 `--yes` 只列不刪、`upload --delete-old` 沒 `--yes` 會停。
 - **2026-12-13 Windows 實機（Claude 雲端＋電腦橋接）**：`bg upload` 背景上傳 205 篇、0 失敗，`SetThreadExecutionState` 防睡眠生效；Gemini 增量 221 篇抓取（自我檢查 11 項全過、0 失敗）→ 分段回傳 12 段 → 轉換 → lint 0% → 分類 → 上傳，各筆記本來源數與預期完全一致；`nlm … --out` 寫出的 UTF-8 檔中文正確。同一天也確認：PowerShell 的 `| Out-File` 會把 Python 輸出的中文用 cp950 轉成亂碼（所以一律用 `--out`）。
-- **v4.0 未實測**：真實頁面上的自動下載、使用者自己貼 Console 的流程、Antigravity 與 ChatGPT Work 上的整套流程。
+- **還沒測的**：使用者自己貼到 Console 的流程、ChatGPT Work 的完整流程、全新電腦第一次登入 Google。
 - 重建清單的快照時間用來源開頭「最後更新」日期的 23:59:59Z。同一個 UTC 日之後又更新的，可能漏接（推論，機率低）。
 - 同一份對話也被使用者手動放進別的筆記本時，重建以 `policy.json` 的 `owned_notebook_prefixes` 開頭的筆記本為主，其他記成 duplicates，不會刪。
 - 大檔（超過約 3 MB 的 PDF）用 `nlm source add --file`，或先用 qpdf 壓縮。

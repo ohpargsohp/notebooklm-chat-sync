@@ -9,6 +9,7 @@ Syncs your Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by c
   網頁版、純聊天或雲端執行的 agent **不能用**：上傳工具和你的 Google 登入都在你的電腦上。
 - Python 3.10 以上（沒有的話 agent 會問你要不要裝）。
 - nlm（`notebooklm-mcp-cli`）：第三方的 NotebookLM 指令列工具，會用你自己的 Google 登入（agent 會問你要不要裝）。**Windows 加 Claude 桌面版**：agent 會請你自己開一般的 PowerShell 視窗執行安裝指令，因為 Claude 桌面版裝在 `AppData` 底下的東西，只有 Claude 自己看得到。這樣裝的話，你電腦上每個 AI App 都能用。
+- openpyxl（Python 套件，做分類確認表用）。agent 會檢查，沒有的話先問你再裝：`python -m pip install --user openpyxl`。
 - 已經登入 claude.ai／chatgpt.com／gemini.google.com 的 Chrome 或 Edge。
 
 ## 安裝
@@ -24,6 +25,8 @@ Syncs your Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by c
 | 其他支援 Agent Skills 的工具 | 放到該工具的 skills 資料夾 |
 
 裝好之後，可以問 agent「列出你可用的 skills」，確認有 `notebooklm-chat-sync`。
+
+**更新**：用同樣的方法裝新版，再跟 agent 說「檢查同步程式是不是最新的」。它會把你資料夾裡的每支程式跟新 skill 比對，只換成較新的；上傳紀錄和設定都會保留。
 
 ## 第一次使用
 對 agent 說：「同步我的 ChatGPT 對話到 NotebookLM」（或 Claude、Gemini）。它會：

@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.9.6
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.10.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -12,7 +12,12 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    for Chrome DevTools MCP --browser-url (no per-connection prompt)
   find-download <claude|chatgpt|gemini> [--dir D] [--since-min 240]
                                                    newest file the snippet downloaded -> <root>/exports/<source>/ (+ sha256)
-  doctor | init [--root DIR] | rebuild-ledger [--root DIR] [--force] | known | import-official <zip|json>
+  doctor                                          environment check; run the copy inside the skill folder and it also says
+                                                   whether <root>/sync is older or newer than the skill (fix_scripts)
+  init [--root DIR] [--lang en|zh-TW] [--force]    first setup, or copy newer scripts over (never older ones unless --force)
+  rebuild-ledger [--root DIR] [--force] [--allow-unreadable]
+                                                   stops, keeping the old ledger, if any notebook or source cannot be read
+  known | import-official <zip|json>
   bg <command> [args…] [--name N] [--no-keep-awake]  run any command of this file (or "gemini_sync.py …" /
                                                    "chatgpt_sync.py …") detached in the background; log + status in
                                                    <root>/scratch/bg/. Keeps the computer from sleeping while it runs.
@@ -31,8 +36,9 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
 Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Data/Claude) that has a ledger.
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
-import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob
-VERSION = "2.9.6"
+import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
+VERSION = "2.10.0"
+SKILL_VERSION = "4.2.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -43,7 +49,12 @@ for _s in (sys.stdout, sys.stderr):
 OS = {"Windows": "windows", "Darwin": "macos"}.get(platform.system(), "linux")
 safe = lambda s: re.sub(r'[\\/:*?"<>|\r\n\t]', "_", s).strip()[:60] or "untitled"
 now = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-PART_RE = re.compile(r"（第(\d+)部分，共(\d+)部分）$")
+PART_RE = re.compile(r"(?:（第(\d+)部分，共(\d+)部分）| \(part (\d+) of (\d+)\))$")
+def part_of(title):
+    """'… (part 2 of 3)' / '…（第2部分，共3部分）' -> (2, 3); None for a source that is not split."""
+    m = PART_RE.search(title)
+    return (int(m.group(1) or m.group(3)), int(m.group(2) or m.group(4))) if m else None
+UPDATED_RE = re.compile(r"(?:最後更新：|Last updated: )(\d{4}-\d{2}-\d{2})")   # header line of every source, in either language
 DEFAULT_PREFIXES = ["Claude｜", "ChatGPT｜", "Gemini｜", "AI｜"]   # 2.8: overridable in policy.json "owned_notebook_prefixes"
 DEFAULT_CATEGORIES = [   # 2.8: a generic starting point; the user's own list lives in policy.json "categories"
     {"name": "工作與專案", "covers": "工作任務、專案、會議、報告、主管與同事溝通"},
@@ -55,6 +66,61 @@ DEFAULT_CATEGORIES = [   # 2.8: a generic starting point; the user's own list li
     {"name": "生活與興趣", "covers": "旅遊、美食、居家、3C、娛樂、運動"},
     {"name": "健康與個人", "covers": "健康、心理、感情、家庭（敏感，單獨一本方便整本刪除）"},
 ]
+
+DEFAULT_CATEGORIES_EN = [
+    {"name": "Work & projects", "covers": "work tasks, projects, meetings, reports, talking with managers and colleagues"},
+    {"name": "Programming & tech", "covers": "coding, debugging, system architecture, cloud, databases, IT operations"},
+    {"name": "AI & tools", "covers": "using AI, prompting, software and automation tools"},
+    {"name": "Learning & research", "covers": "courses, exams, certifications, study notes, knowledge questions"},
+    {"name": "Writing & communication", "covers": "articles, translation, email, slide text, editing"},
+    {"name": "Business & money", "covers": "investing, budgeting, career, starting a business, market analysis"},
+    {"name": "Life & hobbies", "covers": "travel, food, home, gadgets, entertainment, sport"},
+    {"name": "Health & personal", "covers": "health, mental health, relationships, family (sensitive: its own notebook, easy to delete as a whole)"},
+]
+SKIP_WORDS = ("SKIP", "（建議不匯入）", "（不匯入）", "(skip)")   # what a classification may say instead of a notebook title
+
+# ---- 2.10: the words this skill writes into sources and tables, in the user's language ----
+# Key = the Traditional Chinese text (the original, still byte-identical for zh-TW); value = English.
+EN = {
+    "（未命名對話）": "(untitled chat)", "未知": "unknown", "無專案": "no project", "未命名": "untitled",
+    "專案": "Project", "最後更新": "Last updated", "連結": "Link", "分類": "Category", "來源": "Source", "對話期間": "Chat period",
+    "- {}：{}\n": "- {}: {}\n", "🙋 使用者": "🙋 User", "🙋 使用者（{}）": "🙋 User ({})",
+    "（第{}部分，共{}部分）": " (part {} of {})", "（接續上一部分）": "(continued from the previous part)",
+    "【附件：{}】": "[Attachment: {}]", "【附件：{}（檔案內容不在 ChatGPT 匯出裡）】": "[Attachment: {} (its content is not in the ChatGPT export)]",
+    "【圖示（未匯入）】": "[icon, not imported]", "【圖片（未匯入）】": "[image, not imported]", "【圖片（未匯入）：{}】": "[image, not imported: {}]",
+    "【圖片或媒體（未匯入）】": "[image or media, not imported]", "【影片：{}】": "[video: {}]", "【互動圖表（未匯入）】": "[interactive chart, not imported]",
+    "資料：": "Data: ", "、": ", ", "【ChatGPT 提問】{}": "[ChatGPT asked] {}", "（選項：{}）": " (options: {})", "／": " / ",
+    "> 引用：{} {}\n> {}": "> Quote: {} {}\n> {}",
+    "【Canvas：{}】": "[Canvas: {}]", "【Canvas 結束】": "[end of Canvas]", "【Canvas：{}（後面有更新版，這裡省略）】": "[Canvas: {} (a newer version follows below)]",
+    "【Canvas：{}（內容未取得）】": "[Canvas: {} (content not available)]",
+    "ChatGPT 專案（{}）": "ChatGPT project ({})", "自訂 GPT（{}）": "Custom GPT ({})", "Gem（{}）": "Gem ({})", "Gemini 筆記本": "Gemini notebook",
+    "（注意：這篇對話可能還有更早的回合沒有抓到）": "(Note: this chat may have earlier turns that were not fetched)",
+    "對話名稱": "title", "狀態": "status", "筆記本": "notebook", "來源數": "sources", "快照時間(UTC)": "snapshot (UTC)", "待刪舊來源": "old sources to delete",
+}
+_LANG = [None]
+def norm_lang(x):
+    """'zh', 'zh-Hant', 'zh_TW.UTF-8' … -> zh-TW; anything else -> en (the two languages this skill can write)."""
+    return "zh-TW" if str(x or "").lower().replace("_", "-").startswith(("zh", "chinese")) else "en"
+def system_lang():
+    if os.name == "nt":
+        try:
+            import ctypes
+            return "zh-TW" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x04 else "en"
+        except Exception: pass
+    return norm_lang(next((os.environ[k] for k in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(k)), None) or locale.getlocale()[0])
+def lang():
+    """--lang > policy.json "language" > zh-TW for a data folder made before 2.10 (its sources are Chinese) > this computer's language."""
+    if _LANG[0] is None:
+        pol = os.path.join(paths(ROOT)["sync"], "policy.json") if ROOT else None
+        if arg("--lang"): _LANG[0] = norm_lang(arg("--lang"))
+        elif ROOT and not os.path.exists(pol) and os.path.exists(paths(ROOT)["ledger"]): _LANG[0] = "zh-TW"
+        elif pol and os.path.exists(pol): _LANG[0] = norm_lang(lj(pol).get("language") or "zh-TW")
+        else: _LANG[0] = system_lang()
+    return _LANG[0]
+def T(zh, *a):
+    t = EN[zh] if lang() == "en" else zh
+    return t.format(*a) if a else t
+def head(label, value): return T("- {}：{}\n", T(label), value)
 
 def find_nlm():
     c = [os.environ.get("NLM_EXE"), shutil.which("nlm"),
@@ -115,8 +181,16 @@ def arg(name):
 ROOT = arg("--root") or find_root()
 
 def run(a, timeout=600):
-    p = subprocess.run([NLM] + a, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
+    try: p = subprocess.run([NLM] + a, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
+    except subprocess.TimeoutExpired: return 124, f"timeout after {timeout} s: nlm {' '.join(a[:2])}"
     return p.returncode, (p.stdout or "") + (p.stderr or "")
+RETRY_WAIT = float(os.environ.get("CLAUDE_SYNC_RETRY_WAIT", "5"))
+def retry(fn, ok, tries=3):
+    """Call fn until ok(result); NotebookLM answers 503 now and then. Returns the last result either way."""
+    for i in range(tries):
+        r = fn()
+        if ok(r) or i == tries - 1: return r
+        time.sleep(RETRY_WAIT * (i + 1))
 def rt(p):
     """Read a text file whatever wrote it: UTF-8, UTF-8 with BOM (Notepad / Excel), or UTF-16
     (PowerShell 5 `>` redirect, e.g. `nlm notebook list --json > nb.json`)."""
@@ -127,7 +201,10 @@ def rt(p):
 def lj(p): return json.loads(rt(p))
 def arr(out): return json.loads(out[out.index("["):])
 def sources(nb):
-    rc, out = run(["source", "list", nb, "--json"]); return arr(out) if rc == 0 else None
+    """The notebook's sources, or None if NotebookLM did not give a readable list (never confuse that with "empty")."""
+    rc, out = run(["source", "list", nb, "--json"])
+    try: return arr(out) if rc == 0 else None
+    except ValueError: return None
 def notebooks():
     rc, out = run(["notebook", "list", "--json"]); return {n["id"]: n["title"] for n in arr(out)}
 def paths(root):
@@ -140,7 +217,7 @@ def policy(root=None):
     p = os.path.join(paths(root)["sync"], "policy.json") if root else None
     d = lj(p) if p and os.path.exists(p) else {}
     d.setdefault("owned_notebook_prefixes", DEFAULT_PREFIXES)
-    d.setdefault("categories", DEFAULT_CATEGORIES)
+    d.setdefault("categories", DEFAULT_CATEGORIES_EN if lang() == "en" else DEFAULT_CATEGORIES)
     return d
 def owned(title, root=None):
     """Is this a notebook this workflow manages? (prefixes from policy.json; rebuild-ledger and doctor rely on it)"""
@@ -152,26 +229,46 @@ def save(L, ledger):
     tmp = ledger + ".tmp"
     json.dump(L, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(tmp, ledger)
     with open(ledger[:-5] + ".csv", "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f); w.writerow(["conversation_id", "對話名稱", "狀態", "筆記本", "來源數", "快照時間(UTC)", "待刪舊來源"])
+        w = csv.writer(f); w.writerow(["conversation_id"] + [T(x) for x in ("對話名稱", "狀態", "筆記本", "來源數", "快照時間(UTC)", "待刪舊來源")])
+        cell = lambda v: "'" + v if v[:1] in ("=", "+", "-", "@") else v   # a chat title must not run as a formula in Excel
         for e in L["conversations"]:
-            w.writerow([e["id"], e["name"], e["status"], e.get("notebook", ""), len(e.get("sources", [])),
+            w.writerow([e["id"], cell(e["name"]), e["status"], cell(e.get("notebook", "")), len(e.get("sources", [])),
                         e["snapshot_at"], len(e.get("pending_delete", []))])
 
 def install_hint(what):
     """The install command for this OS, picked from the package managers that are actually here (ask the user first)."""
     have = {m: bool(shutil.which(m)) for m in ("winget", "brew", "apt-get", "dnf", "uv")}
     py = f'"{sys.executable}"'
+    # Debian / Ubuntu / Homebrew mark their Python as externally managed: plain `pip install --user` is refused there
+    managed = " --break-system-packages" if os.path.exists(os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")) else ""
     if what == "uv":
         if OS == "windows" and have["winget"]: return "winget install -e --id astral-sh.uv"
         if OS == "macos" and have["brew"]: return "brew install uv"
-        return f"{py} -m pip install --user uv"
+        return f"{py} -m pip install --user uv{managed}"
     if what == "nlm":
         uv = "uv" if have["uv"] else f"{py} -m uv"
         return f"{uv} tool install --python 3.12 notebooklm-mcp-cli"
-    if what == "openpyxl": return f"{py} -m pip install --user openpyxl" + (" --break-system-packages" if OS == "linux" else "")
+    if what == "openpyxl": return f"{py} -m pip install --user openpyxl{managed}"
+
+def _ver(x): return tuple(int(n) for n in re.findall(r"\d+", x or "0")[:3])
+def scripts_of(d): return sorted(f for f in os.listdir(d) if f.endswith((".py", ".js"))) if os.path.isdir(d) else []
+def scripts_state(src, dst):
+    """2.10: is <root>/sync up to date with the skill folder? Before, only claude_sync.py's own version was compared, so an update
+    that changed just a browser script (4.1.2: the Gemini list fix) was never noticed. Compares every file, ignoring CRLF / LF."""
+    if not os.path.exists(os.path.join(dst, "claude_sync.py")): return {"state": "missing", "different": scripts_of(src)}
+    def ver(d):
+        m = re.search(r'^SKILL_VERSION = "([^"]+)"', rt(os.path.join(d, "claude_sync.py")), re.M)
+        return m.group(1) if m else None        # None: installed by a skill older than 4.2.0
+    def body(d, f):
+        p = os.path.join(d, f)
+        return open(p, "rb").read().replace(b"\r\n", b"\n") if os.path.exists(p) else None
+    diff = [f for f in scripts_of(src) if body(src, f) != body(dst, f)]
+    a, b = ver(src), ver(dst)
+    state = "same" if not diff else "newer" if _ver(b) > _ver(a) else "outdated"
+    return {"state": state, "different": diff, "skill": a, "installed": b or "before 4.2.0"}
 
 def doctor():
-    r = {"script_version": VERSION, "os": OS, "os_detail": platform.platform(), "python": sys.version.split()[0],
+    r = {"skill_version": SKILL_VERSION, "script_version": VERSION, "os": OS, "os_detail": platform.platform(), "python": sys.version.split()[0],
          "python_ok": sys.version_info >= (3, 10),
          "python_cmd": sys.executable,   # use exactly this to run the other scripts: no python / python3 / py guessing
          "shell_hint": {"windows": "PowerShell or cmd: quote paths with spaces; '/' works in paths",
@@ -219,7 +316,8 @@ def doctor():
                                 "anything; do not reinstall with --force without asking. Not a sign-in problem, so auth refresh will not help.")
         else:
             r["nlm_starts"] = True
-            r["nlm_version"] = out.strip().splitlines()[-1][:80] if out.strip() else ""
+            m = re.search(r"\d+\.\d+[\w.]*", out)   # newer nlm prints "You are on the latest version." on a second line
+            r["nlm_version"] = m.group(0) if m else out.strip()[:80]
             if msix: r["note_nlm_msix"] = ("nlm also exists in an MSIX app's private storage (nlm_msix_copies). If other agents "
                                            "on this computer report 'canonicalize' errors, see platform-claude.md. "
                                            "A copy installed from a normal PowerShell window works for every agent.")
@@ -236,36 +334,56 @@ def doctor():
                     r["sync_notebooks"] = sorted(t for t in nbs.values() if owned(t))
                     r["owned_notebook_prefixes"] = policy()["owned_notebook_prefixes"]
                 except Exception as ex: r["notebook_list_error"] = str(ex)[:200]
-    r["root"] = ROOT
+    r["root"] = ROOT; r["language"] = lang()
+    sync = paths(ROOT or default_new_root())["sync"]
+    if os.path.normcase(os.path.abspath(sync)) != os.path.normcase(HERE):   # this is the copy inside the skill folder
+        r["installed_scripts"] = st = scripts_state(HERE, sync)
+        if st["state"] in ("missing", "outdated"):
+            r["fix_scripts"] = f'"{sys.executable}" "{os.path.abspath(__file__)}" init --root "{ROOT or default_new_root()}"'
+        elif st["state"] == "newer":
+            r["warn_scripts"] = (f"the scripts in {sync} ({st['installed']}) are newer than this skill folder ({st['skill']}): update the "
+                                 "skill in this agent; keep using the installed scripts and do not run init --force")
     if ROOT:
         r["ledger_entries"] = len(lj(paths(ROOT)["ledger"])["conversations"]) if os.path.exists(paths(ROOT)["ledger"]) else 0
     else:
         r["root_proposed"] = default_new_root()
         r["fix_root"] = ("no ledger found on this machine. If NotebookLM already has synced notebooks: "
-                         "python claude_sync.py rebuild-ledger --root <root_proposed>. Otherwise: init --root <root_proposed>.")
+                         "python claude_sync.py rebuild-ledger --root <root_proposed>. Otherwise: init --root <root_proposed> --lang <en or zh-TW: the user's language>.")
     if os.path.isdir(os.path.join(ROOT or default_new_root(), "scratch", "bg")):
         r["bg_running"] = [j["name"] for j in jobs() if j["state"] in ("running", "starting")]
         r["bg_died"] = [j["name"] for j in jobs()[-10:] if j["state"] == "died"]   # killed by sleep / reboot / closed app?
     try: import openpyxl; r["openpyxl"] = True        # only needed where build_review_xlsx.py runs
-    except ImportError: r["openpyxl"] = False
+    except ImportError:
+        r["openpyxl"] = False
+        r["fix_openpyxl"] = install_hint("openpyxl") + "   (ask the user first; the review spreadsheet needs it)"
     print(json.dumps(r, ensure_ascii=False, indent=1))
 
 def init(root):
     P = paths(root)
     for k in ("exports", "scratch", "sync", "md"): os.makedirs(P[k], exist_ok=True)
     me = os.path.abspath(__file__); src_dir = os.path.dirname(me)
-    if os.path.normcase(src_dir) != os.path.normcase(P["sync"]):
-        # 2.8: copy every script of the skill (converters, browser snippets), not only this file
-        for f in sorted(os.listdir(src_dir)):
-            if f.endswith((".py", ".js")): shutil.copy2(os.path.join(src_dir, f), os.path.join(P["sync"], f))
-        print("COPIED scripts ->", P["sync"])
+    if os.path.normcase(src_dir) != os.path.normcase(os.path.abspath(P["sync"])):
+        st = scripts_state(src_dir, P["sync"])
+        if st["state"] == "newer" and "--force" not in sys.argv:   # 2.10: an agent with an old skill copy must not undo an update
+            print(f"KEPT the scripts in {P['sync']}: they are version {st['installed']}, this skill folder is {st['skill']}. "
+                  "Update the skill in this agent (init --force would downgrade).")
+        else:
+            # 2.8: copy every script of the skill (converters, browser snippets), not only this file
+            for f in scripts_of(src_dir): shutil.copy2(os.path.join(src_dir, f), os.path.join(P["sync"], f))
+            print("COPIED scripts ->", P["sync"])
     pol = os.path.join(P["sync"], "policy.json")
+    global ROOT
+    ROOT = root; lang()
+    if os.path.exists(pol) and arg("--lang"):
+        d = lj(pol); d["language"] = lang()
+        json.dump(d, open(pol, "w", encoding="utf-8"), ensure_ascii=False, indent=1); print("LANGUAGE", d["language"])
     if not os.path.exists(pol):
-        json.dump({"storage_root": root, "new_conversations": "upload, classified into an existing notebook",
+        json.dump({"storage_root": root, "language": lang(), "new_conversations": "upload, classified into an existing notebook",
                    "changed_conversations": "replace: upload new version, verify, then delete old source(s)",
                    "old_source_deletion": "ask the user once per run before deleting (permanent)",
                    "empty_conversations": "skip",
-                   "owned_notebook_prefixes": DEFAULT_PREFIXES, "categories": DEFAULT_CATEGORIES},
+                   "owned_notebook_prefixes": DEFAULT_PREFIXES,
+                   "categories": DEFAULT_CATEGORIES_EN if lang() == "en" else DEFAULT_CATEGORIES},
                   open(pol, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if not os.path.exists(P["ledger"]):
         # 2.7: a first-time setup gets an empty ledger, otherwise plan/upload stop with "no ledger" right after init.
@@ -290,20 +408,22 @@ def rebuild(root, force):
     if os.path.exists(P["ledger"]) and not force:
         sys.exit("STOP: ledger already exists; use --force only if you really want to replace it.")
     init(root)
-    titles = notebooks(); conv = {}; later = []; scanned = 0
+    titles = notebooks(); conv = {}; later = []; scanned = 0; unread = []
     sync_first = sorted(titles.items(), key=lambda kv: not owned(kv[1], root))  # sync notebooks win duplicates
     for nb, title in sync_first:
-        for s in sources(nb) or []:
+        L_ = retry(lambda: sources(nb), lambda r: r is not None)
+        if L_ is None: unread.append(f"notebook {title} ({nb}): its sources cannot be listed"); continue
+        for s in L_:
             ty = str(s.get("type", "")).lower()
             if any(k in ty for k in ("pdf", "web", "url", "youtube", "drive", "audio", "video", "image")): continue
-            mp = PART_RE.search(s["title"])
-            if mp and mp.group(1) != "1": later.append((nb, s, mp)); continue
-            rc, out = run(["source", "content", s["id"], "--json"]); scanned += 1
-            if rc != 0: continue
+            mp = part_of(s["title"])
+            if mp and mp[0] != 1: later.append((nb, s, mp)); continue
+            rc, out = retry(lambda: run(["source", "content", s["id"], "--json"]), lambda r: r[0] == 0); scanned += 1
+            if rc != 0: unread.append(f"source {s['title']} ({s['id']}) in {title}: {out.strip()[-120:]}"); continue
             head = out[:4000]
             m = re.search(r"(claude\.ai/chat/|chatgpt\.com/c/)([0-9a-f-]{36})|gemini\.google\.com/app/([0-9a-f]{16})", head)
             if not m: continue
-            d = re.search(r"最後更新：(\d{4}-\d{2}-\d{2})", head)
+            d = UPDATED_RE.search(head)
             uid = ("gem-c_" + m.group(3)) if m.group(3) else ("gpt-" if "chatgpt" in m.group(1) else "") + m.group(2)
             name = PART_RE.sub("", s["title"])
             src = {"id": s["id"], "title": s["title"]}
@@ -311,14 +431,23 @@ def rebuild(root, force):
                 conv[uid].setdefault("duplicates", []).append({"nb": nb, "notebook": title, **src}); continue
             e = conv.setdefault(uid, {"id": uid, "name": name, "nb": nb, "notebook": title, "status": "uploaded",
                                       "snapshot_at": (d.group(1) + "T23:59:59Z") if d else "1970-01-01T00:00:00Z",
-                                      "parts": int(mp.group(2)) if mp else 1, "sources": [], "rebuilt": True})
+                                      "parts": mp[1] if mp else 1, "sources": [], "rebuilt": True})
             e["sources"].append(src)
         print("SCANNED", title, "| conversations so far", len(conv), flush=True)
     for nb, s, mp in later:
         base = PART_RE.sub("", s["title"])
         for e in conv.values():
-            if e["nb"] == nb and e["name"] == base and e["parts"] == int(mp.group(2)) and len(e["sources"]) < e["parts"]:
+            if e["nb"] == nb and e["name"] == base and e["parts"] == mp[1] and len(e["sources"]) < e["parts"]:
                 e["sources"].append({"id": s["id"], "title": s["title"]}); break
+    if unread:   # 2.10: a chat missing from the ledger would be uploaded a second time, so never save a partial one silently
+        print(f"UNREADABLE {len(unread)}"); [print("  -", u) for u in unread[:30]]
+        if "--allow-unreadable" not in sys.argv:
+            sys.exit(f"STOP: {len(unread)} notebooks / sources could not be read after 3 tries; nothing saved"
+                     + (", the old ledger is unchanged" if os.path.exists(P["ledger"]) else "") + ". Run rebuild-ledger again later. "
+                     "Only if they stay unreadable (for example a source that failed to process): show the list to the user, then add "
+                     "--allow-unreadable. Chats in them will count as new and be uploaded again.")
+    if os.path.exists(P["ledger"]):
+        bak = P["ledger"][:-5] + f".bak_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"; shutil.copy2(P["ledger"], bak); print("OLD LEDGER kept as", bak)
     L = {"schema": 1, "rebuilt_at": now(), "note": "rebuilt from NotebookLM source contents; snapshot = header date 23:59:59Z",
          "conversations": sorted(conv.values(), key=lambda e: e["id"])}
     save(L, P["ledger"])
@@ -341,19 +470,20 @@ def import_official(src, root):
             while cur: chain.insert(0, cur); cur = by.get(cur.get("parent_message_uuid"))
         else:
             chain = sorted(msgs, key=lambda m: m.get("created_at", ""))
-        nm = c.get("name") or "（未命名對話）"
+        nm = c.get("name") or T("（未命名對話）")
         proj = (c.get("project") or {}).get("name") if isinstance(c.get("project"), dict) else None
-        t = f'# {nm}\n- 專案：{proj or "未知"}\n- 最後更新：{c.get("updated_at", "")[:10]}\n- 連結：https://claude.ai/chat/{c["uuid"]}\n'
+        t = f"# {nm}\n" + head("專案", proj or T("未知")) + head("最後更新", c.get("updated_at", "")[:10]) + head("連結", "https://claude.ai/chat/" + c["uuid"])
         for m in chain:
             txt = "\n".join(x.get("text", "") for x in (m.get("content") or []) if x.get("type") == "text") or m.get("text", "")
-            att = "\n".join(f'【附件：{a.get("file_name", "")}】\n{a.get("extracted_content", "")}' for a in (m.get("attachments") or []))
-            t += f'\n## {"🙋 使用者" if m.get("sender") == "human" else "🤖 Claude"}\n' + (att + "\n" if att else "") + f"{txt}\n"
-        out.append({"id": c["uuid"], "name": nm, "updated_at": c.get("updated_at", ""), "project": proj or "未知",
+            att = "\n".join(T("【附件：{}】", a.get("file_name", "")) + "\n" + (a.get("extracted_content") or "") for a in (m.get("attachments") or []))
+            t += f'\n## {T("🙋 使用者") if m.get("sender") == "human" else "🤖 Claude"}\n' + (att + "\n" if att else "") + f"{txt}\n"
+        out.append({"id": c["uuid"], "name": nm, "updated_at": c.get("updated_at", ""), "project": proj or T("未知"),
                     "msgs": len(chain), "text": t})
     dst = os.path.join(paths(root)["exports"], f'claude_official_{datetime.date.today():%Y%m%d}.json')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     json.dump(out, open(dst, "w", encoding="utf-8"), ensure_ascii=False)
     print("IMPORTED", len(out), "conversations ->", dst)
+    print("NEXT  python claude_sync.py plan", dst)
 
 def delete_each(srcs):
     """Delete sources ONE AT A TIME (實測 2026-12-08: a multi-id `nlm source delete` failed as a whole
@@ -378,24 +508,24 @@ _LAYOUT = ("box|row|col|column|columns|stack|grid|grid-item|card|caption|title|t
 def _genui_plain(t):
     t = re.sub(r"<CodeBlock\b([^>]*)>\n?(.*?)\n?</CodeBlock>",
                lambda m: "```" + (re.search(r'language="([^"]*)"', m.group(1)) or [None, ""])[1] + "\n" + m.group(2) + "\n```", t, flags=re.S)
-    t = re.sub(r"<svg\b.*?</svg>", "【圖示（未匯入）】", t, flags=re.S)
+    t = re.sub(r"<svg\b.*?</svg>", T("【圖示（未匯入）】"), t, flags=re.S)
     t = re.sub(r"<(Cite|MemoryCite|FileCite)\b[^>]*/>", "", t)
     t = re.sub(r"<Link\b[^>]*?url=\"([^\"]*)\"[^>]*?title=\"([^\"]*)\"[^>]*/>", r"[\2](\1)", t)
     t = re.sub(r"<Link\b[^>]*?title=\"([^\"]*)\"[^>]*?url=\"([^\"]*)\"[^>]*/>", r"[\1](\2)", t)
     t = re.sub(r"<Link\b[^>]*?url=\"([^\"]*)\"[^>]*/>", r"\1", t)
     t = re.sub(r"<Entity\b[^>]*?value=\"([^\"]*)\"[^>]*/>", r"\1", t)
-    t = re.sub(r"<AsyncImage\b[^>]*?query=\"([^\"]*)\"[^>]*/>", r"【圖片（未匯入）：\1】", t)
-    t = re.sub(r"<AsyncImage\b[^>]*/>", "【圖片（未匯入）】", t)
+    t = re.sub(r"<AsyncImage\b[^>]*?query=\"([^\"]*)\"[^>]*/>", lambda m: T("【圖片（未匯入）：{}】", m.group(1)), t)
+    t = re.sub(r"<AsyncImage\b[^>]*/>", T("【圖片（未匯入）】"), t)
     t = re.sub(r"<Entity\b[^>]*/>", "", t)                                  # value={turn…} = a search result we do not have
-    t = re.sub(r"\{@(?:body\s+)?const\s+\w+\s*=\s*(\[.*?\])\s*;?\s*\}", lambda m: "資料：" + m.group(1), t, flags=re.S)   # quiz / list data: keep
+    t = re.sub(r"\{@(?:body\s+)?const\s+\w+\s*=\s*(\[.*?\])\s*;?\s*\}", lambda m: T("資料：") + m.group(1), t, flags=re.S)   # quiz / list data: keep
     t = re.sub(r"^[ \t]*\{@(body|const|html|debug)\b[^\n]*\}[ \t]*$", "", t, flags=re.M)   # widget state code (useState …): drop
     t = re.sub(r"\{turn\w+(\.\w+)*\}", "", t)                               # {turn123product7.title} etc.
     t = re.sub(r"<button\b[^>]*>(.*?)</button>", "", t, flags=re.S)
     # {#each [data] as item} … {/each}: keep the data, drop the drawing
     # "as item", "as item, i", "as [a, b]", "as item (key)" — the old pattern only knew "as item" and the fallback below
     # then deleted the whole literal list (data loss found 2026-12-08 by checking that every plain line survived)
-    t = re.sub(r"\{#each\s+(\[.*?\])\s+as\b[^}]*\}.*?\{/each\}", lambda m: "資料：" + m.group(1), t, flags=re.S)
-    t = re.sub(r"\{#each\s+(\[.*?\])\s+as\b[^}]*\}", lambda m: "資料：" + m.group(1), t, flags=re.S)   # no {/each}: still keep the data
+    t = re.sub(r"\{#each\s+(\[.*?\])\s+as\b[^}]*\}.*?\{/each\}", lambda m: T("資料：") + m.group(1), t, flags=re.S)
+    t = re.sub(r"\{#each\s+(\[.*?\])\s+as\b[^}]*\}", lambda m: T("資料：") + m.group(1), t, flags=re.S)   # no {/each}: still keep the data
     t = re.sub(r"\{#(if|each|await)[^}]*\}|\{:(else|then|catch)[^}]*\}|\{/(if|each|await)\}", "", t)
     # tables: one cell per line -> | a | b |
     def _row(m):
@@ -435,18 +565,18 @@ def _mark(m):
     if kind == "url" and len(bits) >= 2: return f"[{bits[0]}]({bits[1]})"
     if kind == "image_group":
         q = (js(pay) or {}).get("query") if isinstance(js(pay), dict) else None
-        return "【圖片（未匯入）：" + "、".join(q) + "】" if isinstance(q, list) and q else "【圖片（未匯入）】"
+        return T("【圖片（未匯入）：{}】", T("、").join(q)) if isinstance(q, list) and q else T("【圖片（未匯入）】")
     if kind == "product":
         v = js(pay); return v[1] if isinstance(v, list) and len(v) > 1 and isinstance(v[1], str) else ""
     if kind == "products":
         v = js(pay) or {}; sel = v.get("selections") if isinstance(v, dict) else None
-        return "、".join(x[1] for x in sel if isinstance(x, list) and len(x) > 1) if isinstance(sel, list) else ""
-    if kind == "video": return f"【影片：{bits[0]}】" if bits[0] else ""
-    if kind == "visualize": return "【互動圖表（未匯入）】"
+        return T("、").join(x[1] for x in sel if isinstance(x, list) and len(x) > 1) if isinstance(sel, list) else ""
+    if kind == "video": return T("【影片：{}】", bits[0]) if bits[0] else ""
+    if kind == "visualize": return T("【互動圖表（未匯入）】")
     if kind == "genui":   # citation / refs / ref / suggest_automation: drop; ask_user_input: the questions are real content
         v = js(pay); q = (v.get("ask_user_input") or {}).get("questions") if isinstance(v, dict) else None
         if isinstance(q, list):
-            return "\n".join(f"【ChatGPT 提問】{x.get('question', '')}" + (f"（選項：{'／'.join(map(str, x.get('options') or []))}）" if x.get("options") else "")
+            return "\n".join(T("【ChatGPT 提問】{}", x.get("question", "")) + (T("（選項：{}）", T("／").join(map(str, x.get("options") or []))) if x.get("options") else "")
                              for x in q if isinstance(x, dict))
         return ""
     return ""          # cite, filecite, memcite, genui (citation / suggest_automation …), anything new: drop
@@ -680,6 +810,7 @@ def make_snippet(src, L):
     js = rt(fn); K = known_for(src, L)
     js, n = re.subn(r"const KNOWN = \{[^\n]*\};", lambda m: "const KNOWN = " + json.dumps(K, ensure_ascii=False) + ";", js, count=1)
     if n != 1: sys.exit("STOP: could not find the KNOWN line in " + fn)
+    js = js.replace("const LANG = 'zh-TW';", f"const LANG = '{lang()}';", 1)
     if "--auto-download" in sys.argv: js = js.replace("const AUTO_DOWNLOAD = false;", "const AUTO_DOWNLOAD = true;", 1)
     if "--selftest-only" in sys.argv: js = js.replace("const SELFTEST_ONLY = false;", "const SELFTEST_ONLY = true;", 1)
     out = os.path.join(paths(ROOT)["scratch"], f"{src}_snippet_ready.js"); os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -696,11 +827,23 @@ def make_snippet(src, L):
         i = max(k for k, ln in enumerate(lines) if ln.startswith("'started"))
         lines[i] = "return " + lines[i]
         fn = os.path.join(paths(ROOT)["scratch"], f"{src}_snippet_fn.js")
-        with open(fn, "w", encoding="utf-8") as fh: fh.write("async () => {\n" + "\n".join(lines) + "\n}\n")
-        info.update({"function": fn, "function_bytes": os.path.getsize(fn),
+        body = "async () => {\n" + "\n".join(lines) + "\n}\n"
+        with open(fn, "w", encoding="utf-8") as fh: fh.write(body)
+        # 2.10: the script carries every known chat ID (83 KB for 1,000+ Gemini chats). Passed by path it costs the agent no tokens.
+        # Chrome DevTools MCP may always read the system temp folder, so a copy there needs no extra permission.
+        # A new private folder each time (mkdtemp: only this user can enter): on a shared computer nobody else can swap a script
+        # that will run in the user's signed-in page. Folders older than a day are cleaned up.
+        for d in glob.glob(os.path.join(tempfile.gettempdir(), "notebooklm-chat-sync-*")):
+            if os.path.isdir(d) and not os.path.islink(d) and time.time() - os.path.getmtime(d) > 86400: shutil.rmtree(d, ignore_errors=True)
+        tmpd = tempfile.mkdtemp(prefix="notebooklm-chat-sync-")
+        sp = os.path.join(tmpd, f"{src}_snippet_fn.js")
+        with open(sp, "w", encoding="utf-8") as fh: fh.write(body)
+        info.update({"source_path": sp, "function": fn, "function_bytes": os.path.getsize(fn),
                      "poll_function": (f"() => {{ const s = window.{v}; return s ? {{ status: s.status, done: s.done, "
                                        f"todo: (s.todo || []).length, failed: (s.failed || []).length, downloaded: s.downloaded || null }} : 'not started'; }}"),
-                     "note": "pass the whole file as the function; poll every 30-60 s until status starts with done / paused / error"})
+                     "note": "evaluate_script with sourcePath = source_path (do NOT read the file into the conversation). Only if the tool has "
+                             "no sourcePath parameter: pass the whole file as the function. Give pageId if the tool asks for one. Then run "
+                             "poll_function every 30-60 s until status starts with done / paused / error"})
     print(json.dumps(info, ensure_ascii=False, indent=1))
 
 def find_chrome():
@@ -759,6 +902,9 @@ def sync_chrome():
         # started and kept alive by the agent app, not by its terminal, so this Chrome is not closed when a command ends
         # (the Antigravity problem behind the launcher). Nothing to start by hand on each run.
         args = ["-y", "chrome-devtools-mcp@latest", f"--userDataDir={prof}"]
+        # 2.10: the MCP server normally starts Chrome with a dummy key store on macOS / Linux, so cookies saved by a normally started
+        # Chrome (the launcher, used for the first sign-in) would be unreadable. Use the real key store in both. Windows is not affected.
+        if OS != "windows": args += ["--ignoreDefaultChromeArg=--use-mock-keychain", "--ignoreDefaultChromeArg=--password-store=basic"]
         return print(json.dumps({
             "mcp_server": {"command": "npx", "args": args},
             "mcp_args": args[1:],
@@ -905,7 +1051,7 @@ def main():
             nb = (e or {}).get("nb", "")
             assign[x["id"]] = {"name": x["name"], "status": st, "nb": nb, "notebook": titles.get(nb, "")}
             if not st.startswith("UNCHANGED"):
-                print(f'{st:10} {x["id"][:8]} {x["name"]} -> {titles.get(nb, "?? 待分類")}')
+                print(f'{st:10} {x["id"][:8]} {x["name"]} -> {titles.get(nb, "?? not classified yet")}')
         out = sys.argv[2][:-5] + ".assign.json"
         json.dump({"conversations": assign, "notebooks": {v: k for k, v in titles.items()}},
                   open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -927,7 +1073,7 @@ def main():
             if t is None and (st.startswith("UNCHANGED") or "EMPTY" in st): keep[cid] = a; continue
             if t is None and st.startswith("CHANGED") and a.get("nb") in titles: keep[cid] = a; continue
             if t is None: bad.append(cid)
-            elif t in ("SKIP", "（建議不匯入）", "（不匯入）"): skip.append(cid)
+            elif t in SKIP_WORDS: skip.append(cid)
             else: out[cid] = (a, t)
         if bad: sys.exit(f"STOP: {len(bad)} conversations have no classification; nothing saved. First: {bad[:5]}")
         if not out and not keep: sys.exit("STOP: nothing to assign; nothing saved")
@@ -968,7 +1114,7 @@ def main():
             if len(bad) / max(len(X), 1) > 0.02:
                 sys.exit(f"STOP lint: {len(bad)}/{len(X)} conversations still carry web-UI markup. Run: python claude_sync.py lint {sys.argv[2]}\n"
                          "(--skip-lint only if the user has looked at the flagged ones and accepts them)")
-        attempted = 0
+        attempted = 0; tally = collections.Counter()
         titles = notebooks(); day = datetime.date.today().strftime("%Y%m%d")
         os.makedirs(os.path.join(P["md"], day), exist_ok=True)
         for x in X:
@@ -978,27 +1124,27 @@ def main():
                 continue
             if x.get("msgs", 1) == 0:
                 ne = {"id": x["id"], "name": x["name"], "status": "skipped_empty", "snapshot_at": x["updated_at"], "via": "sync"}
-                idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); print("EMPTY", x["name"]); continue
+                idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); print("EMPTY", x["name"]); tally["empty"] += 1; continue
             if limit and attempted >= limit:
                 print(f"LIMIT {limit} reached: open these in NotebookLM and check them before running without --limit"); break
             attempted += 1
             nb = a["nb"]
             if nb not in titles:
-                print("FAIL no/unknown notebook", x["name"], nb); continue
+                print("FAIL no/unknown notebook", x["name"], nb); tally["failed"] += 1; continue
             body = x["text"].split("\n", 1)
-            text = body[0] + f"\n- 分類：{titles[nb]}\n" + (body[1] if len(body) > 1 else "")
+            text = body[0] + "\n" + head("分類", titles[nb]) + (body[1] if len(body) > 1 else "")
             parts = [text[i:i + CHUNK] for i in range(0, len(text), CHUNK)] or [text]
-            before = sources(nb)
-            if before is None: print("FAIL cannot list", titles[nb]); continue
+            before = retry(lambda: sources(nb), lambda r: r is not None)
+            if before is None: print("FAIL cannot list", titles[nb], "|", x["name"]); tally["failed"] += 1; continue
             before = {s["id"] for s in before}; ok = True
             for n, chunk in enumerate(parts, 1):
-                suffix = f"（第{n}部分，共{len(parts)}部分）" if len(parts) > 1 else ""
-                if n > 1: chunk = f'# {x["name"]}{suffix}\n\n（接續上一部分）\n\n' + chunk
+                suffix = T("（第{}部分，共{}部分）", n, len(parts)) if len(parts) > 1 else ""
+                if n > 1: chunk = f'# {x["name"]}{suffix}\n\n{T("（接續上一部分）")}\n\n' + chunk
                 fn = os.path.join(P["md"], day, f'{safe(x["name"])}_{x["id"][:8]}{"_p%d" % n if len(parts) > 1 else ""}.md')
                 open(fn, "w", encoding="utf-8").write(chunk)
                 rc, out = run(["source", "add", nb, "--file", fn, "--title", x["name"] + suffix, "--wait", "--wait-timeout", "300"])
                 if rc != 0: ok = False; print("FAIL add", x["name"], out[-200:].replace("\n", " ")); break
-            after = sources(nb) or []
+            after = retry(lambda: sources(nb), lambda r: r is not None) or []
             new = [{"id": s["id"], "title": s["title"]} for s in after if s["id"] not in before]
             ne = dict(e or {}); ne.update({"id": x["id"], "name": x["name"], "nb": nb, "notebook": titles[nb],
                                            "parts": len(parts), "chars": len(x["text"]), "via": "sync"})
@@ -1006,7 +1152,9 @@ def main():
                 ne["last_error"] = f"{now()} upload incomplete ({len(new)}/{len(parts)})"
                 ne.setdefault("orphan_sources", []).extend(new)
                 if not e: ne.update({"status": "failed", "snapshot_at": "1970-01-01T00:00:00Z"})
-                idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); continue
+                idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); tally["failed"] += 1
+                if ok: print("FAIL verify", x["name"], f"({len(new)}/{len(parts)} sources found after upload)")
+                continue
             old = (e or {}).get("sources", []) if (e or {}).get("status") == "uploaded" else []
             ne.update({"status": "uploaded", "snapshot_at": x["updated_at"], "sources": new, "uploaded_at": now()})
             ne.pop("last_error", None)
@@ -1021,7 +1169,10 @@ def main():
                     hist.append({"replaced_at": now(), "old_pending": old})
             idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER)
             print(("REPLACED " if old else "NEW ") + titles[nb], "|", x["name"], f"({len(parts)} part)", flush=True)
-        print("DONE"); return
+            tally["replaced" if old else "new"] += 1
+        print("DONE", " | ".join(f"{k} {tally[k]}" for k in ("new", "replaced", "empty", "failed")))
+        if tally["failed"]: sys.exit(1)   # 2.10: a run with failures is not a success (bg-status then says "failed"); rerun to retry them
+        return
 
     if cmd == "remove-dupes" and len(sys.argv) > 2:
         want = [i for i in re.split(r"[,\s]+", open(sys.argv[2], encoding="utf-8-sig").read()) if i]

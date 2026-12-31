@@ -1,4 +1,4 @@
-// 在 claude.ai 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）
+// 在 claude.ai 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）。訊息一律英文（給各國使用者和 agent 看）
 // 只抓 NEW + CHANGED 的 Claude 對話，輸出 claude_sync.py plan 吃的標準格式。
 // v2.0：背景執行（不再卡住 javascript 工具的 45 秒上限）、每篇存進 IndexedDB（clSync）、正式抓之前先自我檢查、
 //       打包分段回傳（內建瀏覽器不能下載）；用 Chrome 時也可以改呼叫 window.__clDownload() 直接下載。
@@ -6,7 +6,8 @@
 // 用的是 claude.ai 網頁自己的 API（不是公開 API），改版可能失效。欄位有名字，比 Gemini 的位置陣列穩（推論），但一樣要自我檢查。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.2';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.3';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const LANG = 'zh-TW';     // v2.3：寫進來源的標籤用哪種語言（zh-TW / en），claude_sync.py snippet 會照 policy.json 填
 const SELFTEST_ONLY = false;
 // v2.2：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -46,30 +47,32 @@ const okTime = s => { const t = Date.parse(s); return !Number.isNaN(t) && t >= C
 const get = async (url, log) => {
   for (let i = 0; i < 5; i++) {
     const r = await fetch(url);
-    if (r.status === 429 || r.status >= 500) { log && log.push(`${r.status} 等待重試 ${url}`); await sleep(10000 * (i + 1)); continue; }
-    if (!r.ok) throw new Error(`HTTP ${r.status} ${url}（可能沒登入或改版）`);
+    if (r.status === 429 || r.status >= 500) { log && log.push(`${r.status} retrying ${url}`); await sleep(10000 * (i + 1)); continue; }
+    if (!r.ok) throw new Error(`HTTP ${r.status} ${url}(not signed in, or the site changed)`);
     return r.json();
   }
-  throw new Error('重試用完 ' + url);
+  throw new Error('retries used up: ' + url);
 };
 const R = CFG.read;
 // 把一篇整理成：目前顯示的那條分支（由舊到新）＋ 健康度
 const chainOf = d => {
-  const msgs = R.messages(d); if (!Array.isArray(msgs)) return { ok: false, why: 'chat_messages 不是陣列', chain: [] };
+  const msgs = R.messages(d); if (!Array.isArray(msgs)) return { ok: false, why: 'chat_messages is not an array', chain: [] };
   const byId = Object.fromEntries(msgs.map(m => [R.mid(m), m]));
-  const leaf = R.leaf(d); if (msgs.length && !byId[leaf]) return { ok: false, why: '找不到目前顯示的分支（leaf）', chain: [] };
+  const leaf = R.leaf(d); if (msgs.length && !byId[leaf]) return { ok: false, why: 'cannot find the currently shown branch (leaf)', chain: [] };
   const chain = []; let cur = byId[leaf], guard = 0;
   while (cur && guard++ < 5000) { chain.unshift(cur); cur = byId[R.parent(cur)]; }
   const human = chain.filter(m => R.sender(m) === CFG.HUMAN), bot = chain.filter(m => R.sender(m) === CFG.BOT);
   return { ok: true, chain, human, bot,
     humanText: human.some(m => R.text(m).trim() || R.attachments(m).length), botText: bot.some(m => R.text(m).trim()) };
 };
+const L = LANG === 'en' ? { untitled: '(untitled chat)', project: '- Project: ', updated: '- Last updated: ', link: '- Link: ', att: n => `[Attachment: ${n}]`, user: '🙋 User', none: 'no project' }
+  : { untitled: '（未命名對話）', project: '- 專案：', updated: '- 最後更新：', link: '- 連結：', att: n => `【附件：${n}】`, user: '🙋 使用者', none: '無專案' };
 const toRecord = (c, d, chain, projName) => {
-  const name = CFG.list.name(c) || '（未命名對話）', upd = CFG.list.updated(c), id = CFG.list.id(c);
-  let t = `# ${name}\n- 專案：${projName}\n- 最後更新：${upd.slice(0, 10)}\n- 連結：https://claude.ai/chat/${id}\n`;
+  const name = CFG.list.name(c) || L.untitled, upd = CFG.list.updated(c), id = CFG.list.id(c);
+  let t = `# ${name}\n${L.project}${projName}\n${L.updated}${upd.slice(0, 10)}\n${L.link}https://claude.ai/chat/${id}\n`;
   for (const m of chain) {
-    const att = R.attachments(m).map(a => `【附件：${R.attName(a)}】\n${R.attText(a)}`).join('\n');
-    t += `\n## ${R.sender(m) === CFG.HUMAN ? '🙋 使用者' : '🤖 Claude'}\n${att ? att + '\n' : ''}${R.text(m)}\n`;
+    const att = R.attachments(m).map(a => `${L.att(R.attName(a))}\n${R.attText(a)}`).join('\n');
+    t += `\n## ${R.sender(m) === CFG.HUMAN ? L.user : '🤖 Claude'}\n${att ? att + '\n' : ''}${R.text(m)}\n`;
   }
   return { id, name, updated_at: upd, project: projName, msgs: chain.length, text: t };
 };
@@ -80,30 +83,30 @@ window.__clSelfTest = async () => {
   const out = () => ({ ok: checks.every(c => c.ok || c.level === 'warn'), version: VERSION, org, checks, sample });
   let sample = null, org = null;
   try { const orgs = await get(CFG.ORGS); const o = Array.isArray(orgs) ? orgs.find(CFG.orgOk) : null; org = o && CFG.orgId(o); }
-  catch (e) { add('1 帳號（organization）', false, e.message); return out(); }
-  if (!add('1 帳號（organization）', CFG.ID_RE.test(String(org)), org ? `找到 ${String(org).slice(0, 8)}…` : '找不到有 chat 功能的帳號（沒登入或改版）')) return out();
+  catch (e) { add('1 account (organization)', false, e.message); return out(); }
+  if (!add('1 account (organization)', CFG.ID_RE.test(String(org)), org ? `found ${String(org).slice(0, 8)}…` : 'no account with chat found (not signed in, or the site changed)')) return out();
   let items;
-  try { items = await get(CFG.LIST(org, 0)); } catch (e) { add('2 清單 API 有回應', false, e.message); return out(); }
-  if (!add('2 清單第一頁有資料', Array.isArray(items) && items.length > 0, Array.isArray(items) ? `${items.length} 篇` : `回傳不是陣列：${JSON.stringify(items).slice(0, 80)}`)) return out();
+  try { items = await get(CFG.LIST(org, 0)); } catch (e) { add('2 list API answers', false, e.message); return out(); }
+  if (!add('2 first list page has chats', Array.isArray(items) && items.length > 0, Array.isArray(items) ? `${items.length} chats` : `not an array: ${JSON.stringify(items).slice(0, 80)}`)) return out();
   const head = items.slice(0, 5);
   const badId = head.filter(c => !CFG.ID_RE.test(String(CFG.list.id(c))));
-  add('3 對話 ID 格式', !badId.length, badId.length ? `不是 UUID：${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `例：${String(CFG.list.id(head[0])).slice(0, 8)}…`);
+  add('3 chat ID format', !badId.length, badId.length ? `not a UUID: ${JSON.stringify(badId.map(CFG.list.id)).slice(0, 120)}` : `e.g. ${String(CFG.list.id(head[0])).slice(0, 8)}…`);
   const badName = head.filter(c => !['string', 'undefined'].includes(typeof CFG.list.name(c)) && CFG.list.name(c) !== null);
-  add('4 標題欄位', !badName.length, badName.length ? '標題欄位不是文字' : `例：${CFG.list.name(head[0]) || '（未命名）'}`);
+  add('4 title field', !badName.length, badName.length ? 'the title field is not text' : `e.g. ${CFG.list.name(head[0]) || '(untitled)'}`);
   const badTime = head.filter(c => !okTime(CFG.list.updated(c)));
-  add('5 更新時間合理', !badTime.length, badTime.length ? `時間欄位異常：${JSON.stringify(CFG.list.updated(badTime[0]))}` : CFG.list.updated(head[0]));
+  add('5 update time is plausible', !badTime.length, badTime.length ? `unexpected time field: ${JSON.stringify(CFG.list.updated(badTime[0]))}` : CFG.list.updated(head[0]));
   if (badId.length || badTime.length) return out();
-  try { const ps = await get(CFG.PROJECTS(org)); add('6 專案清單（只影響專案名稱）', Array.isArray(ps), Array.isArray(ps) ? `${ps.length} 個專案` : '回傳不是陣列，專案名稱會變成「無專案」', true); }
-  catch (e) { add('6 專案清單（只影響專案名稱）', false, e.message + '；專案名稱會變成「無專案」', true); }
+  try { const ps = await get(CFG.PROJECTS(org)); add('6 project list (only affects project names)', Array.isArray(ps), Array.isArray(ps) ? `${ps.length} projects` : 'not an array; chats will show no project name', true); }
+  catch (e) { add('6 project list (only affects project names)', false, e.message + '; chats will show no project name', true); }
   // 7：前幾篇逐篇試讀，找到 1 篇「分支接得起來、有使用者內容、有 Claude 回答文字」就算過（最新一篇可能剛好是空白對話）
   const tried = []; let good = null;
   for (const c of items.slice(0, CFG.PROBE_CHATS)) {
-    let x; try { x = chainOf(await get(CFG.READ(org, CFG.list.id(c)))); } catch (e) { tried.push(`${CFG.list.name(c)}：${e.message}`); continue; }
-    const why = []; if (!x.ok) why.push(x.why); else { if (!x.chain.length) why.push('0 則訊息'); if (!x.humanText) why.push('沒有使用者內容'); if (!x.botText) why.push('沒有 Claude 回答文字'); }
-    tried.push(`${CFG.list.name(c) || '（未命名）'}：${why.length ? why.join('、') : 'OK'}`);
+    let x; try { x = chainOf(await get(CFG.READ(org, CFG.list.id(c)))); } catch (e) { tried.push(`${CFG.list.name(c)}: ${e.message}`); continue; }
+    const why = []; if (!x.ok) why.push(x.why); else { if (!x.chain.length) why.push('0 messages'); if (!x.humanText) why.push('no user content'); if (!x.botText) why.push('no Claude reply text'); }
+    tried.push(`${CFG.list.name(c) || '(untitled)'}: ${why.length ? why.join(', ') : 'OK'}`);
     if (!why.length) { good = { c, x }; break; }
   }
-  add('7 讀一篇有完整問答', !!good, `試了 ${tried.length} 篇｜${tried.join('｜')}`.slice(0, 400));
+  add('7 one chat reads back complete', !!good, `tried ${tried.length}: ${tried.join(' | ')}`.slice(0, 400));
   if (good) sample = { id: String(CFG.list.id(good.c)).slice(0, 8), title: CFG.list.name(good.c), msgs: good.x.chain.length,
     first_user: R.text(good.x.human[0] || {}).slice(0, 80), reply_head: R.text(good.x.bot.find(m => R.text(m).trim()) || {}).slice(0, 120) };
   return out();
@@ -115,21 +118,21 @@ window.__cl = { status: 'running', log: [], done: 0, failed: [], todo: [] };
   try {
     S.status = 'selftest';
     S.selftest = await window.__clSelfTest();
-    if (!S.selftest.ok) { S.status = 'error: 自我檢查失敗，停止（看 window.__cl.selftest，照 references/sources.md「網頁改版時」處理）'; return; }
+    if (!S.selftest.ok) { S.status = 'error: self-test failed, stopped (see window.__cl.selftest and "When the site changes" in references/sources.md)'; return; }
     if (SELFTEST_ONLY) { S.status = 'selftest-passed'; return; }
     S.status = 'running';
     const org = S.selftest.org;
     let list = [];
-    for (let off = 0; ; off += 100) { const r = await get(CFG.LIST(org, off), S.log); if (!Array.isArray(r)) throw new Error('清單回傳不是陣列（可能改版）'); list = list.concat(r); if (r.length < 100) break; await sleep(300); }
+    for (let off = 0; ; off += 100) { const r = await get(CFG.LIST(org, off), S.log); if (!Array.isArray(r)) throw new Error('the chat list is not an array (site change?)'); list = list.concat(r); if (r.length < 100) break; await sleep(300); }
     S.total = list.length;
     const k8 = {}; for (const [snap, ids] of Object.entries(KNOWN)) ids.split(' ').filter(Boolean).forEach(i => k8[i] = snap);
     S.known = Object.keys(k8).length;
-    if (S.total === 0) { S.status = 'error: 清單抓到 0 篇，停止（可能改版）'; return; }
-    if (S.known && S.total < S.known * CFG.MIN_RATIO) { S.status = `error: 清單只有 ${S.total} 篇，已上傳過 ${S.known} 篇，少太多，停止`; return; }
+    if (S.total === 0) { S.status = 'error: the chat list is empty, stopped (site change?)'; return; }
+    if (S.known && S.total < S.known * CFG.MIN_RATIO) { S.status = `error: the list has only ${S.total} chats but ${S.known} were uploaded before; far too few, stopped`; return; }
     const badT = list.filter(c => !okTime(CFG.list.updated(c))).length;
-    if (badT > list.length * 0.05) { S.status = `error: ${badT} 篇的更新時間讀不出來，停止（可能改版）`; return; }
+    if (badT > list.length * 0.05) { S.status = `error: the update time of ${badT} chats is unreadable, stopped (site change?)`; return; }
     let projects = {};
-    try { const ps = await get(CFG.PROJECTS(org), S.log); if (Array.isArray(ps)) projects = Object.fromEntries(ps.map(p => [CFG.project.id(p), CFG.project.name(p)])); } catch (e) { S.log.push('專案清單失敗：' + e.message); }
+    try { const ps = await get(CFG.PROJECTS(org), S.log); if (Array.isArray(ps)) projects = Object.fromEntries(ps.map(p => [CFG.project.id(p), CFG.project.name(p)])); } catch (e) { S.log.push('project list failed: ' + e.message); }
     const k = c => String(CFG.list.id(c)).slice(0, 8);
     const todo = list.filter(c => !(k(c) in k8) || CFG.list.updated(c) > k8[k(c)]);
     S.todo = todo.map(c => [k(c), CFG.list.name(c), (k(c) in k8) ? 'CHANGED' : 'NEW']);
@@ -141,13 +144,13 @@ window.__cl = { status: 'running', log: [], done: 0, failed: [], todo: [] };
     for (const c of queue) {
       try {
         const x = chainOf(await get(CFG.READ(org, CFG.list.id(c)), S.log));
-        if (!x.ok) { brokenTree++; S.failed.push([k(c), CFG.list.name(c), '[改版?] ' + x.why]); }
-        else await idbPut(toRecord(c, null, x.chain, projects[CFG.list.project(c)] || '無專案'));   // 0 則訊息的空白對話照樣收，plan 會跳過
+        if (!x.ok) { brokenTree++; S.failed.push([k(c), CFG.list.name(c), '[site change?] ' + x.why]); }
+        else await idbPut(toRecord(c, null, x.chain, projects[CFG.list.project(c)] || L.none));   // 0 則訊息的空白對話照樣收，plan 會跳過
       } catch (e) { S.failed.push([k(c), CFG.list.name(c), e.message]); }
       S.done++; await sleep(300);
     }
-    if (brokenTree >= 2) S.status = `error: ${brokenTree} 篇的對話分支接不起來（訊息欄位可能改版），先別上傳`;
-    else if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length}/${todo.length} 篇失敗，比例過高，先別上傳`;
+    if (brokenTree >= 2) S.status = `error: the message tree of ${brokenTree} chats is broken (message fields changed?); do not upload yet`;
+    else if (todo.length >= 10 && S.failed.length > todo.length / 5) S.status = `error: ${S.failed.length} of ${todo.length} chats failed, too many; do not upload yet`;
     else S.status = 'done';
   } catch (e) { S.status = 'error: ' + e.message; }
 })();
@@ -174,7 +177,7 @@ window.__clDownload = async () => {
 // AUTO_DOWNLOAD：等跑完（done，或 ChatGPT 限流暫停 paused）就自己下載；error 一律不下載（鐵則：寧可停下）
 if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
   while (!/^(done|error|paused)/.test(String(window.__cl.status))) await new Promise(r => setTimeout(r, 3000));
-  if (/^(done|paused)/.test(window.__cl.status)) { window.__cl.downloaded = await window.__clDownload(); console.log('[sync] 已下載', window.__cl.downloaded); }
-  else console.warn('[sync] 沒有下載：', window.__cl.status);
+  if (/^(done|paused)/.test(window.__cl.status)) { window.__cl.downloaded = await window.__clDownload(); console.log('[sync] downloaded', window.__cl.downloaded); }
+  else console.warn('[sync] NOT downloaded:', window.__cl.status);
 })();
-'started v' + VERSION + ': 先自我檢查，再輪詢 window.__cl.status / done / todo.length / failed / selftest';
+'started v' + VERSION + ': self-test first, then poll window.__cl.status / done / todo.length / failed / selftest';
