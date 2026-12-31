@@ -4,7 +4,7 @@
 
 **Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.3.1-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.2-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)

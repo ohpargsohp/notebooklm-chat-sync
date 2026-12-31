@@ -452,6 +452,13 @@ class Snippets(Case):
                 if s == "claude": self.assertIn("const LANG = 'en';", js)
                 if s == "gemini": self.assertEqual(info["known_conversations"], 4); self.assertIn("c_0000000000000003", js)
 
+    def test_a_reformatted_script_stops_instead_of_using_the_defaults(self):
+        self.init(); p = os.path.join(self.root, "sync", "export_snippet.js"); s = read(p)
+        for old, new in (("const LANG = 'zh-TW';", 'const LANG = "zh-TW";'), ("const AUTO_DOWNLOAD = false;", "const AUTO_DOWNLOAD=false;"), ("const KNOWN = {", "const KNOWN =\n  {")):
+            self.assertIn(old, s)
+            with open(p, "w", encoding="utf-8") as fh: fh.write(s.replace(old, new))
+            self.assertIn("STOP: could not find", self.sync("snippet", "claude", "--auto-download", ok=False))
+
     def test_mcp_config(self):
         self.init(); d = json.loads(self.sync("sync-chrome", "--mcp-config")); a = d["fallback_mode_3"]["mcp_server"]["args"]
         self.assertEqual(d["mcp_server"]["args"][-1], "--browser-url=http://127.0.0.1:9222"); self.assertIn("--hold", d["each_run"][0])

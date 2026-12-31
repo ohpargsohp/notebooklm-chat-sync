@@ -893,9 +893,12 @@ def make_snippet(src, L):
     js = rt(fn); K = known_for(src, L)
     js, n = re.subn(r"const KNOWN = \{[^\n]*\};", lambda m: "const KNOWN = " + json.dumps(K, ensure_ascii=False) + ";", js, count=1)
     if n != 1: sys.exit("STOP: could not find the KNOWN line in " + fn)
-    js = js.replace("const LANG = 'zh-TW';", f"const LANG = '{lang()}';", 1)
-    if "--auto-download" in sys.argv: js = js.replace("const AUTO_DOWNLOAD = false;", "const AUTO_DOWNLOAD = true;", 1)
-    if "--selftest-only" in sys.argv: js = js.replace("const SELFTEST_ONLY = false;", "const SELFTEST_ONLY = true;", 1)
+    def fill(old, new):   # 2.13.1: say so if a line is not there (for example reformatted) instead of quietly keeping the default
+        if js.count(old) != 1: sys.exit(f"STOP: could not find the line {old} in {fn}")
+        return js.replace(old, new)
+    if src == "claude": js = fill("const LANG = 'zh-TW';", f"const LANG = '{lang()}';")   # the other two get their words from the converters
+    if "--auto-download" in sys.argv: js = fill("const AUTO_DOWNLOAD = false;", "const AUTO_DOWNLOAD = true;")
+    if "--selftest-only" in sys.argv: js = fill("const SELFTEST_ONLY = false;", "const SELFTEST_ONLY = true;")
     out = os.path.join(paths(ROOT)["scratch"], f"{src}_snippet_ready.js"); os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh: fh.write("{\n" + js + "\n}\n")   # block scope: running it twice does not clash
     v = STATE_VAR[src]
