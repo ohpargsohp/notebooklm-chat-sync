@@ -9,6 +9,7 @@
 - v2.0 起和 Gemini 同一套做法：
   - 先自我檢查，7 項（第 6 項專案清單只是警告，不擋）。
   - 背景執行，輪詢 `window.__cl` 的 `status`、`done`、`todo.length`、`failed`。舊版是同步跑完才回傳，篇數一多就會撞到 javascript 工具 45 秒的上限。
+  - 進度（三個來源都一樣）：跑完時 `done` 會等於 `todo.length`；`done` = `resumed`（以前就抓好、存在瀏覽器裡的）+ `fetched`（這次抓的）+ `failed`。`fetched` 是 0 而 `resumed` 大於 0 是正常的，代表之前都抓好了。
   - 每篇存進 IndexedDB（`clSync`），中斷重跑會接續。
 - 抓完後：Claude 雲端（內建瀏覽器）用 `__clPackAll()` + `__clChunk(i)` 分段回傳；能下載的瀏覽器呼叫 `window.__clDownload()`，或一開始就用 `--auto-download`。兩種輸出都是標準格式，直接給 `plan`。
 - 欄位都有名字（`chat_messages`、`current_leaf_message_uuid`…），比 Gemini 的位置陣列穩（推論），但一樣會改。最危險的是「找不到目前分支」：舊版會變成 0 則訊息，被當成空白對話默默跳過。現在自我檢查會擋；正式跑時有 2 篇以上接不起來，就標成 error。
@@ -56,6 +57,8 @@
 - 「任務」模式的對話（清單欄位 `c[21]` 含 `remy_actor`）只出現在「全部最近對話」清單裡，用 `hNvQHb` 照常讀得到（2026-12-14 實測；腳本 2.5 之前從來沒抓到過）。
 - 時間戳記不可信：2026-12-04 有約 540 篇的時間都變成那一天（實測）。其中大部分跟 ChatGPT 的對話一字不差，所以比較可能是「把別家 AI 的紀錄匯入 Gemini」，而不是 Google 重設時間（推論）。「對話期間」只能參考；清單時間仍可用來判斷之後有沒有更新。
 - **Gemini 的回答也會有 GenUI 標記**（實測 2026-12-08：746 篇裡 73 篇，大多是上面那批 ChatGPT 匯入的）。`gemini_sync.py` 1.1 起和 ChatGPT 共用同一套清理（`claude_sync.clean_markup`），只清 Gemini 的回答，Canvas 內容不動。
+- **Gemini 自己的網頁元件**（2026-12-31 在 1,159 篇裡找到 128 篇；`gemini_sync.py` 1.5 起由 `clean_ui()` 清理）：`<FollowUp/>`、`<ElicitationsGroup>`、`<Sequence>`／`<Step>`、`<EntityCard/>`、`<Image/>`、`<Chart/>`、`<GenerateWidget>`、`<TemplateWidget>` 等。規則：使用者在畫面上看得到的字都留著（按鈕文字、步驟標題、圖說、圖表數據），只拿掉標記，以及按鈕背後看不到的 `query`。程式碼不動。以後出現新的元件，lint 會抓到（單獨一行的 `<兩個單字組成的名稱 …>`）。
+- 1.5 之前上傳的對話，標記還會留在 NotebookLM，要重傳才會乾淨：用新版轉換舊的原始匯出檔（`<root>/exports/gemini/gemini_sync_*.json`），再對內容有變的 ID 用 `--reupload`（見 `quality-checks-TW.md`）。先問過使用者。
 - **清單翻頁會隨機提早結束**（2026-12-14 實測：同一個晚上、同樣的篩選，分別回了 700、948、1000、1100 篇；作者帳號因此有約 150 篇從沒同步過）。之前看到的「篇數浮動」（同一天 647 → 747）就是這個。所以腳本 2.5 會重複翻幾輪，直到合併後的篇數不再變多、而且已上傳過的對話至少 98% 都出現在清單裡為止（`LIST_PASSES`、`KNOWN_COVER`）；`window.__gem.listPasses` 記每輪的總數，`known_missing` 是還缺幾篇已上傳的。
 
 #### 自我檢查（`window.__gemSelfTest()`，snippet v2.1 起每次自動先跑）

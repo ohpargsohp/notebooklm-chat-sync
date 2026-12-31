@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT and Gemini chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, and asks the user to confirm the categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "4.2.1"
+  version: "4.3.0"
 ---
 
-# AI chats → NotebookLM incremental sync (v4.2.1, works across AI agents)
+# AI chats → NotebookLM incremental sync (v4.3.0, works across AI agents)
 
 Supports Claude, ChatGPT and Gemini; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
@@ -92,6 +92,7 @@ Practical tips:
 5. **Assign notebooks**: `python claude_sync.py assign <assign.json> classification.json`.
    - If a notebook does not exist yet, it lists it and stops: after asking the user, rerun with `--create`. New notebooks must use one of the prefixes in `policy.json`.
    - Any mismatch, or going over 95 notebooks, stops without saving.
+   - Chats classified as `SKIP` are remembered here (`REMEMBERED n`): the browser script does not fetch them again. A skipped chat comes back as NEW only when the user continues it ("skipped before, continued since"); ask again then. So run `assign` even when every chat is skipped, and only after the user has confirmed the sheet. Tell the user once that skips are remembered; to undo, `skips` lists them and `unskip <id>…` or `unskip --all` makes them count as new again.
 6. **Upload**:
    - **Start small**: `python claude_sync.py upload <standard-format.json> <assign.json> --limit 3`, then open all 3 with `python claude_sync.py nlm source content <id> --json`: is the text right, is there stray markup, are paragraphs intact? Only then run the full upload (anything already uploaded is skipped).
    - **Full upload in the background**: `python claude_sync.py bg upload <standard-format.json> <assign.json>`. Check progress with `bg-status [job name]` and stop with `bg-stop <job name>`; after an interruption (`died` / `stopped`), rerunning the same command resumes. Only one command that writes the ledger can run at a time, in the background or the foreground; a second one stops with "another command is writing the ledger" and does nothing. Wait for the first and rerun; there is no lock file to delete (the operating system frees the lock when the program ends, even if it was killed). `bg` keeps the computer awake while it runs (closing a laptop lid may still put it to sleep, so remind the user).
@@ -119,11 +120,11 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `claude_sync.py` | 2.11.0 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--mcp-config` lets the MCP server start it, for agents that close programs their terminal starts; `--launcher-only` is the double-click fallback; `--status` only looks), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, upload, pending, delete-pending, **leftovers** (extra copies left by failed uploads), bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
+| `claude_sync.py` | 2.12.0 | Core, shared by all sources: doctor, init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--mcp-config` lets the MCP server start it, for agents that close programs their terminal starts; `--launcher-only` is the double-click fallback; `--status` only looks), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, **skips / unskip** (chats the user decided not to import), upload, pending, delete-pending, **leftovers** (extra copies left by failed uploads), bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
 | `chatgpt_sync.py` | 1.5 | ChatGPT official export or browser data → standard format |
-| `gemini_sync.py` | 1.4 | Gemini browser data → standard format |
-| `export_snippet.js` | 2.3 | Runs on claude.ai and fetches Claude chats |
-| `chatgpt_snippet.js` | 1.4 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
-| `gemini_snippet.js` | 2.6 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
+| `gemini_sync.py` | 1.5 | Gemini browser data → standard format |
+| `export_snippet.js` | 2.4 | Runs on claude.ai and fetches Claude chats |
+| `chatgpt_snippet.js` | 1.5 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
+| `gemini_snippet.js` | 2.7 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
 | `collect_chunks.py` | 1.4 | Claude cloud only: reassembles data returned in chunks |
 | `build_review_xlsx.py` | 1.4 | Builds the classification review spreadsheet; `--read` reads the user's changes back |

@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.2.1-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -120,7 +120,7 @@
 | 上傳 | 每篇核准過的對話全文 | 你自己的 Google NotebookLM |
 | 帳本、匯出檔、設定 | 不送 | 你的電腦 |
 
-不想放進 NotebookLM 的對話，可以在確認表標成*略過*；但那時 AI 已經看過它的標題和第一句話。使用 Claude 桌面版時，抓取這一步改用本機 agent，原始匯出檔就不會經過 Claude 的雲端。
+不想放進 NotebookLM 的對話，可以在確認表標成*略過*；但那時 AI 已經看過它的標題和第一句話。略過的對話會記住，除非你又繼續聊，否則之後不會再抓。使用 Claude 桌面版時，抓取這一步改用本機 agent，原始匯出檔就不會經過 Claude 的雲端。
 
 ## 限制
 

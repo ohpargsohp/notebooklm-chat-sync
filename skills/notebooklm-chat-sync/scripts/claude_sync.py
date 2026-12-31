@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.11.0
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.12.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -18,7 +18,7 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
   init [--root DIR] [--lang en|zh-TW] [--force]    first setup, or copy newer scripts over (never older ones unless --force)
   rebuild-ledger [--root DIR] [--force] [--allow-unreadable]
                                                    stops, keeping the old ledger, if any notebook or source cannot be read;
-                                                   removed duplicates and empty chats are carried over from the old ledger
+                                                   removed duplicates, empty and skipped chats are carried over from the old ledger
   known | import-official <zip|json>
   bg <command> [args…] [--name N] [--no-keep-awake]  run any command of this file (or "gemini_sync.py …" /
                                                    "chatgpt_sync.py …") detached in the background; log + status in
@@ -31,6 +31,9 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
   lint <export.json> [--max-ratio 0.02]          leftover web-UI markup (GenUI tags, templates, cite marks)?
   dupes <export.json> <other_export.json>...     same conversation already in another source's export? (ids -> <export>.dupes.json)
   plan <export.json> | assign <assign.json> <classification.json> [--create]
+                                                   (2.12) chats classified as "SKIP" are remembered: they are not fetched or
+                                                   listed again until the user continues them
+  skips | unskip <id>… | unskip --all              (2.12) list the remembered skips / forget them (the chats count as new again)
   upload <export.json> <assign.json> [--limit N] [--delete-old --yes] [--reupload id1,id2] [--skip-lint]
   pending | delete-pending --yes                   (2.8: deleting needs --yes, after the user said yes)
   leftovers [--yes]                               (2.11) sources that failed uploads left behind, checked against NotebookLM itself;
@@ -42,8 +45,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
-VERSION = "2.11.0"
-SKILL_VERSION = "4.2.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.12.0"
+SKILL_VERSION = "4.3.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -96,6 +99,8 @@ EN = {
     "【圖片或媒體（未匯入）】": "[image or media, not imported]", "【影片：{}】": "[video: {}]", "【互動圖表（未匯入）】": "[interactive chart, not imported]",
     "資料：": "Data: ", "、": ", ", "【ChatGPT 提問】{}": "[ChatGPT asked] {}", "（選項：{}）": " (options: {})", "／": " / ",
     "> 引用：{} {}\n> {}": "> Quote: {} {}\n> {}",
+    "【建議追問】": "[Suggested next questions]", "【建議追問：{}】": "[Suggested next question: {}]", "{}（{}）": "{} ({})",
+    "【互動內容（未匯入）：{}】": "[interactive content, not imported: {}]",
     "【Canvas：{}】": "[Canvas: {}]", "【Canvas 結束】": "[end of Canvas]", "【Canvas：{}（後面有更新版，這裡省略）】": "[Canvas: {} (a newer version follows below)]",
     "【Canvas：{}（內容未取得）】": "[Canvas: {} (content not available)]",
     "ChatGPT 專案（{}）": "ChatGPT project ({})", "自訂 GPT（{}）": "Custom GPT ({})", "Gem（{}）": "Gem ({})", "Gemini 筆記本": "Gemini notebook",
@@ -453,11 +458,11 @@ def rebuild(root, force):
     P = paths(root)
     if os.path.exists(P["ledger"]) and not force:
         sys.exit("STOP: ledger already exists; use --force only if you really want to replace it.")
-    # 2.11: removed duplicates and empty chats have no source in NotebookLM, so only the old ledger knows them.
+    # 2.11: removed duplicates, empty and skipped chats have no source in NotebookLM, so only the old ledger knows them.
     # Forgetting them made every removed duplicate look new, and the next sync would have uploaded them all again.
     baks = sorted(glob.glob(glob.escape(P["ledger"][:-5]) + ".bak_*.json"), key=os.path.getmtime)
     old = P["ledger"] if os.path.exists(P["ledger"]) else baks[-1] if baks else None
-    try: gone = [e for e in lj(old)["conversations"] if e["status"] in ("removed_dupe", "skipped_empty")] if old else []
+    try: gone = [e for e in lj(old)["conversations"] if e["status"] in ("removed_dupe", "skipped_empty", "skipped_user")] if old else []
     except (ValueError, KeyError, TypeError): old, gone = None, []
     init(root)
     titles = notebooks(); conv = {}; later = []; scanned = 0; unread = []
@@ -504,7 +509,7 @@ def rebuild(root, force):
     save(L, P["ledger"])
     dup = [e["name"] for e in conv.values() if e.get("duplicates")]
     print("REBUILT", found, "conversations | sources read", scanned, "| duplicates in >1 notebook:", dup)
-    if old: print(f"KEPT {len(kept)} removed duplicates / empty chats from {old}")
+    if old: print(f"KEPT {len(kept)} removed duplicates / empty / skipped chats from {old}")
     else: print("WARN: no readable old ledger or backup, so duplicates removed earlier with remove-dupes are unknown and will count as NEW. "
                 "If several AIs are synced, run dupes before uploading (quality-checks.md).")
 
@@ -650,10 +655,11 @@ def clean_markup(t):
 # found only by reading uploaded sources). Checks text OUTSIDE ``` fences; real code inside fences is fine.
 LINT_RE = re.compile(
     r"<(box|row|col|grid|card|Cite|MemoryCite|FileCite|Entity|AsyncImage|CodeBlock|list-item|table-row|table-cell|"
-    r"badge|divider|radio-group|GenUI)\b[^>]*>|</(box|row|grid|card|CodeBlock|list-item|table-row)>|<Link\s+(url|title)="
+    r"badge|divider|radio-group|GenUI|FollowUp|FollowUpPillGroup|Elicitation|ElicitationsGroup|EntityCard|TemplateWidget|GenerateWidget)\b[^>]*>|</(box|row|grid|card|CodeBlock|list-item|table-row)>|<Link\s+(url|title)="
     r"|\{#each |\{/each\}|\{@(body|const|html)\b|\{turn\d"
     r"|[\ue200-\ue206]|\bcite\u2060?turn\d|turn\d+(search|news|view|fetch)\d+"
-    r"|googleusercontent\.com/immersive_entry_chip")
+    r"|googleusercontent\.com/immersive_entry_chip"
+    r"|^[ \t]*</?[A-Z][a-z]+(?:[A-Z][a-z]+)+(?:\s+\w+=[^\n]*)?\s*/?>[ \t]*$", re.M)   # 2.12: any new <TwoWordComponent …> alone on a line
 FENCE_RE = re.compile(r"```.*?(```|\Z)", re.S)
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")   # 2026-12-11: discussing `<box>` in inline code was flagged as leftover markup
 def lint_scan(X, min_hits=5):
@@ -694,7 +700,7 @@ def dupes(path, others):
 
 # ---------- background jobs, keep-awake, hashing: the OS-specific parts live only here (2.7) ----------
 HERE = os.path.dirname(os.path.abspath(__file__))
-WRITERS = {"upload", "delete-pending", "remove-dupes", "rebuild-ledger", "assign", "init", "leftovers"}   # commands that write the ledger / assign file
+WRITERS = {"unskip", "upload", "delete-pending", "remove-dupes", "rebuild-ledger", "assign", "init", "leftovers"}   # commands that write the ledger / assign file
 
 _LOCK = []   # keeps the file open: the lock lasts as long as this process
 def lock(root, cmd):
@@ -913,8 +919,9 @@ def make_snippet(src, L):
         sp = os.path.join(tmpd, f"{src}_snippet_fn.js")
         with open(sp, "w", encoding="utf-8") as fh: fh.write(body)
         info.update({"source_path": sp, "function": fn, "function_bytes": os.path.getsize(fn),
-                     "poll_function": (f"() => {{ const s = window.{v}; return s ? {{ status: s.status, done: s.done, "
-                                       f"todo: (s.todo || []).length, failed: (s.failed || []).length, downloaded: s.downloaded || null }} : 'not started'; }}"),
+                     "poll_function": (f"() => {{ const s = window.{v}; return s ? {{ status: s.status, todo: (s.todo || []).length, done: s.done, "
+                                       f"saved_earlier: s.resumed || 0, fetched_now: s.fetched || 0, failed: (s.failed || []).length, "
+                                       f"downloaded: s.downloaded || null, downloaded_chats: s.downloadedChats || 0 }} : 'not started'; }}"),
                      "note": "evaluate_script with sourcePath = source_path (do NOT read the file into the conversation). Only if the tool has "
                              "no sourcePath parameter: pass the whole file as the function. Give pageId if the tool asks for one. Then run "
                              "poll_function every 30-60 s until status starts with done / paused / error"})
@@ -1146,7 +1153,7 @@ COMMANDS = {   # name: (min files, max files, {option: type, None = switch}); bg
     "assign": (2, 2, {"--create": None, "--allow-unowned": None}),
     "upload": (2, 2, {"--limit": int, "--delete-old": None, "--yes": None, "--reupload": str, "--skip-lint": None}),
     "pending": (0, 0, {}), "delete-pending": (0, 0, {"--yes": None}), "leftovers": (0, 0, {"--yes": None}),
-    "remove-dupes": (1, 1, {"--yes": None}),
+    "remove-dupes": (1, 1, {"--yes": None}), "skips": (0, 0, {}), "unskip": (0, None, {"--all": None}),
 }
 
 def main():
@@ -1203,21 +1210,35 @@ def main():
             if e["status"] != "failed": g.setdefault(e["snapshot_at"], []).append(e["id"][:8])
         print(json.dumps({k: " ".join(v) for k, v in g.items()})); return
 
+    if cmd in ("skips", "unskip"):
+        S = {e["id"]: e for e in L["conversations"] if e["status"] == "skipped_user"}
+        if cmd == "skips":
+            for e in S.values(): print("SKIP", e["id"], "|", e["name"])
+            print("SKIP COUNT", len(S)); return
+        ids = list(S) if "--all" in sys.argv else files
+        bad = [i for i in ids if i not in S]
+        if bad: sys.exit(f"STOP: not in the list of skipped chats: {bad[:5]}. Run skips to see the IDs. Nothing was done.")
+        if not files and "--all" not in sys.argv: sys.exit("STOP: give the chat IDs that skips lists, or --all. Nothing was done.")
+        L["conversations"] = [e for e in L["conversations"] if e["id"] not in set(ids)]; save(L, LEDGER)
+        print(f"UNSKIPPED {len(ids)}: they count as new again in the next sync"); return
+
     if cmd == "plan":
-        X = lj(sys.argv[2]); titles = notebooks(); assign = {}
+        X = lj(sys.argv[2]); titles = notebooks(); assign = {}; again = 0
         for x in X:
             e = idx.get(x["id"])
             if e is None or e["status"] == "failed": st = "NEW"
-            elif x["updated_at"] > e["snapshot_at"]: st = "CHANGED"
+            elif x["updated_at"] > e["snapshot_at"]: st = "NEW" if e["status"] == "skipped_user" else "CHANGED"
             else: st = "UNCHANGED"
             if x.get("msgs", 1) == 0: st += "(EMPTY)"
             nb = (e or {}).get("nb", "")
-            assign[x["id"]] = {"name": x["name"], "status": st, "nb": nb, "notebook": titles.get(nb, "")}
+            assign[x["id"]] = {"name": x["name"], "status": st, "nb": nb, "notebook": titles.get(nb, ""), "updated_at": x["updated_at"]}
             if not st.startswith("UNCHANGED"):
-                print(f'{st:10} {x["id"][:8]} {x["name"]} -> {titles.get(nb, "?? not classified yet")}')
+                was = st == "NEW" and (e or {}).get("status") == "skipped_user"; again += was
+                print(f'{st:10} {x["id"][:8]} {x["name"]} -> {titles.get(nb, "?? not classified yet")}' + (" (skipped before, continued since)" if was else ""))
         out = sys.argv[2][:-5] + ".assign.json"
         dj({"conversations": assign, "notebooks": {v: k for k, v in titles.items()}}, out, indent=1)
         print("SUMMARY", {s: sum(1 for a in assign.values() if a["status"].startswith(s)) for s in ("NEW", "CHANGED", "UNCHANGED")})
+        if again: print(f"NOTE: {again} chats the user skipped before have new messages; ask again")
         print("ASSIGN TEMPLATE", out); return
 
     if cmd == "assign":
@@ -1238,7 +1259,7 @@ def main():
             elif t in SKIP_WORDS: skip.append(cid)
             else: out[cid] = (a, t)
         if bad: sys.exit(f"STOP: {len(bad)} conversations have no classification; nothing saved. First: {bad[:5]}")
-        if not out and not keep: sys.exit("STOP: nothing to assign; nothing saved")
+        if not out and not keep and not skip: sys.exit("STOP: nothing to assign; nothing saved")
         need = sorted({t for _, t in out.values()} - set(by_title))
         unowned = [t for t in need if not owned(t)]
         if unowned and "--allow-unowned" not in sys.argv:   # 2.8: rebuild-ledger / doctor only recognise owned prefixes
@@ -1254,9 +1275,18 @@ def main():
                 if rc != 0: sys.exit(f"STOP: creating {t} failed: {o[-200:]}")
                 print("CREATED", t, flush=True)
             titles = notebooks(); by_title = {v: k for k, v in titles.items()}
-        A["conversations"] = {**keep, **{cid: {**a, "nb": by_title[t], "notebook": t} for cid, (a, t) in out.items()}}
+        listed = A["conversations"]; A["conversations"] = {**keep, **{cid: {**a, "nb": by_title[t], "notebook": t} for cid, (a, t) in out.items()}}
+        # 2.12: remember what the user decided not to import. Before, the same chats were fetched, converted and shown again on every run.
+        # Like removed duplicates they come back when the user continues them: a "hello" chat may have become a real one.
+        n = 0
+        for cid in skip:
+            a, e = listed[cid], idx.get(cid)
+            if not a.get("updated_at") or (e and e["status"] not in ("failed", "skipped_user")): continue   # an uploaded chat stays as it is
+            idx[cid] = {"id": cid, "name": a["name"], "status": "skipped_user", "snapshot_at": a["updated_at"], "via": "sync",
+                        **{k: e[k] for k in ("nb", "orphan_sources") if e and e.get(k)}}; n += 1
         A["skipped"] = skip
         dj(A, ap, indent=1)
+        if n: L["conversations"] = list(idx.values()); save(L, LEDGER); print(f"REMEMBERED {n} skipped chats: not fetched again until they are continued (undo: skips, unskip)")
         print("ASSIGNED", len(out), "| KEPT", len(keep), "| SKIPPED", len(skip))
         for k, v in collections.Counter(t for _, t in out.values()).most_common(): print(f"{v:5} {k}")
         return
@@ -1281,7 +1311,7 @@ def main():
         os.makedirs(os.path.join(P["md"], day), exist_ok=True)
         for x in X:
             a = A.get(x["id"]); e = idx.get(x["id"])
-            if not a: continue
+            if not a or (e and e["status"] == "skipped_user" and not a.get("nb")): continue
             if e and x["updated_at"] <= e["snapshot_at"] and e["status"] in ("uploaded", "skipped_empty", "removed_dupe") and x["id"] not in force:
                 continue
             if x.get("msgs", 1) == 0:
@@ -1314,7 +1344,7 @@ def main():
             if not ok or len(new) != len(parts):
                 ne["last_error"] = f"{now()} upload incomplete ({len(new)}/{len(parts)})"
                 ne.setdefault("orphan_sources", []).extend(new)
-                if not e: ne.update({"status": "failed", "snapshot_at": "1970-01-01T00:00:00Z"})
+                if not e or e["status"] == "skipped_user": ne.update({"status": "failed", "snapshot_at": "1970-01-01T00:00:00Z"})
                 idx[x["id"]] = ne; L["conversations"] = list(idx.values()); save(L, LEDGER); tally["failed"] += 1
                 if ok: print("FAIL verify", x["name"], f"({len(new)}/{len(parts)} sources found after upload)")
                 continue

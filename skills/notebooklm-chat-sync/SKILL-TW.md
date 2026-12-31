@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.2.1"
+  version: "4.3.0"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.2.1，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.3.0，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -90,6 +90,7 @@ metadata:
 5. **填筆記本**：`python claude_sync.py assign <assign.json> classification.json`。
    - 有筆記本不存在時，它會列出來並停下：問過使用者後，加 `--create` 重跑。新筆記本要用 `policy.json` 裡的開頭之一。
    - 對不上、或超過 95 本，都會停而且不存檔。
+   - 分類成 `SKIP` 的對話會在這一步記住（`REMEMBERED n`），瀏覽器腳本之後不會再抓。只有使用者又繼續聊那篇，它才會重新以 NEW 出現（後面註明 "skipped before, continued since"），這時要再問一次。所以就算全部都略過，也要在使用者確認過表格後跑 `assign`。跟使用者說一次「略過的會記住」；要反悔時，`skips` 列出清單，`unskip <id>…` 或 `unskip --all` 讓它們重新算成新的。
 6. **上傳**：
    - **先小量**：`python claude_sync.py upload <標準格式.json> <assign.json> --limit 3`，傳完用 `python claude_sync.py nlm source content <id> --json` 把 3 份都打開看：文字對不對、有沒有奇怪的標記、段落有沒有斷掉。沒問題才跑全量（已傳的會自動跳過）。
    - **全量背景跑**：`python claude_sync.py bg upload <標準格式.json> <assign.json>`。看進度 `bg-status [工作名稱]`，要停 `bg-stop <工作名稱>`，中斷（`died`／`stopped`）後重跑同一行會續傳。同時只能有一個會寫清單的指令，不管在背景還是前景；第二個會停下來說「another command is writing the ledger」，什麼都不做。等第一個跑完再重跑就好，沒有鎖檔要刪（程式結束時作業系統會自動解鎖，被強制關掉也一樣）。`bg` 執行期間會自動防睡眠（蓋上筆電螢幕仍可能睡，要提醒使用者）。
@@ -117,11 +118,11 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.11.0 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；agent 會關掉終端機啟動的程式時，用 `--mcp-config` 讓 MCP 伺服器自己開；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、upload、pending、delete-pending、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `claude_sync.py` | 2.12.0 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；agent 會關掉終端機啟動的程式時，用 `--mcp-config` 讓 MCP 伺服器自己開；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
 | `chatgpt_sync.py` | 1.5 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
-| `gemini_sync.py` | 1.4 | Gemini 瀏覽器資料 → 標準格式 |
-| `export_snippet.js` | 2.3 | 在 claude.ai 執行，抓 Claude 對話 |
-| `chatgpt_snippet.js` | 1.4 | 在 chatgpt.com 執行：自我檢查、限流自動休息、邊抓邊瘦身 |
-| `gemini_snippet.js` | 2.6 | 在 gemini.google.com 執行：自我檢查、Canvas、翻頁（重複翻、三種清單合併） |
+| `gemini_sync.py` | 1.5 | Gemini 瀏覽器資料 → 標準格式 |
+| `export_snippet.js` | 2.4 | 在 claude.ai 執行，抓 Claude 對話 |
+| `chatgpt_snippet.js` | 1.5 | 在 chatgpt.com 執行：自我檢查、限流自動休息、邊抓邊瘦身 |
+| `gemini_snippet.js` | 2.7 | 在 gemini.google.com 執行：自我檢查、Canvas、翻頁（重複翻、三種清單合併） |
 | `collect_chunks.py` | 1.4 | 只有 Claude 雲端用：把分段回傳的資料組回 |
 | `build_review_xlsx.py` | 1.4 | 產生分類確認試算表，`--read` 讀回使用者的修改 |

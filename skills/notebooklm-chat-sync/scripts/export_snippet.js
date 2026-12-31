@@ -6,7 +6,7 @@
 // 用的是 claude.ai 網頁自己的 API（不是公開 API），改版可能失效。欄位有名字，比 Gemini 的位置陣列穩（推論），但一樣要自我檢查。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.3';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.4';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const LANG = 'zh-TW';     // v2.3：寫進來源的標籤用哪種語言（zh-TW / en），claude_sync.py snippet 會照 policy.json 填
 const SELFTEST_ONLY = false;
 // v2.2：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
@@ -139,13 +139,14 @@ window.__cl = { status: 'running', log: [], done: 0, failed: [], todo: [] };
     S.todoIds = todo.map(c => CFG.list.id(c));
     const saved = {}; (await idbAll()).forEach(x => saved[x.id] = x.updated_at);
     const queue = todo.filter(c => !(CFG.list.id(c) in saved) || CFG.list.updated(c) > saved[CFG.list.id(c)]);   // 上次跑到一半的不重抓
-    S.resumed = todo.length - queue.length;
+    S.resumed = todo.length - queue.length;   // 進度：todo = done（已處理）= resumed（以前抓好的）+ fetched（這次抓到的）+ failed
+    S.done = S.resumed; S.fetched = 0;
     let brokenTree = 0;
     for (const c of queue) {
       try {
         const x = chainOf(await get(CFG.READ(org, CFG.list.id(c)), S.log));
         if (!x.ok) { brokenTree++; S.failed.push([k(c), CFG.list.name(c), '[site change?] ' + x.why]); }
-        else await idbPut(toRecord(c, null, x.chain, projects[CFG.list.project(c)] || L.none));   // 0 則訊息的空白對話照樣收，plan 會跳過
+        else { await idbPut(toRecord(c, null, x.chain, projects[CFG.list.project(c)] || L.none)); S.fetched++; }   // 0 則訊息的空白對話照樣收，plan 會跳過
       } catch (e) { S.failed.push([k(c), CFG.list.name(c), e.message]); }
       S.done++; await sleep(300);
     }
@@ -171,7 +172,8 @@ window.__clChunk = i => {
 // 用 Claude in Chrome 時可以直接下載（內建瀏覽器不能下載）
 window.__clDownload = async () => {
   const name = `claude_sync_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(await clRecords())], { type: 'application/json' }));
+  const all = await clRecords(); window.__cl.downloadedChats = all.length;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all)], { type: 'application/json' }));
   a.download = name; a.click(); return name;
 };
 // AUTO_DOWNLOAD：等跑完（done，或 ChatGPT 限流暫停 paused）就自己下載；error 一律不下載（鐵則：寧可停下）

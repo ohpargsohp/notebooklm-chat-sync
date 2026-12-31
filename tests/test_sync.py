@@ -166,6 +166,87 @@ class Failures(Case):
         self.init(); e, a = self.uploaded("gemini"); self.assertIn("STOP", self.sync("upload", e, a, "--delete-old", ok=False))
 
 
+class Skips(Case):
+    def classify(self, e, c):
+        p = os.path.join(self.tmp, "c.json"); dump(c, p); self.sync("plan", e); a = e[:-5] + ".assign.json"; return a, self.sync("assign", a, p, "--create")
+
+    def test_a_skipped_chat_is_not_offered_again_until_it_is_continued(self):
+        self.init(); e = self.imported("gemini"); X = load(e); ids = [x["id"] for x in X]; nb = "AI｜Tech"
+        a, out = self.classify(e, {ids[0]: nb, ids[1]: "SKIP", ids[2]: "（建議不匯入）", ids[3]: nb}); self.assertIn("REMEMBERED 2", out)
+        self.assertIn("new 2 |", self.sync("upload", e, a)); self.assertIn("'NEW': 0, 'CHANGED': 0, 'UNCHANGED': 4", self.sync("plan", e))
+        self.assertEqual(json.loads(self.sync("snippet", "gemini"))["known_conversations"], 4)       # so the browser does not fetch them either
+        self.assertIn("SKIP COUNT 2", self.sync("skips")); self.sync("rebuild-ledger", "--force"); self.assertIn("SKIP COUNT 2", self.sync("skips"))
+        self.sync("plan", e); self.assertIn("new 0 | replaced 0 | empty 0 | failed 0", self.sync("upload", e, a))
+        X[1]["updated_at"] = "2027-01-01T00:00:00.000000Z"; dump(X, e); out = self.sync("plan", e)
+        self.assertIn("'NEW': 1", out); self.assertIn("skipped before, continued since", out)
+        a, _ = self.classify(e, {ids[1]: nb}); self.assertIn("failed 1", self.sync("upload", e, a, fail="add:Gem", ok=False))
+        self.assertEqual(self.ledger()[ids[1]]["status"], "failed"); self.assertIn("new 1 |", self.sync("upload", e, a)); self.assertIn("SKIP COUNT 1", self.sync("skips"))
+
+    def test_all_skipped_undo_and_never_an_uploaded_chat(self):
+        self.init(); e = self.imported("gemini"); ids = [x["id"] for x in load(e)]
+        self.assertIn("REMEMBERED 4", self.classify(e, {i: "SKIP" for i in ids})[1])
+        self.assertIn("STOP", self.sync("unskip", ok=False)); self.assertIn("STOP", self.sync("unskip", "nope", ids[0], ok=False)); self.assertIn("SKIP COUNT 4", self.sync("skips"))
+        self.sync("unskip", ids[0]); self.assertIn("'NEW': 1", self.sync("plan", e)); self.sync("unskip", "--all"); self.assertIn("'NEW': 4", self.sync("plan", e))
+        a = self.assigned(e); self.sync("upload", e, a); X = load(e); X[0]["updated_at"] = "2027-01-01T00:00:00.000000Z"; dump(X, e)
+        self.classify(e, {ids[0]: "SKIP"}); self.assertEqual(self.ledger()[ids[0]]["status"], "uploaded"); self.assertIn("SKIP COUNT 0", self.sync("skips"))
+
+
+class GeminiMarkup(Case):
+    REPLY = """Intro <Expansion term="K8s">a container platform</Expansion> done.
+
+<Sequence>
+  <Step subtitle="5 min" title="Install">
+    Run `<Step title="code">` first
+  </Step>
+</Sequence>
+
+<EntityCard entity_id="1" entity_type="place" title="Taipei 101"/>
+<Image alt="long &quot;alt&quot;" caption="A map" src="http://googleusercontent.com/image_collection/1"/>
+<AsyncImageGroup query={["cat photo","dog photo"]} layout="carousel"/>
+<Chart content={{"data":[{"x":"a > b","y":16}]}}/>
+<GenerateWidget component_placeholder_id="im_1" height="600px">
+A slider for the price
+</GenerateWidget>
+<TemplateWidget header_title="Weather" surface="x">
+
+</TemplateWidget>
+<WritingBlock id="1" variant="standard">Dear team,
+
+bye</WritingBlock>
+
+```jsx
+<FollowUp label="in code" query="stay"/>
+
+
+<Step title="x">
+```
+
+<ElicitationsGroup message="Which one?">
+  <Elicitation label="Plan A" query="hidden A"/>
+  <Elicitation>Plan B</Elicitation>
+</ElicitationsGroup>
+<FollowUpPillGroup actions={[{"id":"1","label":"Pill","query":"hidden"}]}/>
+
+A stray ``` in a sentence is no code block, and `` ` `` is code.
+<Step title="3. One" title="Step 3: Two">
+</Step>
+<FollowUp label="Shall `I` go on?" query="hidden `code` go on"/>"""
+
+    def test_visible_words_stay_and_the_markup_goes(self):
+        self.init(); p = self.gemini_json(1); d = load(p); d["data"][0]["turns"][0]["reply"] = self.REPLY; dump(d, p)
+        e = re.search(r"plan (.+\.json)", self.run_("gemini_sync.py", "import", p)).group(1); t = load(e)[0]["text"]
+        code = self.REPLY[self.REPLY.index("```jsx"):self.REPLY.index("\n```\n") + 4]; self.assertIn(code, t); rest = t.replace(code, "")
+        for w in ("K8s (a container platform) done.", "**Install** — 5 min", 'Run `<Step title="code">` first', "**Taipei 101**", "[image, not imported: A map]",
+                  "[image, not imported: cat photo, dog photo]", 'Data: {"data":[{"x":"a > b","y":16}]}', "[interactive chart, not imported]\nA slider for the price",
+                  "[interactive content, not imported: Weather]", "Dear team,\n\nbye", "[Suggested next question: Which one?]\n  - Plan A\n  - Plan B",
+                  "[Suggested next questions]\n- Pill", "[Suggested next question: Shall `I` go on?]", "**3. One — Step 3: Two**", "bye\n\n"): self.assertIn(w, rest)
+        self.assertNotIn("hidden", rest); self.assertNotRegex(re.sub("`[^`]*`", "", rest), r"</?[A-Z]"); self.assertIn("LINT OK", self.sync("lint", e))
+
+    def test_lint_notices_a_component_nobody_has_seen_yet(self):
+        self.init(); e = self.imported("gemini"); X = load(e); X[0]["text"] += '\n<BrandNewThing title="x"/>' * 5 + "\nVec<HashMap> is fine"; dump(X, e)
+        self.assertIn("BrandNewThing", self.sync("lint", e, ok=False))
+
+
 class Leftovers(Case):
     NB = "AI｜Programming & tech"
     def count(self): return len(self.notebooks()[self.NB])

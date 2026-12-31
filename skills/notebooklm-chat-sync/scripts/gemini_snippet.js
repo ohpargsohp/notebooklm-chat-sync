@@ -14,7 +14,7 @@
 //       window.__gem.listPasses 記每輪合併後的篇數；known_missing 是最後仍不在清單裡的已上傳對話數。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.6';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.7';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v2.4：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -184,7 +184,8 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
     S.todo = todo.map(c => [c.id, c.title, (c.id in known) ? 'CHANGED' : 'NEW']);
     S.todoIds = todo.map(c => c.id);
     const queue = todo.filter(c => !(c.id in saved) || ms(c.ts) > saved[c.id]);   // 上次跑到一半的，已存好的不重抓
-    S.resumed = todo.length - queue.length;
+    S.resumed = todo.length - queue.length;   // 進度：todo = done（已處理）= resumed（以前抓好的）+ fetched（這次抓到的）+ failed
+    S.done = S.resumed; S.fetched = 0;
     S.anomaly = { ...newAn(), canvasMissChats: [] };
     const worker = async () => { while (queue.length) { const c = queue.shift(); try {
       let x = await readAll(c.id, S.log);
@@ -193,7 +194,7 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
       if (!x.turns.length) S.failed.push([c.id, c.title, 'nothing readable']);
       else if (!hasText(x.turns)) S.failed.push([c.id, c.title, `${x.turns.length} turns but no text at all (site change?)`]);
       else if (x.an.canvasMiss) { A.canvasMissChats.push(c.title); S.failed.push([c.id, c.title, `[site change?] the replies mention ${x.an.marks} Canvas documents, ${x.an.canvasMiss} of them unreadable`]); }
-      else await idbPut({ ...c, more: x.more, turns: x.turns });
+      else { await idbPut({ ...c, more: x.more, turns: x.turns }); S.fetched++; }
     } catch (e) { S.failed.push([c.id, c.title, e.message]); } S.done++; await sleep(800); } };
     await Promise.all([worker(), worker()]);   // 兩條同時讀，實測 0 次 429
     // 失敗太多也算異常：超過 1/5 就標示出來，不要當成正常完成
@@ -224,6 +225,7 @@ window.__gemChunk = i => {
 window.__gemDownload = async () => {
   const want = new Set(window.__gem.todoIds || []);
   const all = (await idbAll()).filter(x => want.has(x.id));
+  window.__gem.downloadedChats = all.length;
   const name = `gemini_sync_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ total: all.length, data: all })], { type: 'application/json' }));
   a.download = name; a.click(); return name;

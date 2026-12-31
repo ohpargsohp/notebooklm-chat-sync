@@ -1,4 +1,4 @@
-"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.4
+"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.5
   import <json|folder> [--root DIR]   output of gemini_snippet.js (a list, or {"data":[...]} batches; a folder merges
                                       every gemini_part_*.json / gemini_sync_*.json in it)
                                       -> <root>/exports/gemini/gemini_YYYYMMDD.json  (same shape as the Claude export)
@@ -12,7 +12,7 @@ from html.parser import HTMLParser
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.4"
+VERSION = "1.5"
 T, head = cs.T, cs.head   # the words written into sources, in the user's language (claude_sync.lang)
 PREFIX = "gem-"
 CHIP_RE = re.compile(r"https?://googleusercontent\.com/immersive_entry_chip/\d+")
@@ -64,6 +64,54 @@ def canvas_body(v):
     if ext and ext not in ("md", "txt", "doc", "docx"): return f"```{ext}\n{c}\n```"
     return c
 
+# ---- 1.5: Gemini's own page components (<FollowUp …/>, <Step …>, <Chart …/> …), found 2026-12-31 in 105 uploaded chats ----
+# Rule: keep every word the user could see on the page, drop only the markup (and the hidden text a button would have sent).
+_ATTRS = r"(?:[^<>\"]|\"[^\"]*\")*"
+UI_RE = re.compile(r"<(?P<end>/?)(?P<tag>FollowUpPillGroup|FollowUp|ElicitationsGroup|Elicitations|Elicitation|StyleElicitation|Suggestion|Sequence|Steps|Step|"
+                   r"TimelineEvent|Timeline|EntityCard|Carousel|BentoCard|Bento|Expansion|WritingBlock|GenerateWidget|TemplateWidget|FinanceWidget|"
+                   r"AsyncImageGroup|Image|Chart)\b(?P<attrs>" + _ATTRS + r")>")
+# Code is left alone: fences that start a line (a stray ``` inside a sentence is no fence) and `inline code`. One scan finds code and tags in
+# reading order, so a backtick inside an attribute does not hide the tag, and a tag inside code is not one.
+SCAN_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+\.)?[ \t]*(?P<f>`{3,}|~{3,})[^`\n]*\n(?:(?:.*?\n)??[ \t>]*(?P=f)[`~]*[ \t]*$|.*\Z)|"
+                     r"(?<!`)(?P<q>`{1,2})(?!`)[^\n]*?(?<!`)(?P=q)(?!`)|" + UI_RE.pattern, re.S | re.M)
+def _ui(m):
+    tag, rest, a = m.group("tag"), m.group("attrs"), {}
+    if not tag: return m.group(0)     # code
+    if m.group("end"): return "\x02" if tag == "Expansion" else "\x04"
+    for k, v in re.findall(r"(\w+)=\"([^\"]*)\"", rest):
+        v = html.unescape(v).strip()
+        if v and v not in a.get(k, ""): a[k] = f"{a[k]} — {v}" if a.get(k) else v     # some tags carry two titles: keep both
+    one = lambda *ks: next((a[k] for k in ks if a.get(k)), "")
+    braces = re.search(r"\w+=\{(.*)\}", rest, re.S); braces = braces.group(1) if braces else ""
+    try: data = json.loads(braces)
+    except ValueError: data = None
+    two = lambda x, y: f"**{x}**" + (f" — {y}" if y else "") if x else y
+    if tag in ("FollowUp", "ElicitationsGroup", "Elicitations"):
+        t = one("label", "message", "query"); return T("【建議追問：{}】", t) if t else T("【建議追問】")
+    if tag in ("Elicitation", "Suggestion"): return "- " + one("label", "prompt", "query")
+    if tag == "FollowUpPillGroup":
+        L = [x.get("label") or x.get("query") or "" for x in data if isinstance(x, dict)] if isinstance(data, list) else []
+        return T("【建議追問】") + "".join("\n- " + x for x in L if x) if L else m.group(0)
+    if tag in ("Step", "TimelineEvent", "BentoCard"): return two(one("title", "heading"), one("subtitle", "time", "subheading"))
+    if tag == "EntityCard": return two(one("title"), "")
+    if tag == "Expansion": return one("term") + "\x01"
+    if tag in ("GenerateWidget", "TemplateWidget", "FinanceWidget"):
+        t = one("title", "header_title"); return T("【互動內容（未匯入）：{}】", t) if t else T("【互動圖表（未匯入）】")
+    if tag == "Image" or tag == "AsyncImageGroup":
+        if tag == "Image" and not a: return m.group(0)
+        t = one("caption", "alt", "query") or (T("、").join(x for x in data if isinstance(x, str)) if isinstance(data, list) else "")
+        return T("【圖片（未匯入）：{}】", t) if t else T("【圖片（未匯入）】")
+    if tag == "Chart": return T("資料：") + braces if braces else m.group(0)   # the numbers behind the chart
+    return "\x04"        # Sequence, Steps, Timeline, Carousel, Bento, WritingBlock, StyleElicitation: only a frame around text that stays
+def clean_ui(t):
+    if not UI_RE.search(t): return t
+    out = SCAN_RE.sub(_ui, t)
+    out = re.sub("\x01([^\x01\x02]*)\x02", lambda m: T("{}（{}）", "", m.group(1)), out)
+    # \x04 = a removed tag: its line goes too, and the blank lines around it become one
+    out = re.sub(r"(?m)(?:^[ \t\x04]*\n)+", lambda m: m.group(0) if "\x04" not in m.group(0) else
+                 "\n" if any("\x04" not in l for l in m.group(0).split("\n")[:-1]) else "", out)
+    return re.sub("[\x01\x02\x04]", "", out)
+
 def load_raw(src):
     files = []
     if os.path.isdir(src):
@@ -109,7 +157,7 @@ def convert(c):
             if v and last_seen.get(f) == i: return "\n" + T("【Canvas：{}】", name) + f"\n{canvas_body(v)}\n" + T("【Canvas 結束】") + "\n"
             if v: return T("【Canvas：{}（後面有更新版，這裡省略）】", name)
             return T("【Canvas：{}（內容未取得）】", name)
-        reply = CHIP_RE.sub(chip_sub, cs.clean_markup(t.get("reply") or ""))   # 1.1: clean GenUI tags / inline marks first, so Canvas bodies are never touched
+        reply = CHIP_RE.sub(chip_sub, cs.clean_markup(clean_ui(t.get("reply") or "")))   # 1.1: clean GenUI tags / inline marks first, so Canvas bodies are never touched
         for f, v in canv.items():   # Canvas edited in this turn but not referenced by a chip
             if f not in used and last_seen.get(f) == i:
                 reply += "\n\n" + T("【Canvas：{}】", v.get("title") or f) + f"\n{canvas_body(v)}\n" + T("【Canvas 結束】") + "\n"

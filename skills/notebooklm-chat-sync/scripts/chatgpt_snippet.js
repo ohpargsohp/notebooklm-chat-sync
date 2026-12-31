@@ -11,7 +11,7 @@
 // 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '1.4';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '1.5';   // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v1.3：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -183,7 +183,8 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
     S.todoIds = todo.map(c => c.id);
     const saved = {}; (await idbAll()).forEach(x => saved[x.conversation_id] = x._list_update_ms);
     const queue = todo.filter(c => !(c.id in saved) || tms(c.update_time) > saved[c.id]);   // 上次跑到一半的不重抓
-    S.resumed = todo.length - queue.length;
+    S.resumed = todo.length - queue.length;   // 進度：todo = done（已處理）= resumed（以前抓好的）+ fetched（這次抓到的）+ failed
+    S.done = S.resumed; S.fetched = 0;
     // 4) 逐篇抓：驗證結構 → 瘦身 → 存；被限流就休息
     S.status = 'fetching';
     let broken = 0, streak = 0;
@@ -198,7 +199,7 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
           const s = slim(d);
           s.conversation_id = s.conversation_id || c.id; s._project_name = c._project_name; s._list_update_ms = tms(c.update_time);
           if (!s.gizmo_id) s.gizmo_id = c.gizmo_id; s._packed = null;
-          await idbPut(s);
+          await idbPut(s); S.fetched++;
         }
       } catch (e) { S.failed.push([c.id.slice(0, 8), c.title, e.message]); }
       S.done++;
@@ -210,7 +211,8 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
         S.failed = S.failed.filter(f => !/retries used up/.test(f[2]));             // 因限流失敗的，休息後補抓
         await sleep(CFG.COOLDOWN_MS); S.status = 'fetching';
         const have = new Set((await idbAll()).map(x => x.conversation_id));
-        queue.splice(k + 1, 0, ...queue.slice(0, k + 1).filter(q => !have.has(q.id) && !S.failed.some(f => f[0] === q.id.slice(0, 8))));
+        const again = queue.slice(0, k + 1).filter((q, i, all) => all.indexOf(q) === i && !have.has(q.id) && !S.failed.some(f => f[0] === q.id.slice(0, 8)));
+        queue.splice(k + 1, 0, ...again); S.done -= again.length;                    // 會再抓一次，先不算處理過
       }
       await sleep(CFG.PACE_MS);
     }
@@ -248,13 +250,15 @@ window.__gptMarkPacked = async tag => {
 };
 window.__gptDownload = async (opt = {}) => {
   const name = `chatgpt_sync_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(await gptRecords(opt))], { type: 'application/json' }));
+  const all = await gptRecords(opt); window.__gpt.downloadedChats = all.length;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(all)], { type: 'application/json' }));
   a.download = name; a.click(); return name;
 };
 // AUTO_DOWNLOAD：等跑完（done，或 ChatGPT 限流暫停 paused）就自己下載；error 一律不下載（鐵則：寧可停下）
+// v1.5：{ all: true } = 這次 todo 的全部；以前沒帶，沒標記「已搬走」的舊對話每次都會跟著一起下載
 if (AUTO_DOWNLOAD && !SELFTEST_ONLY) (async () => {
   while (!/^(done|error|paused)/.test(String(window.__gpt.status))) await new Promise(r => setTimeout(r, 3000));
-  if (/^(done|paused)/.test(window.__gpt.status)) { window.__gpt.downloaded = await window.__gptDownload(); console.log('[sync] downloaded', window.__gpt.downloaded); }
+  if (/^(done|paused)/.test(window.__gpt.status)) { window.__gpt.downloaded = await window.__gptDownload({ all: true }); console.log('[sync] downloaded', window.__gpt.downloaded); }
   else console.warn('[sync] NOT downloaded:', window.__gpt.status);
 })();
 'started v' + VERSION + ': self-test first, then poll window.__gpt.status / done / todo.length / failed / cooldowns';
