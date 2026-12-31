@@ -1,7 +1,7 @@
-"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.3
+"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.4
 Runs wherever Python runs: the agent's workspace or the user's computer (any agent platform).
 usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide id1,id2] [--lang en|zh-TW]
-       python3 build_review_xlsx.py --read <review.xlsx> <classification.json>
+       python3 build_review_xlsx.py --read <review.xlsx> <classification.json>      (1.4: --read may stand anywhere)
                        (1.2) copies every filled "Change to" / "改成" cell into classification.json (old file kept as .bak) and prints
                        what changed. The user can edit the .xlsx in Excel, Numbers, LibreOffice or Google Sheets
                        (download it back as .xlsx); on Claude a Sheets artifact works too.
@@ -9,12 +9,13 @@ usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xls
   classification.json  {conversation id: notebook title or "SKIP"}; ids may omit the gem-/gpt- prefix
   nb_list.json         optional output of `nlm notebook list --json` (adds "existing sources" per notebook)
   --hide               ids whose title and first message are sensitive: shown as a neutral placeholder
+  An <out.xlsx> that already exists is never overwritten: it is renamed to <out>.bak_<time>.xlsx first (1.4).
 Language (1.3): --lang, else "language" in the policy.json next to this script, else the language of the export.
 Sheets: Overview / 總覽 (count per notebook), Details / 明細 (one row per conversation, sorted by notebook, with a
         "Change to" / 改成 dropdown), Options / 選項 (hidden list behind the dropdown: Excel caps inline lists at 255 characters).
 Import the result into a Sheets artifact (importFile); over 500 cells a file is the recommended way in.
 """
-import json, os, re, sys, collections
+import datetime, json, os, re, sys, collections
 for _s in (sys.stdout, sys.stderr):   # print UTF-8 whatever the console is: a chat title must not crash an English Windows (cp1252)
     try: _s.reconfigure(encoding="utf-8", errors="replace")
     except Exception: pass
@@ -47,8 +48,21 @@ def add_rows(ws, rows, formulas=()):
         ws.append([BAD_CHARS.sub(" ", v) if isinstance(v, str) else v for v in r])
         for c in ws[ws.max_row]:
             if c.data_type == "f" and c.column not in formulas: c.data_type = "s"; c.quotePrefix = True
-def arg(name):
-    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+def parse(a):
+    """-> (files, options). 1.4: `… review.xlsx --read` used to be taken for "build" and overwrote the sheet the user had just edited."""
+    files, opt, i = [], {}, 0
+    while i < len(a):
+        name, eq, val = a[i].partition("="); i += 1
+        if not name.startswith("--"): files.append(a[i - 1]); continue
+        if name in ("--read", "--help") and not eq: opt[name] = True; continue
+        if name not in ("--existing", "--hide", "--lang"): sys.exit(f"STOP: no option {a[i - 1]}. It takes: --read --existing --hide --lang. Nothing was changed.")
+        if not eq:
+            if i >= len(a) or a[i].startswith("--"): sys.exit(f"STOP: {name} needs a value. Nothing was changed.")
+            val = a[i]; i += 1
+        opt[name] = val
+    return files, opt
+FILES, OPT = parse(sys.argv[1:])
+arg = OPT.get
 
 def first_user_line(text):
     m = re.search(r"## 🙋 (?:使用者|User)[^\n]*\n(.*?)(?:\n## |\Z)", text, re.S)
@@ -63,9 +77,9 @@ def rt(p):
     return b.decode("utf-8-sig", errors="replace")
 
 def main():
-    X = json.loads(rt(sys.argv[1]))
-    C = json.loads(rt(sys.argv[2]))
-    out = sys.argv[3]; w_ = words(X); SKIP = w_["skip"]
+    X = json.loads(rt(FILES[0]))
+    C = json.loads(rt(FILES[1]))
+    out = FILES[2]; w_ = words(X); SKIP = w_["skip"]
     hide = set((arg("--hide") or "").split(",")) - {""}
     existing = {}
     if arg("--existing"):
@@ -111,8 +125,26 @@ def main():
     for c, w in zip("ABCDE", (32, 40, 46, 30, 26)): d.column_dimensions[c].width = w
     d.freeze_panes = "A2"
     t2 = Table(displayName="Detail", ref=f"A1:E{n}"); t2.tableStyleInfo = TableStyleInfo(name="TableStyleLight1"); d.add_table(t2)
-    wb.save(out)
+    if os.path.exists(out): keep_old(out)
+    try: wb.save(out)
+    except PermissionError: sys.exit(f"STOP: cannot write {out}. Is it open in Excel? Close it and run this again.")
     print("REVIEW", out, "| rows", n - 1, "| notebooks", len(order) - (SKIP in cnt), "| skipped", cnt.get(SKIP, 0))
+
+def keep_old(out):
+    """The old sheet may hold changes nobody has read back yet: set it aside instead of overwriting it, and say so."""
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(out, read_only=True, data_only=True); filled = 0
+        for w in WORDS.values():
+            if w["details"] in wb.sheetnames: filled = sum(1 for r in wb[w["details"]].iter_rows(min_row=2, min_col=4, max_col=4, values_only=True) if r[0])
+        wb.close()
+    except Exception: filled = None   # not a readable workbook: still kept
+    stem = f"{os.path.splitext(out)[0]}.bak_{datetime.datetime.now():%Y%m%d_%H%M%S}"; n = 1; bak = stem + ".xlsx"
+    while os.path.exists(bak): n += 1; bak = f"{stem}_{n}.xlsx"
+    try: os.replace(out, bak)
+    except OSError: sys.exit(f"STOP: {out} already exists and cannot be set aside. Is it open in Excel? Close it and run this again. Nothing was changed.")
+    print("OLD SHEET kept as", bak)
+    if filled: print(f'WARN: it holds {filled} changes made by the user. If they were not read back yet: build_review_xlsx.py --read "{bak}" <classification.json>, then build again')
 
 def read_back(xlsx, cls_path):
     from openpyxl import load_workbook
@@ -137,5 +169,11 @@ def read_back(xlsx, cls_path):
     print("READ-BACK", len(changes), "changes ->", cls_path if changes else "(nothing to save)")
 
 if __name__ == "__main__":
-    if len(sys.argv) > 3 and sys.argv[1] == "--read": read_back(sys.argv[2], sys.argv[3])
+    if not sys.argv[1:] or arg("--help"): print(__doc__); sys.exit()
+    if arg("--read"):
+        x = [f for f in FILES if f.lower().endswith(".xlsx")]; c = [f for f in FILES if f not in x]
+        if len(x) != 1 or len(c) != 1: sys.exit("STOP: --read needs exactly two files: --read <review.xlsx> <classification.json>. Nothing was changed.")
+        read_back(x[0], c[0])
+    elif len(FILES) != 3 or not FILES[2].lower().endswith(".xlsx"):
+        sys.exit("STOP: usage: build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide ids]   or   --read <review.xlsx> <classification.json>. Nothing was changed.")
     else: main()

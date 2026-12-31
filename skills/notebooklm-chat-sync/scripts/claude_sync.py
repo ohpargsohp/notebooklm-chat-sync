@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.10.0
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.11.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -6,17 +6,19 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    -> <root>/scratch/<source>_snippet_ready.js (run it in the logged-in page)
                                                    --as-function (2.9.3): <source>_snippet_fn.js, one async function for a
                                                    "run a function in the page" tool (Chrome DevTools MCP evaluate_script)
-  sync-chrome [--port 9222] [--chrome PATH] [--launcher-only] | sync-chrome --mcp-config | sync-chrome --stop
+  sync-chrome [--port 9222] [--chrome PATH] [--launcher-only] | sync-chrome --mcp-config | --status | --stop
                                                    (2.9.3) start / stop a Chrome with its own sync-only profile
                                                    (<root>/chrome-sync-profile) and remote debugging on 127.0.0.1:<port>,
                                                    for Chrome DevTools MCP --browser-url (no per-connection prompt)
+                                                   --status (2.11): only looks, never starts anything
   find-download <claude|chatgpt|gemini> [--dir D] [--since-min 240]
                                                    newest file the snippet downloaded -> <root>/exports/<source>/ (+ sha256)
   doctor                                          environment check; run the copy inside the skill folder and it also says
                                                    whether <root>/sync is older or newer than the skill (fix_scripts)
   init [--root DIR] [--lang en|zh-TW] [--force]    first setup, or copy newer scripts over (never older ones unless --force)
   rebuild-ledger [--root DIR] [--force] [--allow-unreadable]
-                                                   stops, keeping the old ledger, if any notebook or source cannot be read
+                                                   stops, keeping the old ledger, if any notebook or source cannot be read;
+                                                   removed duplicates and empty chats are carried over from the old ledger
   known | import-official <zip|json>
   bg <command> [args…] [--name N] [--no-keep-awake]  run any command of this file (or "gemini_sync.py …" /
                                                    "chatgpt_sync.py …") detached in the background; log + status in
@@ -31,14 +33,17 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
   plan <export.json> | assign <assign.json> <classification.json> [--create]
   upload <export.json> <assign.json> [--limit N] [--delete-old --yes] [--reupload id1,id2] [--skip-lint]
   pending | delete-pending --yes                   (2.8: deleting needs --yes, after the user said yes)
+  leftovers [--yes]                               (2.11) sources that failed uploads left behind, checked against NotebookLM itself;
+                                                   --yes deletes the ones the previous plain `leftovers` run listed
   remove-dupes <ids.txt> [--yes]                  delete the NotebookLM sources of these conversations one by one and mark
                                                    them removed_dupe (sync skips them until they change); no --yes = dry run
 Data root: --root > env CLAUDE_SYNC_ROOT > first <drive>:\\Data\\Claude (or ~/Data/Claude) that has a ledger.
+Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or option stops before anything is done (2.11).
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
-import json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
-VERSION = "2.10.0"
-SKILL_VERSION = "4.2.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
+VERSION = "2.11.0"
+SKILL_VERSION = "4.2.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -179,7 +184,38 @@ def find_root():
 def default_new_root():
     return root_candidates()[0]
 def arg(name):
-    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+    for i, a in enumerate(sys.argv):
+        if a == name: return sys.argv[i + 1] if i + 1 < len(sys.argv) else sys.exit(f"STOP: {name} needs a value. Nothing was done.")
+        if a.startswith(name + "="): return a[len(name) + 1:]
+def parse_args(a, commands):
+    """[command, …] -> (files, options), or stop. commands = {name: (min files, max files, {option: type, or None for a switch})}.
+    2.11: a mistyped option used to be ignored (`--limit=3` uploaded everything, `sync-chrome --status` started a Chrome)."""
+    cmd = a[0]; stop = lambda why: sys.exit(f"STOP: {why}. Nothing was done.")
+    if cmd not in commands: stop(f"unknown command {cmd!r}. Commands: {' '.join(sorted(commands))}")
+    lo, hi, opts = commands[cmd]; opts = {**opts, "--root": str, "--lang": str}; files, given, i = [], [], 1
+    while i < len(a):
+        name, eq, val = a[i].partition("="); i += 1
+        if not name.startswith("--"): files.append(a[i - 1]); continue
+        if name not in opts: stop(f"{cmd} has no option {name}. It takes: {' '.join(sorted(opts))}")
+        given.append(name); ty = opts[name]
+        if ty is None:
+            if eq: stop(f"{name} takes no value")
+            continue
+        if not eq:
+            if i >= len(a) or a[i].startswith("--"): stop(f"{name} needs a value")
+            val = a[i]; i += 1
+        try: ty(val)
+        except ValueError: stop(f"{name} needs a number, not {val!r}")
+        given.append(val)
+    if len(files) < lo or (hi is not None and len(files) > hi):
+        stop(f"{cmd} needs {lo if lo == hi else f'at least {lo}' if hi is None else f'{lo} to {hi}'} file(s) or name(s), got {len(files)}: {files}")
+    return files, given
+def check_args(commands):
+    """Validate this command line and return its files; sys.argv becomes command, files, options, whatever order they were typed in."""
+    if len(sys.argv) > 1 and (sys.argv[1] in ("-h", "--help", "help") or sys.argv[1] in commands and "--help" in sys.argv): sys.argv[1:] = []
+    if len(sys.argv) < 2: return []
+    files, given = parse_args(sys.argv[1:], commands); sys.argv[2:] = files + given
+    return files
 ROOT = arg("--root") or find_root()
 
 def run(a, timeout=600):
@@ -201,6 +237,10 @@ def rt(p):
     if len(b) >= 4 and b[1:4:2] == b"\x00\x00" and b[0] and b[2]: return b.decode("utf-16-le")   # UTF-16 without BOM
     return b.decode("utf-8-sig")
 def lj(p): return json.loads(rt(p))
+def dj(x, p, indent=None):
+    """Write JSON next to p, then swap it in: a crash half-way never leaves a broken file."""
+    with open(p + ".tmp", "w", encoding="utf-8") as fh: json.dump(x, fh, ensure_ascii=False, indent=indent)
+    os.replace(p + ".tmp", p)
 def arr(out): return json.loads(out[out.index("["):])
 def sources(nb):
     """The notebook's sources, or None if NotebookLM did not give a readable list (never confuse that with "empty")."""
@@ -228,8 +268,7 @@ def owned(title, root=None):
 def save(L, ledger):
     L["updated_at"] = now()
     os.makedirs(os.path.dirname(ledger), exist_ok=True)
-    tmp = ledger + ".tmp"
-    json.dump(L, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(tmp, ledger)
+    dj(L, ledger, indent=1)
     with open(ledger[:-5] + ".csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f); w.writerow(["conversation_id"] + [T(x) for x in ("對話名稱", "狀態", "筆記本", "來源數", "快照時間(UTC)", "待刪舊來源")])
         cell = lambda v: "'" + v if v[:1] in ("=", "+", "-", "@") else v   # a chat title must not run as a formula in Excel
@@ -378,15 +417,15 @@ def init(root):
     ROOT = root; lang()
     if os.path.exists(pol) and arg("--lang"):
         d = lj(pol); d["language"] = lang()
-        json.dump(d, open(pol, "w", encoding="utf-8"), ensure_ascii=False, indent=1); print("LANGUAGE", d["language"])
+        dj(d, pol, indent=1); print("LANGUAGE", d["language"])
     if not os.path.exists(pol):
-        json.dump({"storage_root": root, "language": lang(), "new_conversations": "upload, classified into an existing notebook",
+        dj({"storage_root": root, "language": lang(), "new_conversations": "upload, classified into an existing notebook",
                    "changed_conversations": "replace: upload new version, verify, then delete old source(s)",
                    "old_source_deletion": "ask the user once per run before deleting (permanent)",
                    "empty_conversations": "skip",
                    "owned_notebook_prefixes": DEFAULT_PREFIXES,
                    "categories": DEFAULT_CATEGORIES_EN if lang() == "en" else DEFAULT_CATEGORIES},
-                  open(pol, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                  pol, indent=1)
     if not os.path.exists(P["ledger"]):
         # 2.7: a first-time setup gets an empty ledger, otherwise plan/upload stop with "no ledger" right after init.
         # Only when NotebookLM has none of this workflow's notebooks; if it has some, rebuild-ledger is the safe path.
@@ -405,10 +444,21 @@ def init(root):
                   "conversations": []}, P["ledger"])
     print("INIT OK", root, "| ledger exists:", os.path.exists(P["ledger"]))
 
+def chat_id(head):
+    """The conversation ID in the link line of a source's header, as the ledger writes it; None for a source that is not ours."""
+    m = re.search(r"(claude\.ai/chat/|chatgpt\.com/c/)([0-9a-f-]{36})|gemini\.google\.com/app/([0-9a-f]{16})", head)
+    return m and (("gem-c_" + m.group(3)) if m.group(3) else ("gpt-" if "chatgpt" in m.group(1) else "") + m.group(2))
+
 def rebuild(root, force):
     P = paths(root)
     if os.path.exists(P["ledger"]) and not force:
         sys.exit("STOP: ledger already exists; use --force only if you really want to replace it.")
+    # 2.11: removed duplicates and empty chats have no source in NotebookLM, so only the old ledger knows them.
+    # Forgetting them made every removed duplicate look new, and the next sync would have uploaded them all again.
+    baks = sorted(glob.glob(glob.escape(P["ledger"][:-5]) + ".bak_*.json"), key=os.path.getmtime)
+    old = P["ledger"] if os.path.exists(P["ledger"]) else baks[-1] if baks else None
+    try: gone = [e for e in lj(old)["conversations"] if e["status"] in ("removed_dupe", "skipped_empty")] if old else []
+    except (ValueError, KeyError, TypeError): old, gone = None, []
     init(root)
     titles = notebooks(); conv = {}; later = []; scanned = 0; unread = []
     sync_first = sorted(titles.items(), key=lambda kv: not owned(kv[1], root))  # sync notebooks win duplicates
@@ -422,11 +472,9 @@ def rebuild(root, force):
             if mp and mp[0] != 1: later.append((nb, s, mp)); continue
             rc, out = retry(lambda: run(["source", "content", s["id"], "--json"]), lambda r: r[0] == 0); scanned += 1
             if rc != 0: unread.append(f"source {s['title']} ({s['id']}) in {title}: {out.strip()[-120:]}"); continue
-            head = out[:4000]
-            m = re.search(r"(claude\.ai/chat/|chatgpt\.com/c/)([0-9a-f-]{36})|gemini\.google\.com/app/([0-9a-f]{16})", head)
-            if not m: continue
+            head = out[:4000]; uid = chat_id(head)
+            if not uid: continue
             d = UPDATED_RE.search(head)
-            uid = ("gem-c_" + m.group(3)) if m.group(3) else ("gpt-" if "chatgpt" in m.group(1) else "") + m.group(2)
             name = PART_RE.sub("", s["title"])
             src = {"id": s["id"], "title": s["title"]}
             if uid in conv and conv[uid]["nb"] != nb:
@@ -450,11 +498,15 @@ def rebuild(root, force):
                      "--allow-unreadable. Chats in them will count as new and be uploaded again.")
     if os.path.exists(P["ledger"]):
         bak = P["ledger"][:-5] + f".bak_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"; shutil.copy2(P["ledger"], bak); print("OLD LEDGER kept as", bak)
+    kept = [e for e in gone if e["id"] not in conv]; conv.update({e["id"]: e for e in kept}); found = len(conv) - len(kept)
     L = {"schema": 1, "rebuilt_at": now(), "note": "rebuilt from NotebookLM source contents; snapshot = header date 23:59:59Z",
          "conversations": sorted(conv.values(), key=lambda e: e["id"])}
     save(L, P["ledger"])
     dup = [e["name"] for e in conv.values() if e.get("duplicates")]
-    print("REBUILT", len(conv), "conversations | sources read", scanned, "| duplicates in >1 notebook:", dup)
+    print("REBUILT", found, "conversations | sources read", scanned, "| duplicates in >1 notebook:", dup)
+    if old: print(f"KEPT {len(kept)} removed duplicates / empty chats from {old}")
+    else: print("WARN: no readable old ledger or backup, so duplicates removed earlier with remove-dupes are unknown and will count as NEW. "
+                "If several AIs are synced, run dupes before uploading (quality-checks.md).")
 
 def import_official(src, root):
     if src.lower().endswith(".zip"):
@@ -468,8 +520,8 @@ def import_official(src, root):
         by = {m.get("uuid"): m for m in msgs}
         leaf = c.get("current_leaf_message_uuid")
         if leaf in by and any("parent_message_uuid" in m for m in msgs):
-            chain, cur = [], by.get(leaf)
-            while cur: chain.insert(0, cur); cur = by.get(cur.get("parent_message_uuid"))
+            chain, cur, seen = [], leaf, set()
+            while cur in by and cur not in seen: seen.add(cur); chain.insert(0, by[cur]); cur = by[cur].get("parent_message_uuid")   # seen: a damaged export can loop
         else:
             chain = sorted(msgs, key=lambda m: m.get("created_at", ""))
         nm = c.get("name") or T("（未命名對話）")
@@ -483,7 +535,7 @@ def import_official(src, root):
                     "msgs": len(chain), "text": t})
     dst = os.path.join(paths(root)["exports"], f'claude_official_{datetime.date.today():%Y%m%d}.json')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    json.dump(out, open(dst, "w", encoding="utf-8"), ensure_ascii=False)
+    dj(out, dst)
     print("IMPORTED", len(out), "conversations ->", dst)
     print("NEXT  python claude_sync.py plan", dst)
 
@@ -637,12 +689,30 @@ def dupes(path, others):
     hit = [(x, seen[_body_key(x.get("text"))]) for x in X if _body_key(x.get("text")) in seen]
     for x, y in hit[:15]: print(f'DUPE {x["id"][:14]} {x["name"][:30]} == {y["id"][:14]} {y["name"][:30]}')
     print(f"DUPES {len(hit)}/{len(X)} conversations in {os.path.basename(path)} have the same opening text as one in the other export(s)")
-    out = path[:-5] + ".dupes.json"; json.dump({x["id"]: y["id"] for x, y in hit}, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    out = path[:-5] + ".dupes.json"; dj({x["id"]: y["id"] for x, y in hit}, out, indent=1)
     print("IDS", out, "-> ask the user: keep both / skip these / remove the other copy (deleting needs a yes)")
 
 # ---------- background jobs, keep-awake, hashing: the OS-specific parts live only here (2.7) ----------
 HERE = os.path.dirname(os.path.abspath(__file__))
-WRITERS = {"upload", "delete-pending", "remove-dupes", "rebuild-ledger", "assign", "init"}   # commands that write the ledger / assign file
+WRITERS = {"upload", "delete-pending", "remove-dupes", "rebuild-ledger", "assign", "init", "leftovers"}   # commands that write the ledger / assign file
+
+_LOCK = []   # keeps the file open: the lock lasts as long as this process
+def lock(root, cmd):
+    """2.11: one writer at a time, in the foreground too. Two uploads at once each saved their own copy of the ledger and the later
+    one erased the other's entries. The operating system holds the lock and frees it when this process ends, even if it is killed."""
+    p = os.path.join(root, "scratch", "ledger.lock"); os.makedirs(os.path.dirname(p), exist_ok=True)
+    fd = os.open(p, os.O_RDWR | os.O_CREAT)
+    try:
+        if os.name == "nt":
+            import msvcrt   # a byte far behind the text, because Windows also blocks reading a locked byte
+            os.lseek(fd, 1 << 20, os.SEEK_SET); msvcrt.locking(fd, msvcrt.LK_NBLCK, 1); os.lseek(fd, 0, os.SEEK_SET)
+        else:
+            import fcntl; fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as ex:
+        if ex.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            sys.exit(f"STOP: another command is writing the ledger right now: {rt(p).strip() or 'unknown'}. Wait until it ends, then run this again. Nothing was done.")
+        print(f"WARN: this disk does not support file locks ({ex}); make sure no other sync is running", flush=True)
+    os.ftruncate(fd, 0); os.write(fd, f"{cmd} (process {os.getpid()}, since {now()})\n".encode()); _LOCK.append(fd)
 
 def bg_dir():
     d = os.path.join(ROOT or default_new_root(), "scratch", "bg"); os.makedirs(d, exist_ok=True); return d
@@ -691,9 +761,11 @@ def target_argv(a):
     return [sys.executable, "-u", os.path.abspath(__file__)] + a
 
 def bg(a):
+    a = [y for x in a for y in (x.split("=", 1) if x.startswith("--name=") else [x])]
     name, keep = arg("--name"), "--no-keep-awake" not in a
     a = [x for i, x in enumerate(a) if x != "--no-keep-awake" and x != "--name" and not (i and a[i - 1] == "--name")]
     if not a: sys.exit("usage: bg <command> [args…]   e.g. bg upload <export.json> <assign.json>")
+    if a[0] != "nlm" and not a[0].endswith(".py"): a = a[:1] + sum(parse_args(a, COMMANDS), [])   # say it now, not in a log nobody reads
     if a[0] in WRITERS:
         busy = [j["name"] for j in jobs() if j["state"] in ("running", "starting") and j["argv"] and j["argv"][0] in WRITERS]
         if busy: sys.exit(f"STOP: {busy} is still running and also writes the ledger. Wait (bg-status) or bg-stop it first.")
@@ -866,6 +938,12 @@ def devtools_up(port):
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as r: return json.loads(r.read().decode("utf-8"))
     except Exception: return None
 
+def profile_open(prof):
+    """Is a Chrome using this profile folder? Chrome keeps a lock file there: deleted on exit on Windows, a link to <host>-<pid> elsewhere."""
+    if OS == "windows": return os.path.exists(os.path.join(prof, "lockfile"))
+    try: return pid_alive(int(os.readlink(os.path.join(prof, "SingletonLock")).rsplit("-", 1)[1]))
+    except (OSError, ValueError, IndexError): return False
+
 def write_sync_chrome_launcher(root, port):
     """2.9.5: some agents (tested: Antigravity on Windows, 2026-12-16) close every program their terminal started once the
     command ends, even detached ones, so a sync Chrome started from inside them dies at once. A launcher the user
@@ -890,6 +968,12 @@ def sync_chrome():
     Chrome refuses remote debugging on the user's default profile (Chrome 136+), which is why this profile is separate."""
     root = ROOT or default_new_root(); port = int(arg("--port") or 9222)
     prof = os.path.join(root, "chrome-sync-profile"); pidf = os.path.join(root, "scratch", "sync-chrome.pid")
+    if "--status" in sys.argv:
+        up = devtools_up(port)
+        return print(json.dumps({"running": bool(up), "port": port, "browser": (up or {}).get("Browser"), "profile": prof,
+                                 "profile_open": profile_open(prof),
+                                 "note": "running: a sync Chrome answers on this port (modes 1 and 2). profile_open: some Chrome has the "
+                                         "sync profile open, also when the MCP server started it (mode 3, which uses no port)"}, ensure_ascii=False, indent=1))
     if "--stop" in sys.argv:
         if not os.path.exists(pidf): return print(json.dumps({"stopped": False, "reason": "no sync-chrome.pid (not started by sync-chrome)"}))
         pid = int(open(pidf).read().strip() or 0)
@@ -939,7 +1023,7 @@ def sync_chrome():
         try: p = subprocess.Popen(cmdl, creationflags=0x8 | 0x200 | 0x01000000, **kw)
         except OSError: p = subprocess.Popen(cmdl, creationflags=0x8 | 0x200, **kw)
     else: p = subprocess.Popen(cmdl, start_new_session=True, **kw)
-    open(pidf, "w").write(str(p.pid))
+    with open(pidf, "w") as fh: fh.write(str(p.pid))
     for _ in range(30):
         up = devtools_up(port)
         if up: break
@@ -991,15 +1075,89 @@ def sha256(files):
             for b in iter(lambda: fh.read(1 << 20), b""): h.update(b)
         print(h.hexdigest(), os.path.getsize(f), f)
 
+TEMP_NAME_RE = re.compile(r"_(gem-c_[0-9a-f]{2}|gpt-[0-9a-f]{4}|[0-9a-f]{8})(_p\d+)?\.md$")   # a failed upload keeps upload's temporary file name
+def leftovers(L, ledger):
+    """2.11: sources a failed upload left in NotebookLM. The ledger alone cannot tell: it misses those of a timed-out run and keeps
+    ones that are long gone. So: list the synced notebooks, take every source the ledger does not use, and see which chat it is."""
+    seenf = os.path.join(paths(ROOT)["scratch"], "leftovers.json"); yes = "--yes" in sys.argv
+    if yes and not os.path.exists(seenf): sys.exit("STOP: run leftovers without --yes first and show the user the list. Nothing was deleted.")
+    E = L["conversations"]; idx = {e["id"]: e for e in E}
+    used = {s["id"] for e in E for k in ("sources", "pending_delete", "duplicates") for s in e.get(k, [])}
+    short = {i[:8] for i in idx}; failed = {s["id"]: e for e in E for s in e.get("orphan_sources", [])}
+    names = {(e.get("nb"), e["name"]) for e in E}; nbs = {e.get("nb") for e in E}
+    found, unknown, unread, there, listed = [], [], [], set(), set()
+    N = {nb: t for nb, t in notebooks().items() if nb in nbs or owned(t)}
+    print(f"CHECKING {len(N)} notebooks, a few seconds each", flush=True)
+    for nb, title in N.items():
+        S = retry(lambda: sources(nb), lambda r: r is not None)
+        if S is None: unread.append(title); continue
+        there |= {s["id"] for s in S}; listed.add(nb); later, odd = [], set()
+        hit = lambda s, why: found.append({"id": s["id"], "title": s["title"], "notebook": title, "why": why})
+        for s in S:
+            if s["id"] in used: continue
+            if s["id"] in failed: hit(s, "recorded as a failed upload"); continue
+            tmp = TEMP_NAME_RE.search(s["title"])
+            if tmp and tmp.group(1) in short: hit(s, "still has upload's temporary file name"); continue
+            if any(k in str(s.get("type", "")).lower() for k in ("pdf", "web", "url", "youtube", "drive", "audio", "video", "image")): continue
+            mp = part_of(s["title"])
+            if mp and mp[0] > 1: later.append(s); continue
+            rc, out = retry(lambda: run(["source", "content", s["id"], "--json"]), lambda r: r[0] == 0)
+            if rc != 0: unread.append(f"{title} | {s['title']}"); continue
+            uid = chat_id(out[:4000]); e = idx.get(uid)
+            if not uid: continue   # the user's own source
+            if e: hit(s, "a second copy of a chat the ledger has elsewhere" if e.get("sources") else "a copy of a chat the ledger has as " + e["status"])
+            else: unknown.append(f"{title} | {s['title']}"); odd.add(PART_RE.sub("", s["title"]))
+        for s in later:   # later parts carry no chat link, only the title
+            base = PART_RE.sub("", s["title"])
+            if (nb, base) in names and base not in odd: hit(s, "a part that no chat in the ledger uses")
+    for f in found: print("LEFTOVER", f["notebook"], "|", f["title"], f["id"], "|", f["why"])
+    for u in unknown: print("UNKNOWN", u, "| a chat that is not in the ledger: not a leftover, never deleted here")
+    for u in unread: print("UNREADABLE", u, "| not checked, run leftovers again later")
+    stale = 0
+    for e in E:   # recorded leftovers that NotebookLM no longer has: forget them, so pending stops mentioning them
+        if e.get("orphan_sources") and e.get("nb") in listed:
+            keep = [s for s in e["orphan_sources"] if s["id"] in there]; stale += len(e["orphan_sources"]) - len(keep)
+            e["orphan_sources"] = keep
+            if not keep: del e["orphan_sources"]
+    if stale: print(f"CLEANED {stale} records of leftovers that are already gone from NotebookLM"); save(L, ledger)
+    if not yes:
+        dj([f["id"] for f in found], seenf)
+        if found: print("DRY RUN: nothing was deleted (NotebookLM has no trash). Show the list to the user; after a clear yes run: leftovers --yes")
+    else:
+        shown = set(lj(seenf)); new = [f for f in found if f["id"] not in shown]
+        gone, left = delete_each([f for f in found if f["id"] in shown]); ids = {s["id"] for s in gone}
+        for e in E:
+            if e.get("orphan_sources"):
+                e["orphan_sources"] = [s for s in e["orphan_sources"] if s["id"] not in ids]
+                if not e["orphan_sources"]: del e["orphan_sources"]
+        save(L, ledger); os.remove(seenf)
+        print(f"DELETED {len(gone)} | failed {len(left)}")
+        if new: print(f"NOT DELETED {len(new)}: not in the list the user saw. Run leftovers again and ask.")
+        if left: sys.exit(1)
+    print("LEFTOVER COUNT", len(found), f"| notebooks checked {len(listed)}", f"| not checked {len(unread)}" if unread else "")
+
+COMMANDS = {   # name: (min files, max files, {option: type, None = switch}); bg and nlm pass their arguments on
+    "snippet": (1, 1, {"--auto-download": None, "--selftest-only": None, "--as-function": None}),
+    "sync-chrome": (0, 0, {"--port": int, "--chrome": str, "--launcher-only": None, "--mcp-config": None, "--status": None, "--stop": None}),
+    "find-download": (1, 1, {"--dir": str, "--since-min": float}), "doctor": (0, 0, {}), "init": (0, 0, {"--force": None}),
+    "rebuild-ledger": (0, 0, {"--force": None, "--allow-unreadable": None}), "known": (0, 0, {}), "import-official": (1, 1, {}),
+    "bg-status": (0, 1, {"--lines": int}), "bg-stop": (1, 1, {}), "sha256": (1, None, {}),
+    "lint": (1, 1, {"--max-ratio": float}), "dupes": (2, None, {}), "plan": (1, 1, {}),
+    "assign": (2, 2, {"--create": None, "--allow-unowned": None}),
+    "upload": (2, 2, {"--limit": int, "--delete-old": None, "--yes": None, "--reupload": str, "--skip-lint": None}),
+    "pending": (0, 0, {}), "delete-pending": (0, 0, {"--yes": None}), "leftovers": (0, 0, {"--yes": None}),
+    "remove-dupes": (1, 1, {"--yes": None}),
+}
+
 def main():
+    files = check_args(COMMANDS) if sys.argv[1:2] not in (["_bgwrap"], ["bg"], ["nlm"]) else []
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "_bgwrap": return bgwrap(sys.argv[2])
     if cmd == "bg": return bg(sys.argv[2:])
-    if cmd == "bg-status": return bg_status(next((a for a in sys.argv[2:] if not a.startswith("--") and a != arg("--lines")), None),
-                                            int(arg("--lines") or 15))
-    if cmd == "bg-stop" and len(sys.argv) > 2: return bg_stop(sys.argv[2])
-    if cmd == "sha256" and len(sys.argv) > 2: return sha256(sys.argv[2:])
-    if cmd == "find-download" and len(sys.argv) > 2: return find_download(sys.argv[2])
+    if cmd == "bg-status": return bg_status(files[0] if files else None, int(arg("--lines") or 15))
+    if cmd == "bg-stop": return bg_stop(sys.argv[2])
+    if cmd == "sha256": return sha256(files)
+    if cmd == "find-download": return find_download(sys.argv[2])
     if cmd == "sync-chrome": return sync_chrome()
     if cmd == "nlm":
         if not NLM: sys.exit("STOP: nlm not found. Run: python claude_sync.py doctor")
@@ -1020,10 +1178,11 @@ def main():
         busy = [j["name"] for j in jobs() if j["state"] in ("running", "starting") and j["argv"] and j["argv"][0] in WRITERS]
         if busy: sys.exit(f"STOP: background job {busy} is writing the ledger right now. Wait for it (bg-status) or bg-stop it.")
     if cmd == "doctor": return doctor()
-    if cmd == "dupes" and len(sys.argv) > 3: return dupes(sys.argv[2], [a for a in sys.argv[3:] if not a.startswith("--")])
-    if cmd == "lint" and len(sys.argv) > 2: return lint(sys.argv[2], float(arg("--max-ratio") or 0.02))
+    if cmd == "dupes": return dupes(files[0], files[1:])
+    if cmd == "lint": return lint(sys.argv[2], float(arg("--max-ratio") or 0.02))
     if cmd in ("init", "rebuild-ledger", "import-official"):
         root = arg("--root") or ROOT or default_new_root()
+        if cmd in WRITERS: lock(root, cmd)
         if cmd == "init": return init(root)
         if not NLM and cmd != "import-official": sys.exit("STOP: nlm not found. Run doctor for the fix.")
         if cmd == "rebuild-ledger": return rebuild(root, "--force" in sys.argv)
@@ -1033,9 +1192,11 @@ def main():
         sys.exit(f"STOP: no ledger found ({ROOT or 'no data root'}). Do NOT treat everything as new (would re-upload all).\n"
                  "Run: python claude_sync.py doctor  -> then rebuild-ledger (or init for a first-time setup).")
     P = paths(ROOT); LEDGER = P["ledger"]
+    if cmd in WRITERS: lock(ROOT, cmd)   # before the ledger is read
     L = lj(LEDGER); idx = {e["id"]: e for e in L["conversations"]}
 
-    if cmd == "snippet" and len(sys.argv) > 2: return make_snippet(sys.argv[2], L)
+    if cmd == "snippet": return make_snippet(sys.argv[2], L)
+    if cmd == "leftovers": return leftovers(L, LEDGER)
     if cmd == "known":
         g = {}
         for e in L["conversations"]:
@@ -1055,8 +1216,7 @@ def main():
             if not st.startswith("UNCHANGED"):
                 print(f'{st:10} {x["id"][:8]} {x["name"]} -> {titles.get(nb, "?? not classified yet")}')
         out = sys.argv[2][:-5] + ".assign.json"
-        json.dump({"conversations": assign, "notebooks": {v: k for k, v in titles.items()}},
-                  open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        dj({"conversations": assign, "notebooks": {v: k for k, v in titles.items()}}, out, indent=1)
         print("SUMMARY", {s: sum(1 for a in assign.values() if a["status"].startswith(s)) for s in ("NEW", "CHANGED", "UNCHANGED")})
         print("ASSIGN TEMPLATE", out); return
 
@@ -1096,7 +1256,7 @@ def main():
             titles = notebooks(); by_title = {v: k for k, v in titles.items()}
         A["conversations"] = {**keep, **{cid: {**a, "nb": by_title[t], "notebook": t} for cid, (a, t) in out.items()}}
         A["skipped"] = skip
-        tmp = ap + ".tmp"; json.dump(A, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(tmp, ap)
+        dj(A, ap, indent=1)
         print("ASSIGNED", len(out), "| KEPT", len(keep), "| SKIPPED", len(skip))
         for k, v in collections.Counter(t for _, t in out.values()).most_common(): print(f"{v:5} {k}")
         return
@@ -1143,10 +1303,11 @@ def main():
                 suffix = T("（第{}部分，共{}部分）", n, len(parts)) if len(parts) > 1 else ""
                 if n > 1: chunk = f'# {x["name"]}{suffix}\n\n{T("（接續上一部分）")}\n\n' + chunk
                 fn = os.path.join(P["md"], day, f'{safe(x["name"])}_{x["id"][:8]}{"_p%d" % n if len(parts) > 1 else ""}.md')
-                open(fn, "w", encoding="utf-8").write(chunk)
+                with open(fn, "w", encoding="utf-8") as fh: fh.write(chunk)
                 rc, out = run(["source", "add", nb, "--file", fn, "--title", x["name"] + suffix, "--wait", "--wait-timeout", "300"])
                 if rc != 0: ok = False; print("FAIL add", x["name"], out[-200:].replace("\n", " ")); break
-            after = retry(lambda: sources(nb), lambda r: r is not None) or []
+            after = retry(lambda: sources(nb), lambda r: r is not None)
+            if after is None: print("FAIL cannot list", titles[nb], "after the upload |", x["name"]); after = []
             new = [{"id": s["id"], "title": s["title"]} for s in after if s["id"] not in before]
             ne = dict(e or {}); ne.update({"id": x["id"], "name": x["name"], "nb": nb, "notebook": titles[nb],
                                            "parts": len(parts), "chars": len(x["text"]), "via": "sync"})
@@ -1173,11 +1334,12 @@ def main():
             print(("REPLACED " if old else "NEW ") + titles[nb], "|", x["name"], f"({len(parts)} part)", flush=True)
             tally["replaced" if old else "new"] += 1
         print("DONE", " | ".join(f"{k} {tally[k]}" for k in ("new", "replaced", "empty", "failed")))
+        if tally["failed"]: print("NEXT: run the same command again (finished chats are skipped), then leftovers: a failed upload can leave a source behind")
         if tally["failed"]: sys.exit(1)   # 2.10: a run with failures is not a success (bg-status then says "failed"); rerun to retry them
         return
 
-    if cmd == "remove-dupes" and len(sys.argv) > 2:
-        want = [i for i in re.split(r"[,\s]+", open(sys.argv[2], encoding="utf-8-sig").read()) if i]
+    if cmd == "remove-dupes":
+        want = [i for i in re.split(r"[,\s]+", rt(sys.argv[2])) if i]
         todo = [idx[i] for i in want if i in idx and idx[i]["status"] == "uploaded"]
         print(f"REMOVE-DUPES {len(todo)} of {len(want)} ids are uploaded ({sum(len(e.get('sources', [])) for e in todo)} sources)")
         if "--yes" not in sys.argv:
@@ -1204,7 +1366,10 @@ def main():
                     if gone: e.setdefault("history", []).append({"deleted_at": now(), "deleted_old": gone})
                     if left: e["pending_delete"] = left; print("FAIL delete", e["name"], len(left))
             save(L, LEDGER)
-        print("PENDING COUNT", len(todo)); return
+        print("PENDING COUNT", len(todo))
+        n = sum(len(e.get("orphan_sources", [])) for e in L["conversations"])
+        if n: print(f"NOTE: failed uploads may have left {n} sources behind. Run leftovers: it checks NotebookLM and lists them.")
+        return
     print(__doc__)
 
 if __name__ == "__main__":

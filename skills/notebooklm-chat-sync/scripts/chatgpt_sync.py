@@ -1,4 +1,4 @@
-"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.4
+"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.5
   import <zip|folder|json> [--root DIR]  official export (conversations.json / conversations-NNN.json)
                                          or the output of chatgpt_snippet.js
                                          -> <root>/exports/chatgpt_YYYYMMDD.json  (same shape as the Claude export)
@@ -11,7 +11,7 @@ import json, os, re, sys, zipfile, datetime, glob, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.4"
+VERSION = "1.5"
 T, head = cs.T, cs.head   # the words written into sources, in the user's language (claude_sync.lang)
 PREFIX = "gpt-"
 CONV_FILE_RE = re.compile(r"(^|[\\/])conversations(-\d+)?\.json$")
@@ -132,7 +132,7 @@ def do_import(src, root):
     dst_dir = os.path.join(cs.paths(root)["exports"], "chatgpt"); os.makedirs(dst_dir, exist_ok=True)
     dst = os.path.join(dst_dir, f"chatgpt_{datetime.date.today():%Y%m%d}.json")
     if os.path.exists(dst): dst = dst[:-5] + datetime.datetime.now().strftime("_%H%M%S.json")
-    json.dump(conv, open(dst, "w", encoding="utf-8"), ensure_ascii=False)
+    cs.dj(conv, dst)
     print("IMPORTED", len(conv), "conversations | empty", sum(1 for x in conv if x["msgs"] == 0), "->", dst)
     print("NEXT  python claude_sync.py plan", dst)
 
@@ -154,7 +154,10 @@ def stats(f):
     for x in sorted(X, key=lambda x: len(x["text"]), reverse=True)[:5]:
         print("LONGEST", len(x["text"]), x["name"])
 
+COMMANDS = {"import": (1, 1, {}), "known": (0, 0, {}), "stats": (1, 1, {})}
+
 def main():
+    cs.check_args(COMMANDS)
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "import" and len(sys.argv) > 2:
         return do_import(sys.argv[2], cs.arg("--root") or cs.ROOT or cs.default_new_root())

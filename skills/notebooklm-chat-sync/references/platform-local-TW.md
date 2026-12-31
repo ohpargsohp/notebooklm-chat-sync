@@ -48,7 +48,7 @@ Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent
 1. `python claude_sync.py sync-chrome` 會用 `<root>/chrome-sync-profile` 這個設定檔啟動 Chrome，遠端除錯開在 `127.0.0.1:9222`（要換就用 `--port`），並印出 MCP 參數 `["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]`。
 2. 只有第一次：使用者**自己**在那個視窗登入 gemini.google.com／chatgpt.com／claude.ai。不要替他輸入密碼。網站如果跳出人機驗證，由使用者自己完成，絕對不要想辦法繞過（鐵則 7）。
 3. 每次執行：`sync-chrome`（已經開著就沿用）→ 下面的步驟 → `python claude_sync.py sync-chrome --stop`。
-4. **確認 Chrome 在你的指令結束後還活著**：另外再下一次 `sync-chrome`。如果沒有回報 `running`，代表這個 agent 會在指令結束時關掉它的終端機啟動的所有程式，連分離的也一樣（實測：Windows 上的 Antigravity，2026-12-16；那裡的 `bg` 背景工作也是這樣被關掉）。這時改用下面的**模式 3**，不用手動開任何東西。只有模式 3 不能用時，才改跑 `sync-chrome --launcher-only`，請使用者**雙擊**它回報的檔案（Windows 是 `<root>/sync/start-sync-chrome.cmd`，macOS 是 `.command`，Linux 是 `.sh`），或在一般終端機執行；這樣啟動的 Chrome 不屬於 agent。不要用其他方法繞過 agent 的程式管控（排程工作、WMI 之類）：那是宿主程式的決定（鐵則 7）。
+4. **確認 Chrome 在你的指令結束後還活著**：另外再下一次 `sync-chrome --status`（只查看，不會啟動任何東西）。如果沒有回報 `"running": true`，代表這個 agent 會在指令結束時關掉它的終端機啟動的所有程式，連分離的也一樣（實測：Windows 上的 Antigravity，2026-12-16；那裡的 `bg` 背景工作也是這樣被關掉）。這時改用下面的**模式 3**，不用手動開任何東西。只有模式 3 不能用時，才改跑 `sync-chrome --launcher-only`，請使用者**雙擊**它回報的檔案（Windows 是 `<root>/sync/start-sync-chrome.cmd`，macOS 是 `.command`，Linux 是 `.sh`），或在一般終端機執行；這樣啟動的 Chrome 不屬於 agent。不要用其他方法繞過 agent 的程式管控（排程工作、WMI 之類）：那是宿主程式的決定（鐵則 7）。
 
 **模式 3：讓 MCP 伺服器自己開同步專用 Chrome**（2.9.6；會關掉終端機啟動程式的 agent，例如 Antigravity，建議用這個）：
 1. `python claude_sync.py sync-chrome --mcp-config` 會印出 MCP 伺服器設定：`npx -y chrome-devtools-mcp@latest --userDataDir=<root>/chrome-sync-profile`。把它放進 agent 的 MCP 設定，取代 `--browser-url`／`--autoConnect`（Antigravity 是 `mcp_config.json`；改之前先問使用者），再重新載入 MCP 伺服器。

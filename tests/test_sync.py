@@ -142,6 +142,20 @@ class Failures(Case):
         self.init(); e, _ = self.uploaded("claude"); self.sync("rebuild-ledger", "--force")
         self.assertEqual(sorted(len(x["sources"]) for x in self.ledger().values()), [1, 1, 3]); self.assertIn("'UNCHANGED': 3", self.sync("plan", e))
 
+    def test_rebuild_remembers_removed_duplicates(self):
+        self.init(); e, _ = self.uploaded("gemini"); ids = os.path.join(self.tmp, "ids.txt"); led = os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json")
+        with open(ids, "w", encoding="utf-8") as fh: fh.write(load(e)[0]["id"])
+        self.sync("remove-dupes", ids, "--yes"); self.assertIn("'UNCHANGED': 4", self.sync("plan", e))
+        self.assertIn("KEPT 1", self.sync("rebuild-ledger", "--force")); self.assertIn("'UNCHANGED': 4", self.sync("plan", e))
+        os.remove(led); self.assertIn("KEPT 1", self.sync("rebuild-ledger", "--root", self.root)); self.assertIn("'UNCHANGED': 4", self.sync("plan", e))   # from the backup
+        d = os.path.dirname(led); [os.remove(os.path.join(d, f)) for f in os.listdir(d) if f.startswith("uploaded_ledger")]
+        self.assertIn("WARN: no readable old ledger", self.sync("rebuild-ledger", "--root", self.root)); self.assertIn("'NEW': 1", self.sync("plan", e))
+
+    def test_a_damaged_official_export_does_not_hang(self):
+        self.init(); m = [{"uuid": u, "parent_message_uuid": p, "sender": "human", "text": u, "created_at": "1"} for u, p in (("a", "b"), ("b", "a"))]
+        f = os.path.join(self.tmp, "conversations.json"); dump([{"uuid": str(uuid.uuid4()), "name": "n", "updated_at": "2026-01-01T00:00:00Z", "current_leaf_message_uuid": "b", "chat_messages": m}], f)
+        self.assertIn("IMPORTED 1", self.sync("import-official", f))
+
     def test_failed_upload_is_reported_and_retried_without_duplicates(self):
         self.init(); e = self.imported("chatgpt"); a = self.assigned(e)
         self.assertIn("failed 1", self.sync("upload", e, a, fail="add:GPT chat 1", ok=False))
@@ -150,6 +164,83 @@ class Failures(Case):
 
     def test_deleting_needs_yes(self):
         self.init(); e, a = self.uploaded("gemini"); self.assertIn("STOP", self.sync("upload", e, a, "--delete-old", ok=False))
+
+
+class Leftovers(Case):
+    NB = "AI｜Programming & tech"
+    def count(self): return len(self.notebooks()[self.NB])
+
+    def test_every_kind_is_found_and_only_what_the_user_saw_is_deleted(self):
+        self.init(); e = self.imported("chatgpt"); a = self.assigned(e); c = self.imported("claude"); ca = self.assigned(c)
+        self.sync("upload", e, a, fail="half:GPT chat 1", ok=False)                               # kept under its temporary file name
+        self.sync("upload", c, ca, fail="add:(part 3", ok=False); self.sync("upload", c, ca)      # parts 1 and 2 of the first try stay
+        self.assertIn("Run leftovers", self.sync("pending"))
+        g = self.imported("gemini"); ga = self.assigned(g)
+        self.assertIn("after the upload", self.sync("upload", g, ga, "--limit", "1", fail="list-with:Gem 3", ok=False))   # added, but never recorded
+        self.sync("upload", e, a); self.sync("upload", g, ga)
+        d = load(self.db); own = next(v for v in d.values() if v["title"] == self.NB)["sources"]
+        own += [{"id": "mine", "title": "my own notes", "content": "hello"}, {"id": "mine2", "title": "report_deadbeef.md", "content": "hello"},
+                {"id": "other", "title": "other chat", "content": "# x\n- Link: https://claude.ai/chat/" + str(uuid.uuid4())}]; dump(d, self.db)
+        self.assertIn("STOP", self.sync("leftovers", "--yes", ok=False)); self.assertEqual(self.count(), 4 + 5 + 4 + 4 + 3)
+        out = self.sync("leftovers"); self.assertEqual(out.count("LEFTOVER "), 4 + 1, out); self.assertIn("DRY RUN", out); self.assertIn("UNKNOWN", out)
+        self.assertEqual(self.count(), 20)
+        self.sync("upload", e, a, "--reupload", load(e)[0]["id"], fail="half:GPT chat", ok=False)  # a new one the user has not seen
+        out = self.sync("leftovers", "--yes"); self.assertIn("DELETED 4", out); self.assertIn("NOT DELETED 1", out)
+        self.sync("leftovers"); self.assertIn("DELETED 1", self.sync("leftovers", "--yes"))
+        self.assertEqual(self.count(), 5 + 4 + 4 + 3); self.assertNotIn("Run leftovers", self.sync("pending"))
+        used = {s["id"] for x in self.ledger().values() for s in x["sources"]}
+        self.assertEqual({s["id"] for s in self.notebooks()[self.NB]} - used, {"mine", "mine2", "other"})
+
+    def test_records_of_leftovers_that_are_gone_are_cleaned(self):
+        self.init(); e, _ = self.uploaded("gemini"); p = os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json")
+        L = load(p); L["conversations"][0]["orphan_sources"] = [{"id": "gone", "title": "x"}]; dump(L, p)
+        out = self.sync("leftovers", fail="list:" + self.NB); self.assertIn("UNREADABLE", out); self.assertIn("orphan_sources", read(p))   # not checked: keep
+        self.assertIn("CLEANED 1", self.sync("leftovers")); self.assertNotIn("orphan_sources", read(p)); self.assertEqual(self.count(), 4)
+
+
+class OneWriter(Case):
+    def start(self, *a, slow="0.3"):
+        e = dict(os.environ, NLM_EXE=FAKE, FAKE_NLM_DB=self.db, FAKE_NLM_SLOW=slow, CLAUDE_SYNC_ROOT=self.root, CLAUDE_SYNC_RETRY_WAIT="0")
+        p = subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "claude_sync.py"), *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=e)
+        lk = os.path.join(self.root, "scratch", "ledger.lock")
+        for _ in range(200):
+            if os.path.exists(lk) and f"process {p.pid}," in read(lk): return p
+            time.sleep(0.05)
+        p.kill(); self.fail("the first command never took the lock: " + p.communicate()[0].decode("utf-8", "replace"))
+
+    def test_a_second_foreground_upload_waits_its_turn(self):
+        self.init(); e = self.imported("gemini"); a = self.assigned(e); g = self.imported("chatgpt"); ga = self.assigned(g)
+        p = self.start("upload", e, a); out = self.sync("upload", g, ga, ok=False)
+        self.assertIn("another command is writing the ledger", out); self.assertIn("upload (process", out)
+        self.assertIn("PENDING COUNT", self.sync("pending"))                                      # reading is always allowed
+        self.assertIn(b"new 4", p.communicate(timeout=120)[0]); self.sync("upload", g, ga); self.assertEqual(len(self.ledger()), 8)
+
+    def test_a_killed_upload_frees_the_lock(self):
+        self.init(); e = self.imported("gemini"); a = self.assigned(e); p = self.start("upload", e, a); p.kill(); p.communicate()
+        time.sleep(1); self.sync("upload", e, a); self.assertEqual(len(self.ledger()), 4)
+
+
+class Arguments(Case):
+    def test_a_mistake_stops_before_anything_is_done(self):
+        self.init(); e = self.imported("gemini"); a = self.assigned(e)
+        for args, why in ((("upload", e, a, "--limt", "2"), "has no option --limt"), (("upload", e, a, "--limit"), "--limit needs a value"),
+                          (("upload", e, a, "--limit", "--yes"), "--limit needs a value"), (("upload", e, a, "--limit", "two"), "needs a number"),
+                          (("upload", e), "needs 2 file(s)"), (("upload", e, a, "extra"), "got 3"), (("uplod", e, a), "unknown command"),
+                          (("delete-pending", "--yes=no"), "takes no value"), (("doctor", "--root"), "--root needs a value"),
+                          (("sync-chrome", "--state"), "has no option --state"), (("bg", "upload", e, a, "--limt=2"), "has no option --limt")):
+            with self.subTest(args[0] + " " + args[-1]):
+                out = self.sync(*args, ok=False); self.assertIn("STOP", out); self.assertIn(why, out)
+        self.assertIn("has no option --out", self.run_("gemini_sync.py", "import", self.gemini_json(), "--out", "x.json", ok=False))
+        self.assertEqual(self.notebooks()["AI｜Programming & tech"], []); self.assertEqual(self.ledger(), {})
+
+    def test_options_work_anywhere_and_with_an_equals_sign(self):
+        self.init(); e = self.imported("gemini"); a = self.assigned(e)
+        self.assertIn("LIMIT 1", self.sync("upload", "--limit=1", e, a)); self.assertIn("LIMIT 1", self.sync("upload", e, "--limit", "1", a)); self.assertEqual(len(self.ledger()), 2)
+        self.assertIn("upload <export.json>", self.sync("upload", "--help")); self.assertEqual(len(self.ledger()), 2)
+
+    def test_chrome_status_only_looks(self):
+        self.init(); d = json.loads(self.sync("sync-chrome", "--status", "--port", "9", "--chrome", sys.executable))
+        self.assertEqual((d["running"], d["profile_open"]), (False, False)); self.assertFalse(os.path.exists(os.path.join(self.root, "chrome-sync-profile")))
 
 
 class ReviewSheet(Case):
@@ -169,6 +260,17 @@ class ReviewSheet(Case):
         o, c = self.sheet([{"id": "gem-c_1", "name": "a", "text": ""}, {"id": "gem-c_2", "name": "b", "text": ""}], {"gem-c_1": "AI｜A", "gem-c_2": "SKIP"})
         wb = load_workbook(o); ws = wb["Details"]; ws["D2"] = "AI｜B"; wb.save(o)
         self.assertIn("READ-BACK 1 changes", self.run_("build_review_xlsx.py", "--read", o, c)); self.assertEqual(load(c)["gem-c_1"], "AI｜B")
+
+
+    def test_the_sheet_the_user_edited_is_never_lost(self):
+        from openpyxl import load_workbook
+        o, c = self.sheet([{"id": "gem-c_1", "name": "a", "text": ""}], {"gem-c_1": "AI｜A"}); e = os.path.join(self.tmp, "e.json")
+        wb = load_workbook(o); wb["Details"]["D2"] = "AI｜B"; wb.save(o); cell = lambda p: load_workbook(p)["Details"]["D2"].value
+        for args in ((e, c, o, "--read"), (o, "--read"), (e, c, "--raed", o), (e, c), (e, c, o, "--existing")):      # wrong: nothing happens
+            self.assertIn("STOP", self.run_("build_review_xlsx.py", *args, ok=False)); self.assertEqual((cell(o), load(c)["gem-c_1"]), ("AI｜B", "AI｜A"))
+        out = self.run_("build_review_xlsx.py", e, c, o); self.assertIn("holds 1 changes", out); self.assertIsNone(cell(o))      # built again: set aside
+        self.run_("build_review_xlsx.py", e, c, o); old = sorted(f for f in os.listdir(self.tmp) if ".bak_" in f and f.endswith(".xlsx")); self.assertEqual(len(old), 2)
+        old = next(p for p in (os.path.join(self.tmp, f) for f in old) if cell(p)); self.run_("build_review_xlsx.py", old, c, "--read"); self.assertEqual(load(c)["gem-c_1"], "AI｜B")
 
 
 class Consoles(Case):
