@@ -1,4 +1,4 @@
-"""Reassemble chunks returned by window.__gemChunk(i) / __clChunk(i) / __gptChunk(i).  VERSION 1.3
+"""Reassemble chunks returned by window.__gemChunk(i) / __clChunk(i) / __gptChunk(i).  VERSION 1.4
 
 usage: python3 collect_chunks.py <expected_b64_len> <chunks> <out.json> [tag] [--dir DIR]…
 
@@ -17,6 +17,9 @@ A short last chunk may be padded as '…|<base64>#PAD#####…' so the harness st
 so everything from the first '#' on is dropped.
 Stops (exit != 0) on a missing chunk, a wrong total length, or bad gzip/JSON; writes nothing then."""
 import json, glob, os, re, sys, base64, gzip
+for _s in (sys.stdout, sys.stderr):   # print UTF-8 whatever the console is: a chat title must not crash an English Windows (cp1252)
+    try: _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception: pass
 
 args = [a for i, a in enumerate(sys.argv[1:], 1) if a != "--dir" and sys.argv[i - 1] != "--dir"]
 extra = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--dir" and i + 1 < len(sys.argv)]

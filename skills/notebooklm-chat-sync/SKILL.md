@@ -123,5 +123,5 @@ Practical tips:
 | `export_snippet.js` | 2.3 | Runs on claude.ai and fetches Claude chats |
 | `chatgpt_snippet.js` | 1.4 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
 | `gemini_snippet.js` | 2.6 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
-| `collect_chunks.py` | 1.3 | Claude cloud only: reassembles data returned in chunks |
+| `collect_chunks.py` | 1.4 | Claude cloud only: reassembles data returned in chunks |
 | `build_review_xlsx.py` | 1.3 | Builds the classification review spreadsheet; `--read` reads the user's changes back |

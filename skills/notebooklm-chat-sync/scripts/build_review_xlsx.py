@@ -15,6 +15,9 @@ Sheets: Overview / 總覽 (count per notebook), Details / 明細 (one row per co
 Import the result into a Sheets artifact (importFile); over 500 cells a file is the recommended way in.
 """
 import json, os, re, sys, collections
+for _s in (sys.stdout, sys.stderr):   # print UTF-8 whatever the console is: a chat title must not crash an English Windows (cp1252)
+    try: _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception: pass
 try:
     from openpyxl import Workbook
     from openpyxl.worksheet.datavalidation import DataValidation

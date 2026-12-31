@@ -171,6 +171,26 @@ class ReviewSheet(Case):
         self.assertIn("READ-BACK 1 changes", self.run_("build_review_xlsx.py", "--read", o, c)); self.assertEqual(load(c)["gem-c_1"], "AI｜B")
 
 
+class Consoles(Case):
+    """An English Windows console cannot encode Chinese (cp1252). Reproduced on every system through PYTHONIOENCODING."""
+    def test_non_english_titles_do_not_crash_any_script(self):
+        env = dict(PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        self.init(**env); e = self.imported("gemini"); X = load(e); X[0]["name"] = "京都行程 🗾"; dump(X, e)
+        for a in (("plan", e), ("lint", e)): self.sync(*a, **env)
+        c, o = os.path.join(self.tmp, "c.json"), os.path.join(self.tmp, "確認表.xlsx"); dump({x["id"]: "AI｜旅遊" for x in X}, c)
+        self.run_("build_review_xlsx.py", e, c, o, **env)
+        from openpyxl import load_workbook
+        wb = load_workbook(o); wb["Details"]["D2"] = "AI｜生活"; wb.save(o); self.run_("build_review_xlsx.py", "--read", o, c, **env)
+        self.assertIn("STOP missing chunks", self.run_("collect_chunks.py", "10", "1", o, "測試", ok=False, **env))
+
+
+class DataFolder(Case):
+    def test_an_explicit_folder_without_a_ledger_is_not_replaced_by_another_one(self):
+        other = os.path.join(self.tmp, "home"); led = os.path.join(other, "Data", "Claude", "claude-chats-all"); os.makedirs(led)
+        dump({"conversations": []}, os.path.join(led, "uploaded_ledger.json"))
+        d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS, HOME=other, USERPROFILE=other)); self.assertIsNone(d["root"]); self.assertEqual(d["root_proposed"], self.root)
+
+
 class Languages(Case):
     ZH = re.compile("[\u4e00-\u9fff]")
 

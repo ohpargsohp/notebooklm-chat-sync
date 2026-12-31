@@ -121,5 +121,5 @@ metadata:
 | `export_snippet.js` | 2.3 | 在 claude.ai 執行，抓 Claude 對話 |
 | `chatgpt_snippet.js` | 1.4 | 在 chatgpt.com 執行：自我檢查、限流自動休息、邊抓邊瘦身 |
 | `gemini_snippet.js` | 2.6 | 在 gemini.google.com 執行：自我檢查、Canvas、翻頁（重複翻、三種清單合併） |
-| `collect_chunks.py` | 1.3 | 只有 Claude 雲端用：把分段回傳的資料組回 |
+| `collect_chunks.py` | 1.4 | 只有 Claude 雲端用：把分段回傳的資料組回 |
 | `build_review_xlsx.py` | 1.3 | 產生分類確認試算表，`--read` 讀回使用者的修改 |

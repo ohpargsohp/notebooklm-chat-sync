@@ -173,6 +173,8 @@ def root_candidates():
         c.append(os.path.expanduser("~/Data/Claude"))
     return c
 def find_root():
+    if os.environ.get("CLAUDE_SYNC_ROOT"):   # 2.10: an explicit choice; never fall back to another drive's data
+        return os.environ["CLAUDE_SYNC_ROOT"] if os.path.exists(os.path.join(os.environ["CLAUDE_SYNC_ROOT"], LEDGER_REL)) else None
     return next((r for r in root_candidates() if os.path.exists(os.path.join(r, LEDGER_REL))), None)
 def default_new_root():
     return root_candidates()[0]
