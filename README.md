@@ -1,128 +1,168 @@
+<div align="center">
+
 # NotebookLM Chat Sync
 
-[![Release: v4.1.5](https://img.shields.io/badge/Release-v4.1.5-2ea44f.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
-[![Agent Skills](https://img.shields.io/badge/Cross--Platform-Agent%20Skill-6366f1.svg)](skills/notebooklm-chat-sync/SKILL.md)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-![NotebookLM Chat Sync Architecture](assets/banner.jpg)
+[![Release](https://img.shields.io/badge/release-v4.1.5-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-> **Turn your scattered Claude, ChatGPT, and Gemini chat history into a single, searchable Google NotebookLM knowledge base — organized by topic and updated incrementally.**
+<img src="assets/demo.gif" width="860" alt="Three-second demo with sample data: the user asks the agent to sync; Claude, ChatGPT and Gemini fetch only new and updated chats; the user approves the proposed topics; the chats land in topic notebooks in NotebookLM with 15 added, 3 replaced and 0 failed">
 
-A cross-platform **Agent Skill** (with built-in CLI tools) that lets your desktop AI agent fetch your past conversations, organize them into notebooks with your approval, and keep NotebookLM cleanly in sync over time.
+<sub>Demo with sample data · [Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy-and-safety) · [繁體中文安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
 
-> 📖 Guides: **[Install Guide (`INSTALL.md`)](skills/notebooklm-chat-sync/INSTALL.md)** · **[Agent Skill (`SKILL.md`)](skills/notebooklm-chat-sync/SKILL.md)** · **[繁體中文安裝指南 (`INSTALL-TW.md`)](skills/notebooklm-chat-sync/INSTALL-TW.md)**
-
----
-
-## What It Can Do
-
-- **Unify 3 AI Platforms in One Place**: Archive conversations from **Claude**, **ChatGPT**, and **Gemini** (including Gemini Canvas) into topic-based NotebookLM notebooks — either shared across AIs or separated by platform.
-- **Sync Incrementally, Never Duplicate**: Tracks every conversation by ID so future runs upload **only new chats** and cleanly **replace updated chats** once you approve.
-- **AI-Sorted, Human-Approved**: Your agent reads each new chat's title and opening message (plus the first two turns when a title is unclear) and proposes categories in an Excel spreadsheet (`review.xlsx`) with dropdowns — nothing is uploaded until you review and confirm.
-- **Keep Sources Clean**: Automatically strips hidden web-UI markup and citation noise, flags cross-platform duplicates, and lets you safely remove duplicate copies one by one.
-- **Run Unattended & Recover Easily**: Handles long uploads in the background while keeping your machine awake, resumes cleanly after interruptions, and can rebuild its local ledger directly from NotebookLM if ever lost.
+</div>
 
 ---
 
-## Supported Environments
+Your AI conversations are spread across three apps, and none of them can search or cite across the others. NotebookLM can, but importing hundreds of chats by hand is impractical, and re-importing creates duplicates.
 
-This skill requires a **desktop AI agent that can run commands on your computer**, because the NotebookLM upload tool (`nlm`) and your Google sign-in live locally.
+**NotebookLM Chat Sync** is an [Agent Skill](https://agentskills.io) that hands the whole job to the desktop AI agent you already use. Say *"Sync my Gemini chats to NotebookLM"*: the agent fetches only what changed, proposes a topic for each chat, waits for your approval, uploads, and replaces outdated copies — with a local ledger so the next run picks up exactly where this one stopped.
 
-Support is reported in **three levels** per platform and AI source (details in [`references/testing.md`](skills/notebooklm-chat-sync/references/testing.md)):
-- ✅ **End-to-end verified**: full workflow (fetch → classify → upload → replace old version) has run on a real account.
-- 🟡 **Partially tested**: some steps have run on a real account; the rest has not.
-- ⚪ **Compatible (untested)**: designed to work, not yet run on a real account.
+## Highlights
 
-| Platform | Claude | ChatGPT | Gemini | Notes |
-| :--- | :---: | :---: | :---: | :--- |
-| **Claude Desktop** *(Windows)* | ✅ | ✅ | ✅ | Upload the skill folder as a `.zip` in Skills settings (cloud + computer bridge) |
-| **Google Antigravity** *(Windows)* | ✅ | ⚪ | 🟡 | Claude end-to-end verified (reported by author's Antigravity session & ledger); Gemini fetch + self-test verified via Chrome DevTools MCP (upload not yet run); install via `npx skills add ... --copy` |
-| **Claude Code** | ⚪ | ⚪ | ⚪ | Drop into `~/.claude/skills/notebooklm-chat-sync/` |
-| **ChatGPT Desktop (Work)** | ⚪ | ⚪ | ⚪ | **Local mode only** (Skills → Create → Upload) |
-| **Codex CLI / Cursor / Gemini CLI** | ⚪ | ⚪ | ⚪ | Any local tool supporting the Agent Skills standard |
-| **Web-only chat / Cloud-only agents** | ❌ | ❌ | ❌ | Cannot reach local files, `nlm`, or your local Google sign-in |
+| Feature | What you get |
+| :--- | :--- |
+| **Three AIs, one knowledge base** | Claude, ChatGPT and Gemini (including Gemini Canvas) go into topic notebooks — shared across AIs or kept separate, with your own category names in any language. |
+| **Incremental, never duplicated** | Every chat is tracked by its ID in a local ledger. Later runs upload only new chats; a chat you continued replaces its old copy instead of adding a second one. |
+| **AI proposes, you decide** | The agent suggests a topic for every new chat in `review.xlsx`. Nothing is uploaded until you confirm or edit the sheet. |
+| **Clean sources** | Strips hidden web-UI markup and invisible citation characters, blocks dirty uploads with a built-in linter, and flags the same chat imported from two AIs. |
+| **Fails loudly, not silently** | A self-test checks sign-in, endpoints and response fields before every fetch. If a site changes, the run stops instead of uploading broken or empty chats. |
+| **Built for long runs** | Chats are checkpointed in the browser as they arrive, rate limits trigger an automatic back-off and retry, interrupted runs resume, and a lost ledger can be rebuilt from NotebookLM. |
+| **Safe by default** | NotebookLM has no trash, so every delete is a dry run until you say yes and the command carries `--yes`. New copies are uploaded and verified before old ones are removed. |
 
-> **OS note**: All real-account verification above was performed on **Windows**. **macOS** and **Linux** are supported by design (OS-specific paths, `caffeinate` / `systemd-inhibit`, and `bg` jobs) but have not yet been verified on physical machines.
-
-**Prerequisites**:
-- **Python 3.10+** (Python 3.12 recommended)
-- **[`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli)** (`nlm`) — your agent will ask before installing it if missing
-- **Chrome or Edge** signed in to `claude.ai`, `chatgpt.com`, and/or `gemini.google.com` *(official data export `.zip` is also supported for Claude & ChatGPT)*
-
----
-
-## Key Features
-
-- **Cross-Platform Agent Skill (v4.1)**: Auto-detects whether your agent runs locally or via a cloud-to-desktop bridge and adapts transfer, download, and background jobs automatically.
-- **Flexible Browser Automation (Built-in, Chrome DevTools MCP, or Console)**: Supports agent browser tools, automated fetching via **Chrome DevTools MCP** (with an isolated `sync-chrome` profile or `--autoConnect`), or a simple DevTools Console paste fallback.
-- **Pre-Flight Self-Tests**: Verifies sign-in, endpoints, and response fields before fetching — stops loudly on website changes instead of uploading broken or empty chats.
-- **Crash-Resilient Fetching**: Saves each chat to browser `IndexedDB` as it goes, slims large ChatGPT payloads on the fly, and automatically cools down and retries on HTTP 429 rate limits.
-- **Quality & Duplicate Guardrails**: Built-in markup linter blocks dirty uploads automatically; cross-source duplicate detection catches chats imported across platforms; canary `--limit 3` mode lets you verify formatting before full batches.
-- **Safe Replacement & Permanent-Delete Protection**: Uploads and verifies the new version first before queuing old sources; every deletion requires explicit user confirmation and `--yes`.
-- **Customizable Policy (`policy.json`)**: Choose shared vs. per-AI notebooks, customize categories in any language, and define your own notebook-name prefixes.
-- **Extensible**: Add new AI platforms (e.g., Perplexity) by following [`references/adding-a-source.md`](skills/notebooklm-chat-sync/references/adding-a-source.md).
-
----
-
-## Architecture
-
-The pipeline adapts automatically to how your desktop agent runs — **Cloud + Bridge** (Claude Desktop) vs. **Local Agent** (Google Antigravity, Claude Code, Codex CLI, ChatGPT Work Local) — and merges both paths into the same local sync engine:
+## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
-  <img src="assets/architecture.svg" alt="Architecture: chats from Claude, ChatGPT and Gemini are fetched by Claude Desktop or a local agent, then cleaned, sorted with your approval, and uploaded to NotebookLM; a lost ledger can be rebuilt from NotebookLM" width="960">
+  <img src="assets/architecture.svg" width="960" alt="Architecture. In your browser, under your own sign-in, a self-testing fetch script reads only new and changed chats from claude.ai, chatgpt.com and gemini.google.com. The data reaches your computer either through Claude's cloud in chunks (Claude Desktop) or by direct download (local agents), or from an official export zip. On your computer, claude_sync.py prepares the chats, compares them with the ledger, lets the agent propose topics for your approval, then uploads through nlm to topic notebooks in Google NotebookLM and replaces old copies only after your yes. Your agent's AI provider sees only titles and first messages, plus a three-chat spot check. A lost ledger can be rebuilt from NotebookLM.">
 </picture>
 
-### Claude Desktop vs. Local Agents (e.g., Google Antigravity)
+1. **Fetch** — A browser script runs on each chat site under your own sign-in, self-tests first, and collects only new and changed chats. Claude and ChatGPT can also be read from their official data export.
+2. **Prepare, plan and approve** — `claude_sync.py` converts every source to one format, cleans and lints it, compares it with the ledger, and builds a review sheet of proposed topics for you to approve.
+3. **Upload and replace** — Three chats go first as a canary, then the rest in the background. Source counts are verified, and old copies are deleted only after your explicit yes.
 
-| Aspect | Claude Desktop (Cloud + Bridge) | Local Agents (Antigravity / Claude Code / Codex) |
+The skill adapts to how your agent runs: **Claude Desktop** works through its cloud-to-computer bridge, while **local agents** (Antigravity, Claude Code, Codex…) download straight to disk. Details: [`platform-claude.md`](skills/notebooklm-chat-sync/references/platform-claude.md) · [`platform-local.md`](skills/notebooklm-chat-sync/references/platform-local.md).
+
+## Supported environments
+
+The skill needs a **desktop AI agent that can run commands on your computer**, because the NotebookLM tool (`nlm`) and your Google sign-in live there. Web chat and cloud-only agents cannot run it.
+
+Support is reported honestly, per platform and per source:
+✅ **end-to-end verified** on a real account (fetch → classify → upload → replace) ·
+🟡 **partially tested** ·
+⚪ **compatible by design, not yet tested**
+
+| Agent | Claude | ChatGPT | Gemini | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **Claude Desktop** (Windows) | ✅ | ✅ | ✅ | Install `nlm` from a normal terminal on Windows (Claude Desktop is an MSIX app) |
+| **Google Antigravity** (Windows) | ✅ | ⚪ | 🟡 | Gemini fetch verified, Gemini upload not yet. Background jobs do not outlive the command there, so uploads run in the foreground |
+| **Claude Code** | ⚪ | ⚪ | ⚪ | Same workflow as other local agents |
+| **ChatGPT desktop (Work, local mode)** | ⚪ | ⚪ | ⚪ | Local mode only |
+| **Codex CLI · Cursor · Gemini CLI** | ⚪ | ⚪ | ⚪ | Any tool that reads the Agent Skills format |
+
+All verification so far ran on **Windows**. macOS and Linux are handled in the code (paths, `caffeinate`, `systemd-inhibit`) but have not been run on real machines. Dates and details: [`testing.md`](skills/notebooklm-chat-sync/references/testing.md).
+
+## Install
+
+**You need:** Python 3.10+ · Chrome or Edge signed in to the chat sites you want to sync · [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) (`nlm`), which your agent offers to install if it is missing:
+
+```bash
+uv tool install --python 3.12 notebooklm-mcp-cli
+```
+
+Then add the skill to your agent:
+
+| Agent | How |
+| :--- | :--- |
+| **Google Antigravity** | `npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` |
+| **Other Agent Skills tools** | `npx skills add ohpargsohp/notebooklm-chat-sync` and pick your agent |
+| **Claude Desktop** | Zip the [`skills/notebooklm-chat-sync`](skills/notebooklm-chat-sync) folder and upload it in Claude's Skills settings |
+| **Claude Code** | Copy the folder to `~/.claude/skills/notebooklm-chat-sync/` |
+| **ChatGPT desktop (Work)** | Skills → Create → Upload, then use Work's local mode |
+
+Check that it worked by asking your agent *"List the skills you can use"*. Full guide: [`INSTALL.md`](skills/notebooklm-chat-sync/INSTALL.md) · [繁體中文](skills/notebooklm-chat-sync/INSTALL-TW.md).
+
+> **Windows + Claude Desktop:** run the `uv tool install` line yourself in a normal PowerShell window. Anything Claude Desktop installs under `AppData` is visible only inside Claude; installed from a normal terminal, `nlm` works for every agent on the computer.
+
+## Usage
+
+Tell your agent:
+
+> *Sync my ChatGPT chats to NotebookLM* &nbsp;(or Claude, or Gemini)
+
+On the first run it checks your environment (`doctor`), asks whether different AIs should share notebooks, and agrees a category list with you (saved in `policy.json`). Every run after that:
+
+1. fetches new and changed chats in your browser,
+2. shows you the proposed topics in `review.xlsx`,
+3. uploads after you approve — three first, then the rest,
+4. asks before removing any outdated copy,
+5. reports what was added, replaced and failed.
+
+## Privacy and safety
+
+The skill runs **no server of its own** and sends no telemetry. The scripts are plain, readable text. Your chat text does reach some cloud services, and this is exactly which ones:
+
+| Step | What leaves your computer | Where it goes |
 | :--- | :--- | :--- |
-| **Execution Model** | Cloud agent bridged to your PC (Windows MSIX container) | Runs directly on your OS shell and filesystem |
-| **Browser Extraction** | Built-in browser JS tool (cannot download directly) | **Chrome DevTools MCP** (`sync-chrome` / `--autoConnect`) or Console paste |
-| **Data Transfer** | Gzip + Base64 chunked transfer → cloud reassembly → bridge writeback | Direct browser download → `find-download` (no chunking) |
-| **Category Review** | `review.xlsx` or in-chat Sheets editing | Local `review.xlsx` → `build_review_xlsx.py --read` |
-| **Install & Gotchas** | Upload `.zip` in Skills; install `nlm` in a normal terminal on Windows (MSIX isolation) | One-line `npx skills add ... --copy` (Antigravity) or drop into skills folder; zero MSIX issues |
+| Fetch | Requests for your own chats | The chat site itself |
+| Export → computer | **Claude Desktop:** the whole export, in chunks · **Local agents:** nothing | Claude's cloud workspace · stays local |
+| Classification | Title and your first message (first two turns if the title is unclear) | Your agent's AI provider |
+| Upload check | The text of three uploaded chats; titles in the review sheet and reports | Your agent's AI provider |
+| Upload | The full text of each approved chat | Your own Google NotebookLM |
+| Ledger, exports, settings | Nothing | Your computer |
 
----
+Chats that must never reach a cloud AI service can be marked *skip* in the review sheet. On Claude Desktop, running the fetch from a local agent keeps the raw export off Claude's cloud.
 
-## Quick Start
+## Limitations
 
-1. **Install the skill** into your desktop AI agent (see the full table in [`skills/notebooklm-chat-sync/INSTALL.md`](skills/notebooklm-chat-sync/INSTALL.md)).
-2. **Verify discovery** by asking your agent:
-   > *"List the skills you can use"* → confirm `notebooklm-chat-sync` appears.
-3. **Run your first sync** by telling your agent:
-   > *"Sync my ChatGPT chats to NotebookLM"* *(or Claude / Gemini)*
+- Syncs text and the currently shown branch of each chat. Images and attachments keep their file names only.
+- Fetching uses each site's internal web API. A site redesign can break it; the self-test catches this before anything is uploaded.
+- NotebookLM allows about 100 notebooks per account. The skill warns at 95 and stops creating new ones.
+- Run syncs from one computer at a time. To switch, copy the data folder or run `rebuild-ledger`.
 
-Your agent will walk you through environment setup (`doctor`), notebook preferences (`policy.json`), browser extraction, spreadsheet category approval, and background upload automatically.
+## Documentation
 
----
+| Document | For |
+| :--- | :--- |
+| [`SKILL.md`](skills/notebooklm-chat-sync/SKILL.md) | The agent: the full workflow and ground rules |
+| [`INSTALL.md`](skills/notebooklm-chat-sync/INSTALL.md) · [`INSTALL-TW.md`](skills/notebooklm-chat-sync/INSTALL-TW.md) | People: installation and first run |
+| [`sources.md`](skills/notebooklm-chat-sync/references/sources.md) | How each site is read, and what to do when one changes |
+| [`classification.md`](skills/notebooklm-chat-sync/references/classification.md) | Categories, notebook names and review rules |
+| [`quality-checks.md`](skills/notebooklm-chat-sync/references/quality-checks.md) | The checks that keep sources clean |
+| [`testing.md`](skills/notebooklm-chat-sync/references/testing.md) | What has been tested, where and when |
+| [`adding-a-source.md`](skills/notebooklm-chat-sync/references/adding-a-source.md) | Adding another AI (for example Perplexity) |
 
-## Safety & Privacy
+<details>
+<summary><b>Repository layout and development</b></summary>
 
-- **No Sync Server in Between**: This skill runs no server of its own and sends nothing to third-party relay services. Browser scripts are plain, readable text and read only your own chats under your own sign-in. However, **data does pass through your AI agent's cloud provider** during specific steps — see the exact flow below.
+```text
+skills/notebooklm-chat-sync/
+├── SKILL.md, INSTALL.md          agent instructions and human install guide (+ -TW versions)
+├── references/                   platform guides, source notes, checks, test status
+└── scripts/
+    ├── claude_sync.py            core: doctor, plan, assign, upload, ledger, background jobs
+    ├── chatgpt_sync.py           ChatGPT export / browser data → standard format
+    ├── gemini_sync.py            Gemini browser data → standard format
+    ├── *_snippet.js              self-testing browser scripts for each site
+    ├── collect_chunks.py         reassembles chunked data (Claude Desktop)
+    └── build_review_xlsx.py      the review spreadsheet
+assets/                           README images; sources in assets/src/
+```
 
-### Data Privacy Architecture
+The README images are generated from code with sample data, so they can be redrawn after any change:
 
-| Step | What Leaves Your Computer | Where It Goes |
-| :--- | :--- | :--- |
-| **Fetch** | Requests for your own chats | The source chat site (`claude.ai`, `chatgpt.com`, `gemini.google.com`) |
-| **Moving export to computer** | ⚠️ **Claude Desktop**: the **entire export file** (chunked transfer). **Local agents** (Antigravity, Claude Code, Codex…): nothing — browser saves directly to disk | **Claude Desktop**: Claude's cloud workspace. **Local agents**: stays on your computer |
-| **Classification** | Each chat's title and your first message (plus the first two turns for unclear titles) | Your agent's AI provider (e.g., Anthropic, Google, or OpenAI) |
-| **Checking uploads** | Text of a few uploaded sources (the 3-chat spot check), plus titles in review sheets & reports | Your agent's AI provider |
-| **Upload** | Full text of each approved chat | Your own Google NotebookLM |
-| **Ledger, exports & settings** | Nothing (stays in your local data folder) | Your computer only |
+```bash
+python assets/src/architecture.py   # architecture.svg + architecture-dark.svg
+python assets/src/render_demo.py    # demo.gif (needs Playwright and ffmpeg)
+```
 
-> **Practical tip**: If specific conversations must never reach a cloud AI service, mark them to skip in the review spreadsheet; if you use Claude Desktop, prefer a local agent for the fetch step so raw exports never pass through a cloud workspace.
+</details>
 
-- **Explicit Consent Before Deletion**: NotebookLM has no trash bin, so every delete command defaults to dry run and refuses to delete without your confirmation and `--yes`.
-- **Notebook Limit Aware**: NotebookLM caps out at roughly **100 notebooks**; the tool warns and pauses creation at 95.
-- **Single-Machine Ledger**: Avoid running syncs from two computers simultaneously; when switching machines, copy your data folder or run `rebuild-ledger`.
+## Credits and license
 
----
-
-## Credits & License
-
-- **Author**: Gregory
-- **NotebookLM CLI**: Powered by [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli)
-- **License**: Released under the [MIT License](LICENSE)
+- Uploads to NotebookLM through [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli).
+- Created by Gregory. Released under the [MIT License](LICENSE).
+- Not affiliated with or endorsed by Anthropic, OpenAI or Google. Claude, ChatGPT, Gemini and NotebookLM are trademarks of their respective owners.

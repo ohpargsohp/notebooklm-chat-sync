@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 960px; height: 540px; background: #0b1020; overflow: hidden; }
+  body { font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif; color: #e6e9f2; }
+  .stage { position: absolute; inset: 0; background:
+      radial-gradient(1200px 500px at 50% -20%, #1b2550 0%, rgba(11,16,32,0) 60%), #0b1020; }
+  .win { position: absolute; left: 24px; top: 20px; width: 912px; height: 500px; border-radius: 14px;
+         background: #111830; border: 1px solid #263055; box-shadow: 0 20px 60px rgba(0,0,0,.45); overflow: hidden; }
+  .bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid #222b4d; background: #0f1530; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .bar .title { margin-left: 12px; font-size: 13px; color: #8d97b8; letter-spacing: .2px; }
+  .bar .ver { margin-left: auto; font-size: 12px; color: #6b7699; }
+  .prompt { position: absolute; left: 20px; right: 20px; top: 52px; height: 44px; border-radius: 10px; background: #0b1128;
+            border: 1px solid #2a3560; display: flex; align-items: center; padding: 0 14px; font-size: 16px; }
+  .prompt .you { color: #7c8bc4; font-weight: 600; margin-right: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+  .caret { display: inline-block; width: 2px; height: 18px; background: #9fb3ff; margin-left: 2px; vertical-align: -3px; }
+  .col { position: absolute; top: 112px; height: 300px; border-radius: 12px; background: #0e1430; border: 1px solid #222c52; padding: 14px; }
+  .col h3 { font-size: 12px; letter-spacing: 1.4px; text-transform: uppercase; color: #8d97b8; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .num { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: #0b1020; font-weight: 700; }
+  .src { height: 70px; border-radius: 10px; background: #131b3d; border: 1px solid #253061; padding: 11px 12px; margin-bottom: 10px; position: relative; }
+  .src .name { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .src .chip { width: 9px; height: 9px; border-radius: 3px; }
+  .src .meta { position: absolute; right: 12px; top: 12px; font-size: 12px; color: #8d97b8; }
+  .track { position: absolute; left: 12px; right: 12px; bottom: 13px; height: 6px; border-radius: 3px; background: #222b52; overflow: hidden; }
+  .fill { height: 100%; border-radius: 3px; }
+  .ok { color: #4ade80; font-weight: 700; }
+  .row { height: 40px; border-radius: 9px; background: #131b3d; border: 1px solid #253061; margin-bottom: 7px; padding: 0 10px;
+         display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+  .row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; color: #d5dbef; }
+  .tag { font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .nb { height: 70px; border-radius: 10px; background: #12203a; border: 1px solid #23415f; padding: 11px 12px; margin-bottom: 10px; position: relative; }
+  .nb .name { font-size: 14px; font-weight: 600; }
+  .nb .sub { font-size: 12px; color: #8fb3c9; margin-top: 4px; }
+  .nb .cnt { position: absolute; right: 12px; top: 12px; font-size: 22px; font-weight: 700; color: #5eead4; font-variant-numeric: tabular-nums; }
+  .nb .plus { position: absolute; right: 12px; bottom: 10px; font-size: 12px; color: #4ade80; font-weight: 600; }
+  .approve { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+             font-size: 13px; font-weight: 600; }
+  .fly { position: absolute; width: 14px; height: 10px; border-radius: 3px; background: #a5b4fc; box-shadow: 0 0 12px rgba(165,180,252,.8); }
+  .summary { position: absolute; left: 20px; right: 20px; bottom: 16px; height: 50px; border-radius: 10px; background: #0f2a22; border: 1px solid #1f6b4e;
+             display: flex; align-items: center; gap: 22px; padding: 0 18px; font-size: 14px; color: #c9f5df; }
+  .summary b { color: #fff; font-size: 16px; }
+  .arrow { position: absolute; top: 250px; font-size: 18px; color: #3d4a80; }
+</style></head>
+<body>
+<div class="stage"><div class="win">
+  <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
+    <span class="title">Your desktop AI agent · notebooklm-chat-sync</span><span class="ver">demo · sample data</span></div>
+  <div class="prompt"><span class="you">You</span><span id="typed"></span><span class="caret" id="caret"></span></div>
+
+  <div class="col" style="left:20px; width:280px">
+    <h3><span class="num" style="background:#93c5fd">1</span>Fetch only what changed</h3>
+    <div id="srcs"></div>
+  </div>
+  <div class="arrow" style="left:304px">›</div>
+  <div class="col" style="left:316px; width:280px">
+    <h3><span class="num" style="background:#fcd34d">2</span>You approve the topics</h3>
+    <div id="rows"></div>
+    <div class="approve" id="approve">Waiting for your review…</div>
+  </div>
+  <div class="arrow" style="left:600px">›</div>
+  <div class="col" style="left:612px; width:280px">
+    <h3><span class="num" style="background:#5eead4">3</span>Synced to NotebookLM</h3>
+    <div id="nbs"></div>
+  </div>
+  <div id="flies"></div>
+  <div class="summary" id="summary">
+    <span class="ok">✓</span><span><b id="s1">15</b> added</span><span><b>3</b> replaced (old copies removed after you agreed)</span><span><b>0</b> failed</span>
+  </div>
+</div></div>
+<script>
+const SRC = [ {n:'Claude', c:'#f4a37a', meta:'4 new · 1 updated', s:0.22, e:0.75},
+              {n:'ChatGPT', c:'#7fd3a8', meta:'6 new · 1 updated', s:0.30, e:0.88},
+              {n:'Gemini', c:'#8fb1ff', meta:'5 new · 1 updated', s:0.38, e:0.98} ];
+const ROWS = [ {t:'Terraform state', g:'Programming & tech', bg:'#1e3a8a', fg:'#bfdbfe', at:0.86},
+               {t:'Q3 roadmap draft', g:'Work & projects', bg:'#78350f', fg:'#fde68a', at:0.96},
+               {t:'K8s ingress TLS', g:'Programming & tech', bg:'#1e3a8a', fg:'#bfdbfe', at:1.06},
+               {t:'Kyoto itinerary', g:'Life & hobbies', bg:'#14532d', fg:'#bbf7d0', at:1.16} ];
+const NBS = [ {n:'Programming & tech', base:212, add:8},
+              {n:'Work & projects', base:97, add:5},
+              {n:'Life & hobbies', base:41, add:2} ];
+const PROMPT = 'Sync my AI chats to NotebookLM';
+const clamp = (x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease = x => 1 - Math.pow(1 - clamp(x), 3);
+const lin = (t,s,e)=>clamp((t-s)/(e-s));
+const $ = id => document.getElementById(id);
+$('srcs').innerHTML = SRC.map((s,i)=>`<div class="src" id="src${i}"><div class="name"><span class="chip" style="background:${s.c}"></span>${s.n}<span class="ok" id="ok${i}" style="font-size:13px">✓</span></div><div class="meta" id="m${i}">${s.meta}</div><div class="track"><div class="fill" id="f${i}" style="background:${s.c}"></div></div></div>`).join('');
+$('rows').innerHTML = ROWS.map((r,i)=>`<div class="row" id="r${i}"><span class="t">${r.t}</span><span class="tag" id="g${i}" style="background:${r.bg};color:${r.fg}">${r.g}</span></div>`).join('');
+$('nbs').innerHTML = NBS.map((b,i)=>`<div class="nb" id="nb${i}"><div class="name">${b.n}</div><div class="sub">notebook · searchable · cited</div><div class="cnt" id="c${i}">${b.base}</div><div class="plus" id="p${i}"></div></div>`).join('');
+const FLIES = []; for (let k=0;k<9;k++){ const d=document.createElement('div'); d.className='fly'; $('flies').appendChild(d); FLIES.push(d); }
+window.render = function(t){
+  const typed = Math.floor(PROMPT.length * lin(t, 0.0, 0.32));
+  $('typed').textContent = PROMPT.slice(0, typed);
+  $('caret').style.opacity = (t < 0.4 || Math.floor(t*4)%2===0) ? 1 : 0;
+  SRC.forEach((s,i)=>{ const p = ease(lin(t,s.s,s.e)); $('f'+i).style.width=(p*100)+'%'; $('ok'+i).style.opacity = p>=1?1:0;
+    $('m'+i).style.opacity = clamp((t-s.s)/0.2); $('src'+i).style.borderColor = p>0&&p<1 ? '#3b4f9a' : '#253061'; });
+  ROWS.forEach((r,i)=>{ const a = ease(lin(t, r.at, r.at+0.18)); const el=$('r'+i); el.style.opacity=a; el.style.transform=`translateY(${(1-a)*10}px)`;
+    $('g'+i).style.opacity = ease(lin(t, r.at+0.15, r.at+0.32)); });
+  const ap = lin(t, 1.42, 1.52);
+  const A = $('approve'); A.textContent = ap>0 ? '✓ Approved by you' : 'Waiting for your review…';
+  A.style.background = ap>0 ? '#14532d' : '#1a2246'; A.style.color = ap>0 ? '#bbf7d0' : '#7f8ab3'; A.style.border = '1px solid ' + (ap>0 ? '#22804a' : '#2a3560');
+  FLIES.forEach((d,k)=>{ const s = 1.52 + k*0.05, e = s + 0.30; const p = lin(t,s,e); const tgt = k%3;
+    const x0 = 340+ (k%4)*40, y0 = 160 + (k%4)*54, x1 = 860, y1 = 165 + tgt*80;
+    const q = ease(p); d.style.left = (x0 + (x1-x0)*q)+'px'; d.style.top = (y0 + (y1-y0)*q - Math.sin(q*Math.PI)*40)+'px';
+    d.style.opacity = (p>0 && p<1) ? 1 : 0; });
+  NBS.forEach((b,i)=>{ const p = lin(t, 1.62 + i*0.05, 2.15); const n = Math.round(b.add * ease(p)); $('c'+i).textContent = b.base + n;
+    $('p'+i).textContent = n>0 ? `+${n} new` : ''; $('nb'+i).style.borderColor = (p>0&&p<1) ? '#2dd4bf' : '#23415f'; });
+  const sp = ease(lin(t, 2.12, 2.30)); const S=$('summary'); S.style.opacity = sp; S.style.transform=`translateY(${(1-sp)*12}px)`;
+};
+render(0);
+</script></body></html>

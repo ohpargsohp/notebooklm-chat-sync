@@ -1,62 +1,111 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 408" width="960" height="408" role="img" aria-label="NotebookLM Chat Sync architecture: fetch chats from Claude, ChatGPT and Gemini, sort and upload them with your approval, into NotebookLM" font-family="'Segoe UI','Microsoft JhengHei UI','PingFang TC','Noto Sans CJK TC','Noto Sans TC',Helvetica,Arial,sans-serif">
-<title>NotebookLM Chat Sync architecture: fetch chats from Claude, ChatGPT and Gemini, sort and upload them with your approval, into NotebookLM</title><defs><marker id="h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
-<rect x="0.5" y="0.5" width="959" height="407" rx="14" fill="#f4f6f9" stroke="#d5dbe4"/>
-<rect x="18" y="57.0" width="120" height="52" rx="10" fill="#ffffff" stroke="#d5dbe4"/>
-<text x="78" y="88.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="middle">Claude</text>
-<rect x="18" y="125.0" width="120" height="52" rx="10" fill="#ffffff" stroke="#d5dbe4"/>
-<text x="78" y="156.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="middle">ChatGPT</text>
-<rect x="18" y="193.0" width="120" height="52" rx="10" fill="#ffffff" stroke="#d5dbe4"/>
-<text x="78" y="224.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="middle">Gemini</text>
-<path d="M138 83.0H160V219.0H138M138 151.0H160" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linejoin="round"/>
-<path d="M160 151.0H178" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
-<rect x="182" y="20" width="256" height="262" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
-<circle cx="212" cy="50" r="14" fill="#1170b4"/>
-<text x="212" y="55" font-size="15" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
-<text x="236" y="56" font-size="18" fill="#14181f" font-weight="700" text-anchor="start">Fetch</text>
-<rect x="194" y="80.0" width="232" height="91.0" rx="9" fill="#e1eff9"/>
-<text x="208" y="110.5" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">Claude Desktop</text>
-<text x="208" y="130.5" font-size="13" fill="#566070" font-weight="400" text-anchor="start">browser script reads your chats</text>
-<text x="208" y="150.5" font-size="13" fill="#566070" font-weight="400" text-anchor="start">in chunks via Claude's cloud</text>
-<rect x="194" y="179.0" width="232" height="91.0" rx="9" fill="#e1eff9"/>
-<text x="208" y="209.5" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">Local agents</text>
-<text x="208" y="229.5" font-size="13" fill="#566070" font-weight="400" text-anchor="start">DevTools MCP or console paste</text>
-<text x="208" y="249.5" font-size="13" fill="#566070" font-weight="400" text-anchor="start">saved straight to your disk</text>
-<path d="M443 151.0H465" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
-<rect x="470" y="20" width="256" height="262" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
-<circle cx="500" cy="50" r="14" fill="#1170b4"/>
-<text x="500" y="55" font-size="15" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
-<text x="524" y="56" font-size="18" fill="#14181f" font-weight="700" text-anchor="start">Sync</text>
-<rect x="482" y="80.0" width="232" height="58.0" rx="9" fill="#e1eff9"/>
-<text x="496" y="104.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">Clean and compare</text>
-<text x="496" y="124.0" font-size="13" fill="#566070" font-weight="400" text-anchor="start">only new or changed chats</text>
-<rect x="482" y="146.0" width="232" height="58.0" rx="9" fill="#e1eff9"/>
-<text x="496" y="170.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">Sort by topic</text>
-<text x="496" y="190.0" font-size="13" fill="#566070" font-weight="400" text-anchor="start">you approve in review.xlsx</text>
-<rect x="482" y="212.0" width="232" height="58.0" rx="9" fill="#e1eff9"/>
-<text x="496" y="236.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">Upload and verify</text>
-<text x="496" y="256.0" font-size="13" fill="#566070" font-weight="400" text-anchor="start">old copies go only if you agree</text>
-<path d="M731 151.0H753" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#h)"/>
-<rect x="758" y="20" width="184" height="262" rx="12" fill="#ffffff" stroke="#d5dbe4"/>
-<circle cx="788" cy="50" r="14" fill="#1b7047"/>
-<text x="788" y="55" font-size="15" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
-<text x="812" y="56" font-size="18" fill="#14181f" font-weight="700" text-anchor="start">NotebookLM</text>
-<rect x="770" y="80.0" width="160" height="58.0" rx="9" fill="#dcf1e6"/>
-<text x="784" y="104.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">By topic</text>
-<text x="784" y="124.0" font-size="13" fill="#566070" font-weight="400" text-anchor="start">your own categories</text>
-<rect x="770" y="146.0" width="160" height="58.0" rx="9" fill="#dcf1e6"/>
-<text x="784" y="170.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">Searchable</text>
-<text x="784" y="190.0" font-size="13" fill="#566070" font-weight="400" text-anchor="start">cited answers</text>
-<rect x="770" y="212.0" width="160" height="58.0" rx="9" fill="#dcf1e6"/>
-<text x="784" y="236.0" font-size="15" fill="#14181f" font-weight="600" text-anchor="start">Up to date</text>
-<text x="784" y="256.0" font-size="13" fill="#566070" font-weight="400" text-anchor="start">old copies replaced</text>
-<text x="422" y="55" font-size="13" fill="#566070" font-weight="400" text-anchor="end">one of two ways</text>
-<rect x="293.0" y="164" width="34" height="22" rx="11" fill="#ffffff" stroke="#d5dbe4"/>
-<text x="310.0" y="179" font-size="12.5" fill="#566070" font-weight="600" text-anchor="middle">or</text>
-<path d="M850.0 285V302Q850.0 312 840.0 312H608.0Q598.0 312 598.0 302V288" fill="none" stroke="#8a97a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 6" marker-end="url(#h)"/>
-<text x="724.0" y="330" font-size="13" fill="#566070" font-weight="400" text-anchor="middle">Ledger lost? Rebuild it from NotebookLM</text>
-<rect x="18" y="346" width="924" height="44" rx="10" fill="#eef1f5"/>
-<text x="36" y="373" font-size="13.5" fill="#566070" font-weight="600" text-anchor="start">On your computer</text>
-<text x="196" y="373" font-size="14" fill="#14181f" font-weight="600">Upload ledger<tspan dx="10" font-size="13" font-weight="400" fill="#566070">uploaded_ledger.json</tspan></text>
-<text x="484" y="373" font-size="14" fill="#14181f" font-weight="600">Settings<tspan dx="10" font-size="13" font-weight="400" fill="#566070">policy.json</tspan></text>
-<text x="706" y="373" font-size="14" fill="#14181f" font-weight="600">Category sheet<tspan dx="10" font-size="13" font-weight="400" fill="#566070">review.xlsx</tspan></text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-label="notebooklm-chat-sync architecture">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/></marker><marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8250df"/></marker></defs>
+<rect x="0.5" y="0.5" width="999" height="599" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<rect x="404" y="14" width="396" height="62" rx="12" fill="#f6f8fa" stroke="#8250df" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="420" y="36" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#8250df" text-anchor="start" letter-spacing="1.1">YOUR AGENT'S AI PROVIDER</text>
+<text x="420" y="56" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">Sees titles and first messages to propose topics,</text>
+<text x="420" y="70" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">plus a three-chat spot check after upload</text>
+<rect x="16" y="92" width="224" height="436" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<rect x="16" y="109" width="3" height="15" rx="1.5" fill="#0969da"/>
+<text x="30" y="121" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#59636e" text-anchor="start" letter-spacing="1.1">YOUR BROWSER</text>
+<text x="30" y="140" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#818b98" text-anchor="start">under your own sign-in</text>
+<rect x="28" y="154" width="200" height="38" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="178" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">Claude</text>
+<text x="218" y="178" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#818b98" text-anchor="end">claude.ai</text>
+<rect x="28" y="202" width="200" height="38" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="226" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">ChatGPT</text>
+<text x="218" y="226" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#818b98" text-anchor="end">chatgpt.com</text>
+<rect x="28" y="250" width="200" height="38" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="274" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">Gemini</text>
+<text x="218" y="274" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#818b98" text-anchor="end">gemini.google.com</text>
+<path d="M128,298 L128,312" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="28" y="314" width="200" height="200" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="340" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">Fetch script</text>
+<circle cx="44" cy="364" r="2.5" fill="#0969da"/>
+<text x="54" y="368" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Self-test first</text>
+<circle cx="44" cy="394" r="2.5" fill="#0969da"/>
+<text x="54" y="398" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Only new and changed</text>
+<circle cx="44" cy="424" r="2.5" fill="#0969da"/>
+<text x="54" y="428" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Checkpointed as it goes</text>
+<circle cx="44" cy="454" r="2.5" fill="#0969da"/>
+<text x="54" y="458" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Backs off on rate limits</text>
+<circle cx="44" cy="484" r="2.5" fill="#0969da"/>
+<text x="54" y="488" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Stops if a site changes</text>
+<text x="320" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#59636e" text-anchor="middle" letter-spacing="1.1">TRANSFER</text>
+<rect x="250" y="144" width="140" height="112" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="262" y="168" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">Claude Desktop</text>
+<rect x="262.0" y="178" width="100" height="20" rx="10" fill="#fff8c5" stroke="#9a6700" stroke-width="1"/>
+<text x="312" y="192" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#9a6700" text-anchor="middle">leaves your PC</text>
+<text x="262" y="220" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">Chunked through</text>
+<text x="262" y="238" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">Claude's cloud</text>
+<rect x="250" y="274" width="140" height="112" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="262" y="298" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">Local agents</text>
+<rect x="262.0" y="308" width="108" height="20" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+<text x="316" y="322" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1a7f37" text-anchor="middle">stays on your PC</text>
+<text x="262" y="350" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">DevTools MCP</text>
+<text x="262" y="368" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">or console paste</text>
+<rect x="250" y="406" width="140" height="58" rx="8" fill="#eef1f4" stroke="#d0d7de" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="262" y="429" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#59636e" text-anchor="start">or official export</text>
+<text x="262" y="448" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#818b98" text-anchor="start">Claude · ChatGPT</text>
+<path d="M228,380 C242,380 236,200 248,200" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M228,400 C242,400 236,330 248,330" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="404" y="92" width="396" height="436" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<rect x="404" y="109" width="3" height="15" rx="1.5" fill="#1a7f37"/>
+<text x="418" y="121" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#59636e" text-anchor="start" letter-spacing="1.1">YOUR COMPUTER</text>
+<text x="786" y="121" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="12" font-weight="400" fill="#818b98" text-anchor="end">claude_sync.py + nlm</text>
+<rect x="418" y="136" width="368" height="94" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<circle cx="440" cy="161" r="11" fill="#0969da"/>
+<text x="440" y="165.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="460" y="166" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">Prepare</text>
+<text x="460" y="190" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">One format for every AI, markup stripped</text>
+<text x="460" y="209" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Linter blocks dirty uploads; duplicates flagged</text>
+<rect x="418" y="244" width="368" height="94" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<circle cx="440" cy="269" r="11" fill="#9a6700"/>
+<text x="440" y="273.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="460" y="274" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">Plan and approve</text>
+<text x="460" y="298" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Ledger diff: only new and changed chats</text>
+<text x="460" y="317" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Agent proposes topics, you approve them</text>
+<rect x="418" y="352" width="368" height="94" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<circle cx="440" cy="377" r="11" fill="#0f766e"/>
+<text x="440" y="381.5" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="460" y="382" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">Upload and replace</text>
+<text x="460" y="406" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Three-chat canary, then background batch</text>
+<text x="460" y="425" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Old copy deleted only after your yes</text>
+<path d="M602,230 L602,242" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M602,338 L602,350" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="418" y="460" width="368" height="54" rx="8" fill="#eef1f4" stroke="#d0d7de" stroke-width="1"/>
+<text x="432" y="481" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#818b98" text-anchor="start" letter-spacing="1.1">LOCAL STATE</text>
+<text x="432" y="500" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="start">uploaded_ledger.json · policy.json · exports/</text>
+<path d="M390,200 L398,200 M390,330 L398,330 M390,435 L398,435 M398,183 L398,435" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<path d="M398,183 L416,183" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M786,291 L793,291 L793,80" fill="none" stroke="#8250df" stroke-width="1.6" stroke-dasharray="3 4" marker-end="url(#arrp)"/>
+<rect x="814" y="92" width="170" height="436" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<rect x="814" y="109" width="3" height="15" rx="1.5" fill="#0f766e"/>
+<text x="828" y="121" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#59636e" text-anchor="start" letter-spacing="1.1">YOUR NOTEBOOKLM</text>
+<rect x="826" y="136" width="146" height="44" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="838" y="153" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#818b98" text-anchor="start">AI｜</text>
+<text x="838" y="170" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328" text-anchor="start">Programming &amp; tech</text>
+<rect x="826" y="190" width="146" height="44" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="838" y="207" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#818b98" text-anchor="start">AI｜</text>
+<text x="838" y="224" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328" text-anchor="start">Work &amp; projects</text>
+<rect x="826" y="244" width="146" height="44" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="838" y="261" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#818b98" text-anchor="start">AI｜</text>
+<text x="838" y="278" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328" text-anchor="start">Learning &amp; research</text>
+<rect x="826" y="298" width="146" height="44" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="838" y="315" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#818b98" text-anchor="start">AI｜</text>
+<text x="838" y="332" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1f2328" text-anchor="start">Life &amp; hobbies</text>
+<text x="899" y="372" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#818b98" text-anchor="middle">your own categories</text>
+<text x="899" y="389" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#818b98" text-anchor="middle">searchable · cited</text>
+<path d="M786,410 L824,410" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="805" y="402" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">nlm</text>
+<path d="M966,404 L966,487 L788,487" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<text x="892" y="442" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="middle">ledger lost?</text>
+<text x="892" y="459" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="middle">rebuild-ledger</text>
+<line x1="24" y1="562" x2="52" y2="562" stroke="#8c959f" stroke-width="1.6"/>
+<text x="60" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">chat data</text>
+<line x1="140" y1="562" x2="168" y2="562" stroke="#8250df" stroke-width="1.6" stroke-dasharray="3 4"/>
+<text x="176" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">titles and first messages only</text>
+<line x1="368" y1="562" x2="396" y2="562" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="404" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">recovery</text>
+<text x="976" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#818b98" text-anchor="end">No sync server of its own · every delete needs your yes</text>
 </svg>
