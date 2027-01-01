@@ -104,7 +104,12 @@ class NewUser(Case):
         d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
         self.assertEqual((d["nlm_version"], d["installed_scripts"]["state"]), ("0.21.5", "missing")); self.assertIn("init", d["fix_scripts"])
         self.init(); d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
-        self.assertEqual((d["installed_scripts"]["state"], d["ledger_entries"], d["language"]), ("same", 0, "en")); self.assertNotIn("fix_scripts", d)
+        self.assertEqual((d["installed_scripts"]["state"], d["ledger_entries"], d["language"]), ("same", 0, "en")); self.assertNotIn("fix_scripts", d); self.assertNotIn("warn_nlm_outdated", d)
+        old_nlm = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS, FAKE_NLM_VERSION="0.16.9"))
+        self.assertIn("warn_nlm_outdated", old_nlm); self.assertIn("0.16.9", old_nlm["warn_nlm_outdated"]); self.assertIn("--upgrade", old_nlm["warn_nlm_outdated"])
+        if os.name != "nt":
+            os.chmod(self.root, 0o755); self.assertIn("warn_root_permissions", json.loads(self.sync("doctor")))
+            os.chmod(self.root, 0o700); self.assertNotIn("warn_root_permissions", json.loads(self.sync("doctor")))
         self.assertIn("fix_auth", json.loads(self.run_("claude_sync.py", "doctor", fail="auth")))
 
     def test_not_signed_in_never_creates_an_empty_ledger(self):
@@ -167,6 +172,26 @@ class Failures(Case):
 
     def test_deleting_needs_yes(self):
         self.init(); e, a = self.uploaded("gemini"); self.assertIn("STOP", self.sync("upload", e, a, "--delete-old", ok=False))
+
+    def test_delete_pending_deletes_only_what_the_user_saw(self):
+        self.init(); e, a = self.uploaded("gemini"); X = load(e)
+        X[0]["updated_at"] = "2026-12-30T00:00:00.000000Z"; X[0]["text"] += "\nmore0"; dump(X, e)
+        self.sync("upload", e, a)
+        self.assertEqual(len(self.notebooks()["AI｜Programming & tech"]), 5)
+        self.assertIn("STOP", self.sync("delete-pending", "--yes", ok=False))
+        self.assertEqual(len(self.notebooks()["AI｜Programming & tech"]), 5)
+        self.assertIn("PENDING COUNT 1", self.sync("pending"))
+        X[1]["updated_at"] = "2026-12-30T00:00:00.000000Z"; X[1]["text"] += "\nmore1"; dump(X, e)
+        self.sync("upload", e, a)
+        self.assertEqual(len(self.notebooks()["AI｜Programming & tech"]), 6)
+        out = self.sync("delete-pending", "--yes")
+        self.assertIn("NOT DELETED 1", out)
+        self.assertEqual(len(self.notebooks()["AI｜Programming & tech"]), 5)
+        self.assertIn("STOP", self.sync("delete-pending", "--yes", ok=False))
+        self.assertIn("PENDING COUNT 1", self.sync("pending"))
+        self.sync("delete-pending", "--yes")
+        self.assertEqual(len(self.notebooks()["AI｜Programming & tech"]), 4)
+        self.assertIn("PENDING COUNT 0", self.sync("pending"))
 
 
 class Skips(Case):
@@ -335,6 +360,9 @@ class Release(Case):
         with self.assertRaises(SystemExit): release.section("0.0.1", read(os.path.join(REPO, "CHANGELOG.md")))
         text = "## v2.0 — B\nnew\n## v1.0 — A\nold\n"; self.assertEqual((release.section("2.0", text), release.section("1.0", text)), (("v2.0 — B", "new\n"), ("v1.0 — A", "old\n")))
         with self.assertRaises(SystemExit): release.main("0.0.1")                                  # another version than the files
+        sbom = release.build_sbom(v, "0" * 64)
+        self.assertEqual((sbom["bomFormat"], sbom["specVersion"], sbom["metadata"]["component"]["version"]), ("CycloneDX", "1.5", v))
+        self.assertEqual({c["name"] for c in sbom["components"]}, {"openpyxl", "notebooklm-mcp-cli", "chrome-devtools-mcp"})
 
 
 class OldJobs(Case):
@@ -480,6 +508,7 @@ class Snippets(Case):
     def test_mcp_config(self):
         self.init(); d = json.loads(self.sync("sync-chrome", "--mcp-config")); a = d["fallback_mode_3"]["mcp_server"]["args"]
         self.assertEqual(d["mcp_server"]["args"][-1], "--browser-url=http://127.0.0.1:9222"); self.assertIn("--hold", d["each_run"][0])
+        self.assertIn("chrome-devtools-mcp@1.17.0", d["mcp_server"]["args"]); self.assertIn("chrome-devtools-mcp@1.17.0", a); self.assertNotIn("@latest", json.dumps(d))
         p = os.path.join(self.root, "sync", "policy.json"); pol = load(p); pol["sync_chrome_port"] = 9333; dump(pol, p)      # remembered for every command
         self.assertIn(":9333", self.sync("sync-chrome", "--mcp-config")); self.assertEqual(json.loads(self.sync("sync-chrome", "--status"))["port"], 9333)
         self.assertEqual(json.loads(self.sync("sync-chrome", "--status", "--port", "9444"))["port"], 9444)
@@ -488,6 +517,7 @@ class Snippets(Case):
 
 class Package(unittest.TestCase):
     def test_versions_agree(self):
+        self.assertTrue(os.path.exists(os.path.join(REPO, "SECURITY.md")))
         v = re.search(r'^SKILL_VERSION = "([^"]+)"', read(os.path.join(SCRIPTS, "claude_sync.py")), re.M).group(1)
         self.assertEqual(v, load(os.path.join(REPO, ".claude-plugin", "plugin.json"))["version"])
         for f in ("SKILL.md", "SKILL-TW.md"):

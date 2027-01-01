@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.3.3"
+  version: "4.3.4"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.3.3，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.3.4，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -62,8 +62,8 @@ metadata:
 | a | 能在使用者電腦執行指令 | 照「第一步」判斷 | 不能 → 停，跟使用者說明 |
 | b | Python ≥ 3.10 | 依序試 `python3 --version`、`python --version`、`py -3 --version`，第一個 ≥ 3.10 的就用。**這是唯一需要猜指令的地方**：之後一律用 `doctor` 回報的 `python_cmd` | 問過後裝：Windows `winget install -e --id Python.Python.3.12`；macOS `brew install python@3.12`；Linux `sudo apt-get install -y python3`（推論，未實測） |
 | c | 資料夾與程式 | 先用 **skill 資料夾裡的那一份**跑一次：`python <skill 路徑>/scripts/claude_sync.py doctor`。`installed_scripts` 會把 `<root>/sync` 的每支程式（含瀏覽器腳本）跟 skill 比對 | `missing`／`outdated` → 跑 `fix_scripts` 給的指令（`init`，不動清單和 policy.json）。`newer` → 舊的是這個 skill 資料夾：繼續用已安裝的程式，請使用者更新 skill，不要用 `init --force` |
-| d | 總檢查 | `python claude_sync.py doctor` → JSON：作業系統、`python_cmd`、套件管理工具、版本、nlm（以及能不能啟動）、登入、筆記本數、資料位置、清單筆數、筆記本開頭、背景工作 | 照 `fix_*` 欄位處理。`bg_died` 有東西 → 上次背景工作被中斷（睡眠、重開機、App 關掉），重跑同一行就會續傳 |
-| e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null，或 `nlm_starts` 是 false | `nlm` 是 null → 問過後照 doctor 的 `fix_nlm` 裝。如果 `appdata_redirected` 有值（Windows、Claude 桌面版），不要自己裝：`fix_nlm` 會說請使用者在一般的 PowerShell 視窗執行那行指令（見 `platform-claude-TW.md`）。一定要 `--python 3.12`（實測：預設挑到 3.10 會裝失敗）。`nlm_starts` 是 false → 有裝但在這裡跑不起來：把 `nlm_error`／`nlm_cause` 給使用者看，照 `fix_nlm` 處理；不要為此用 `--force` 重裝，也不要更新登入（實測：Windows 上通常是透過 Claude 桌面版裝的，見 `platform-claude-TW.md`） |
+| d | 總檢查 | `python claude_sync.py doctor` → JSON：作業系統、`python_cmd`、套件管理工具、版本、nlm（以及能不能啟動）、登入、筆記本數、資料位置、資料夾權限、清單筆數、筆記本開頭、背景工作 | 照 `fix_*` 欄位處理。若在共用電腦上出現 `warn_root_permissions`，提醒使用者收緊資料夾權限。`bg_died` 有東西 → 上次背景工作被中斷（睡眠、重開機、App 關掉），重跑同一行就會續傳 |
+| e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null、`nlm_starts` 是 false，或出現 `warn_nlm_outdated` | `nlm` 是 null → 問過後照 doctor 的 `fix_nlm` 裝。如果 `appdata_redirected` 有值（Windows、Claude 桌面版），不要自己裝：`fix_nlm` 會說請使用者在一般的 PowerShell 視窗執行那行指令（見 `platform-claude-TW.md`）。一定要 `--python 3.12`（實測：預設挑到 3.10 會裝失敗）。`nlm_starts` 是 false → 有裝但在這裡跑不起來：把 `nlm_error`／`nlm_cause` 給使用者看，照 `fix_nlm` 處理；不要為此用 `--force` 重裝，也不要更新登入（實測：Windows 上通常是透過 Claude 桌面版裝的，見 `platform-claude-TW.md`）。出現 `warn_nlm_outdated` → `nlm` 版本低於 0.21.5：提醒使用者，問過後照 `warn_nlm_outdated` 的指令升級 |
 | f | NotebookLM 登入 | doctor 的 `nlm_auth_ok` | false → 先跑 `python claude_sync.py nlm auth refresh`（用已存的 Google 登入自動更新，實測可用）。再 `python claude_sync.py nlm login --check`。還失敗才 `python claude_sync.py bg nlm login`，請使用者自己在跳出來的瀏覽器登入。cookie 約 2–4 週過期 |
 | g | 上傳清單 | doctor 的 `root`、`ledger_entries` | `root` 是 null：以前同步過（doctor 的 `sync_notebooks` 有東西）→ `python claude_sync.py bg rebuild-ledger --root <root_proposed>`（幾十本筆記本約 40 分鐘）；完全沒有 → `init --root <root_proposed> --lang <en 或 zh-TW>`（使用者的語言，決定分類、確認表和來源標籤；其他語言用 `en`），它只在 NotebookLM 確定沒有同步筆記本時才建空清單（鐵則 6）。使用者的同步筆記本用了自己的開頭時，先把開頭加進 `policy.json` 的 `owned_notebook_prefixes` 再重建。`rebuild-ledger` 停在 UNREADABLE 時什麼都沒存：晚點再跑一次；使用者看過清單後，才可以加 `--allow-unreadable`。以前刪掉的重複對話，會從舊清單或最新的備份帶過來；如果它警告找不到，下次上傳前先跑 `dupes` |
 | h | 來源網站登入 | 腳本的自我檢查第 1 項會驗 | 沒過 → 請使用者在那個瀏覽器登入 |
@@ -97,7 +97,7 @@ metadata:
    - `upload` 沒過 lint 會停；只有使用者看過被列出的幾篇並同意，才加 `--skip-lint`。
    - 實測約 15–18 秒一份。超過 30 分鐘的，用平台的排程功能排一個回來驗收的時間（沒有就請使用者之後回來問），並提醒使用者：電腦要開著、agent App 要開著。
    - 轉換器改好後要把已傳的換新：`--reupload`（見 `quality-checks.md`）。
-7. **刪舊版**：`python claude_sync.py pending`（或不加 `--yes` 的 `delete-pending`，會列出要刪的）→ 問使用者 → 同意後 `delete-pending --yes`。
+7. **刪舊版**：`python claude_sync.py pending`（或不加 `--yes` 的 `delete-pending`，會列出要刪的）→ 問使用者 → 同意後 `delete-pending --yes`。`delete-pending --yes` **只會刪掉**前一次 `pending` 或不加 `--yes` 的 `delete-pending` 列給使用者看過的那幾份（之後才新增的待刪來源會保留，不會順手刪掉）。
    - **刪來源一律一份一份刪**（實測：一次給多個 ID、而且分在不同筆記本時，整批失敗）。程式已經這樣做；自己手動下 `nlm source delete` 時也一次只給一個 ID。
    - 刪完用 `nlm source list <筆記本> --json` 確認：要刪的不見了，正式版還在。
 8. **驗收回報**：
@@ -118,7 +118,7 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.13.2 | 核心（所有來源共用）：doctor、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `claude_sync.py` | 2.14.0 | 核心（所有來源共用）：doctor（含 `warn_nlm_outdated` 與 `warn_root_permissions`）、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出鎖定 `chrome-devtools-mcp@1.17.0` 的 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending（只刪使用者看過的那份清單）、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
 | `chatgpt_sync.py` | 1.5 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
 | `gemini_sync.py` | 1.5 | Gemini 瀏覽器資料 → 標準格式 |
 | `export_snippet.js` | 2.5 | 在 claude.ai 執行，抓 Claude 對話 |

@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.3.3-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.4-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -61,7 +61,7 @@
 | Agent | Claude | ChatGPT | Gemini | 說明 |
 | :--- | :---: | :---: | :---: | :--- |
 | **Claude 桌面版**（Windows） | ✅ | ✅ | ✅ | Windows 請在一般終端機安裝 `nlm`（Claude 桌面版是 MSIX 應用程式） |
-| **Google Antigravity**（Windows） | ✅ | 🟡 | ✅ | 日常使用中。會自己開、自己關同步專用的 Chrome；上傳在前景執行。ChatGPT 上傳過新對話，還沒遇到要換新版的 |
+| **Google Antigravity**（Windows） | ✅ | ✅ | ✅ | 日常使用中。會自己開、自己關同步專用的 Chrome；上傳在前景執行。ChatGPT 已實測用 v4.3.3 腳本抓取與上傳新對話，換新版共用 Claude 與 Gemini 實測過的同一段程式 |
 | **Claude Code** | ⚪ | ⚪ | ⚪ | 流程和其他本機 agent 相同 |
 | **ChatGPT 桌面版（Work，本機模式）** | ⚪ | ⚪ | ⚪ | 只支援本機模式 |
 | **Codex CLI · Cursor · Gemini CLI** | ⚪ | ⚪ | ⚪ | 任何讀得懂 Agent Skills 格式的工具 |
@@ -120,7 +120,7 @@
 | 上傳 | 每篇核准過的對話全文 | 你自己的 Google NotebookLM |
 | 帳本、匯出檔、設定 | 不送 | 你的電腦 |
 
-不想放進 NotebookLM 的對話，可以在確認表標成*略過*；但那時 AI 已經看過它的標題和第一句話。略過的對話會記住，除非你又繼續聊，否則之後不會再抓。使用 Claude 桌面版時，抓取這一步改用本機 agent，原始匯出檔就不會經過 Claude 的雲端。
+不想放進 NotebookLM 的對話，可以在確認表標成*略過*；但那時 AI 已經看過它的標題和第一句話。略過的對話會記住，除非你又繼續聊，否則之後不會再抓。使用 Claude 桌面版時，抓取這一步改用本機 agent，原始匯出檔就不會經過 Claude 的雲端。回報安全漏洞，或驗證發布檔的來源證明與 SBOM，請見 [`SECURITY.md`](SECURITY.md)。
 
 ## 限制
 
@@ -128,6 +128,7 @@
 - 抓取用的是各網站的內部網頁 API，網站改版就可能失效；自我檢查會在上傳之前發現。遇到時歡迎[回報](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose)：跟 AI 說「給我可以貼到 Issue 的報告」，裡面不會有對話標題、內容或編號。
 - NotebookLM 每個帳號大約能有 100 本筆記本。到 95 本時會提醒你，並停止新增。
 - 一次只在一台電腦上同步。要換電腦，就複製整個資料夾，或執行 `rebuild-ledger`。
+- **服務條款提醒：** 抓取是透過各網站的網頁介面讀取你自己的對話，上傳則透過非官方的 `nlm` 工具。使用前請自行留意各平台的服務條款，並只用於你自己的帳號。
 
 ## 文件
 

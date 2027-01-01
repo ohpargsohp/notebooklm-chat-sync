@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write # create the tag and the release
+      id-token: write # OIDC token for build provenance attestation
+      attestations: write # publish GitHub artifact attestations
     env:
       VERSION: ${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -34,13 +36,20 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 .github/release.py "$VERSION"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/notebooklm-chat-sync.zip
+            dist/sbom.cdx.json
       - name: Create the release
         run: |
           TITLE=$(cat dist/title.txt)
           TAG=${TITLE%% *}
-          gh release create "$TAG" dist/notebooklm-chat-sync.zip --target "$GITHUB_SHA" --title "$TITLE" --notes-file dist/notes.md --latest
+          gh release create "$TAG" dist/notebooklm-chat-sync.zip dist/sbom.cdx.json --target "$GITHUB_SHA" --title "$TITLE" --notes-file dist/notes.md --latest
       - name: Download it again and compare
         run: |
           TAG=$(cut -d" " -f1 dist/title.txt)
-          gh release download "$TAG" --pattern notebooklm-chat-sync.zip --dir check
+          gh release download "$TAG" --pattern notebooklm-chat-sync.zip --pattern sbom.cdx.json --dir check
           cmp check/notebooklm-chat-sync.zip dist/notebooklm-chat-sync.zip
+          cmp check/sbom.cdx.json dist/sbom.cdx.json

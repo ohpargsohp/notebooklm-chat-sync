@@ -12,7 +12,7 @@
 |---|---|
 | Claude 桌面版（雲端＋電腦橋接） | 作者環境（Windows）三個來源都**完整流程實測** |
 | Claude Code／Claude 本機模式 | 設計上相容（未實測）；流程同 `platform-local-TW.md` |
-| Google Antigravity（Windows） | **Claude、Gemini：完整流程實測**，日常使用中（2026-12-14 到 2026-12-31，一個真實帳號）：很多天都有上傳新對話、把續聊過的換成新版、刪掉舊版；上傳紀錄最後是失敗 0、待刪 0。**ChatGPT：部分實測**（2026-12-16：抓取、分類、上傳 4 篇新對話；還沒遇到要換新版的）。抓取用過 `--autoConnect`（模式 1）、模式 3（2026-12-31），2027-01-01 起預設用模式 2 加 `--hold`。安裝用 `npx skills add … -g -a antigravity --copy` → `~/.gemini/config/skills/` 測過。**在那裡不能用的：它的終端機啟動的東西，指令一結束就會被關掉**（`bg` 背景工作、`sync-chrome`），所以上傳在前景跑，需要 Chrome 的期間讓 `--hold` 一直開著。它的內建瀏覽器不能跑自訂 JS、也沒有登入，所以抓取要用方式 A2 或 B |
+| Google Antigravity（Windows） | **Claude、ChatGPT、Gemini：完整流程實測**，日常使用中（2026-12-14 到 2027-01-01，一個真實帳號）：三個來源都有實測抓取與上傳新對話（ChatGPT 包含 2026-12-16 以及 2026-12-31／2027-01-01 用 v4.3.3 腳本上傳），很多天都有把續聊過的換成新版並刪掉舊版（ChatGPT 換新版共用 Claude 與 Gemini 實測過的同一段程式）；上傳紀錄最後是失敗 0、待刪 0。抓取用過 `--autoConnect`（模式 1）、模式 3（2026-12-31），2027-01-01 起預設用模式 2 加 `--hold`。安裝用 `npx skills add … -g -a antigravity --copy` → `~/.gemini/config/skills/` 測過。**在那裡不能用的：它的終端機啟動的東西，指令一結束就會被關掉**（`bg` 背景工作、`sync-chrome`），所以上傳在前景跑，需要 Chrome 的期間讓 `--hold` 一直開著。它的內建瀏覽器不能跑自訂 JS、也沒有登入，所以抓取要用方式 A2 或 B |
 | ChatGPT Work 本機模式 | 設計上相容（未實測）：上傳格式、Chrome plugin 能否跑頁面 JS 都要驗；保底同上 |
 | 其他支援 Agent Skills 的工具（Codex CLI、Cursor、Gemini CLI…） | 設計上相容（未實測） |
 
@@ -35,7 +35,8 @@
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
   - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
-  - **v4.3.3（2027-01-01）**：三支腳本的公開報告和自我檢查項目都沒有標題、內容或編號，用模擬網站測過，包含欄位改變、回應不是 JSON 的情況。還沒在真的網站上跑。
+  - **v4.3.4（2027-01-01）**：安全強化與發布驗證在 CI（Windows、macOS、Linux）測過：`doctor` 會在 `nlm < 0.21.5` 時顯示 `warn_nlm_outdated`、資料夾權限過寬時顯示 `warn_root_permissions`；`sync-chrome --mcp-config` 鎖定 `chrome-devtools-mcp@1.17.0`；`delete-pending --yes` 只會刪掉前一次 `pending` 或不加 `--yes` 的 `delete-pending` 列出過的來源；`.github/release.py` 產生 CycloneDX 1.5 SBOM（`sbom.cdx.json`）並搭配 GitHub Build Provenance Attestation。也在真實 Windows 電腦上以 `nlm 0.21.5` 與 v4.3.3 ChatGPT 腳本驗證過。
+  - **v4.3.3（2027-01-01）**：三支腳本的公開報告和自我檢查項目都沒有標題、內容或編號，用模擬網站測過，包含欄位改變、回應不是 JSON 的情況。ChatGPT v4.3.3 瀏覽器腳本也在真實網站跑過。
   - **v4.3.2（2027-01-01）**：功能沒有改變。三支瀏覽器腳本只是把長行展開，用語法分析比對過，跟原本是同一個程式。`claude_sync.py` 的 `main()` 裡比較長的幾段搬成獨立函式，其他函式都沒動，只有 `make_snippet` 多了一道檢查：要填入的那一行找不到時會停下來。
   - **v4.3.1（2027-01-01）**：`sync-chrome --hold` 用假的 Chrome 測過（從別的指令停止、時間到、指令被結束、設定檔已經被開著），也在 Windows 用真的 Chrome 測過：指令還在時一直開著，`--stop` 2.6 秒正常關閉。同一台電腦上從 Antigravity 執行也成功：Chrome 自己打開、抓到 Claude 對話、把一篇續聊的對話換成新版、Chrome 自己關掉。
   - **v4.3.0（2026-12-31）**：Gemini 網頁元件的清理，用 1,159 篇真實對話比對新舊版：1,031 篇完全相同，128 篇有變而且都是有標記的；沒有掉任何一行文字，畫面上看得到的 1,410 個標題和按鈕文字都在，標記一個不剩，回合數相同；lint 列出的從 63 篇降到 1 篇，ChatGPT 556 篇、Claude 322 篇都是 0（沒有誤報）。用假的 nlm 和模擬網站，在 Windows、macOS、Linux 測過：略過的對話會記住、繼續聊會重新出現、可以取消、重建清單後還在；三支瀏覽器腳本的完整抓取流程，包含 Gemini 的三種清單、翻頁、Canvas、畫面上的那個回答，ChatGPT 的分支、瘦身、專案、限流休息，以及續抓、下載和進度數字。還沒在真的網站上跑：2.4／1.5／2.7 版的瀏覽器腳本（只改了計數和 ChatGPT 的下載範圍）。

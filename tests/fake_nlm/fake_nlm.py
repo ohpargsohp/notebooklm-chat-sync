@@ -22,7 +22,9 @@ def main():
     time.sleep(float(os.environ.get("FAKE_NLM_SLOW", "0")))
     kind, value = (fail.split(":", 1) + [""])[:2]
     cmd = " ".join(a[:2])
-    if a[:1] == ["--version"]: print("nlm version 0.21.5\nYou are on the latest version.")
+    if a[:1] == ["--version"]:
+        ver = os.environ.get("FAKE_NLM_VERSION", "0.21.5")
+        print(f"nlm version {ver}\nYou are on the latest version.")
     elif a[:1] == ["login"]: die("Authentication failed") if kind == "auth" else print("ok")
     elif kind == "auth": die("Authentication failed")
     elif cmd == "notebook list": out([{"id": k, "title": v["title"], "source_count": len(v["sources"])} for k, v in db.items()])

@@ -4,7 +4,7 @@
 
 **Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.3.3-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.3.4-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -61,7 +61,7 @@ Support is reported honestly, per platform and per source:
 | Agent | Claude | ChatGPT | Gemini | Notes |
 | :--- | :---: | :---: | :---: | :--- |
 | **Claude Desktop** (Windows) | ✅ | ✅ | ✅ | Install `nlm` from a normal terminal on Windows (Claude Desktop is an MSIX app) |
-| **Google Antigravity** (Windows) | ✅ | 🟡 | ✅ | In regular use. It opens and closes a sync-only Chrome by itself; uploads run in the foreground. ChatGPT: new chats uploaded, replacing a continued chat not yet seen |
+| **Google Antigravity** (Windows) | ✅ | ✅ | ✅ | In regular use. It opens and closes a sync-only Chrome by itself; uploads run in the foreground. ChatGPT: new chats fetched and uploaded with the v4.3.3 script; replacement shares the same code verified on Claude and Gemini |
 | **Claude Code** | ⚪ | ⚪ | ⚪ | Same workflow as other local agents |
 | **ChatGPT desktop (Work, local mode)** | ⚪ | ⚪ | ⚪ | Local mode only |
 | **Codex CLI · Cursor · Gemini CLI** | ⚪ | ⚪ | ⚪ | Any tool that reads the Agent Skills format |
@@ -120,7 +120,7 @@ The skill runs **no server of its own** and sends no telemetry. The scripts are 
 | Upload | The full text of each approved chat | Your own Google NotebookLM |
 | Ledger, exports, settings | Nothing | Your computer |
 
-Chats you do not want in NotebookLM can be marked *skip* in the review sheet; by then the AI has already seen their title and first message. Skipped chats are remembered: they are not fetched again until you continue them. On Claude Desktop, running the fetch from a local agent keeps the raw export off Claude's cloud.
+Chats you do not want in NotebookLM can be marked *skip* in the review sheet; by then the AI has already seen their title and first message. Skipped chats are remembered: they are not fetched again until you continue them. On Claude Desktop, running the fetch from a local agent keeps the raw export off Claude's cloud. To report a security issue or verify release provenance and SBOM, see [`SECURITY.md`](SECURITY.md).
 
 ## Limitations
 
@@ -128,6 +128,7 @@ Chats you do not want in NotebookLM can be marked *skip* in the review sheet; by
 - Fetching uses each site's internal web API. A site redesign can break it; the self-test catches this before anything is uploaded. Please [report it](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose): ask your agent for "the report I can post in an issue". It holds no chat titles, text or IDs.
 - NotebookLM allows about 100 notebooks per account. The skill warns at 95 and stops creating new ones.
 - Run syncs from one computer at a time. To switch, copy the data folder or run `rebuild-ledger`.
+- **Terms of service:** Fetching reads your own signed-in chats through each site's web interface, and uploads use the unofficial `nlm` CLI. Check each provider's terms of service and use this only on your own accounts.
 
 ## Documentation
 

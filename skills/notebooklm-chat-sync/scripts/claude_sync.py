@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.13.2
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.14.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -38,7 +38,7 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    listed again until the user continues them
   skips | unskip <id>… | unskip --all              (2.12) list the remembered skips / forget them (the chats count as new again)
   upload <export.json> <assign.json> [--limit N] [--delete-old --yes] [--reupload id1,id2] [--skip-lint]
-  pending | delete-pending --yes                   (2.8: deleting needs --yes, after the user said yes)
+  pending | delete-pending --yes                   (2.8: deleting needs --yes, after the user said yes; 2.14: deletes only what the previous pending / dry-run listed)
   leftovers [--yes]                               (2.11) sources that failed uploads left behind, checked against NotebookLM itself;
                                                    --yes deletes the ones the previous plain `leftovers` run listed
   remove-dupes <ids.txt> [--yes]                  delete the NotebookLM sources of these conversations one by one and mark
@@ -48,8 +48,10 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
-VERSION = "2.13.2"
-SKILL_VERSION = "4.3.3"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.14.0"
+SKILL_VERSION = "4.3.4"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+MIN_NLM_VERSION = "0.21.5"
+CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
@@ -316,6 +318,28 @@ def scripts_state(src, dst):
     state = "same" if not diff else "newer" if _ver(b) > _ver(a) else "outdated"
     return {"state": state, "different": diff, "skill": a, "installed": b or "before 4.2.0"}
 
+def root_permissions_warning(path):
+    """2.14: warn if the data folder is accessible to other local accounts (holds chat exports, ledger and sync scripts)."""
+    if not path or not os.path.isdir(path): return None
+    if OS != "windows":
+        try: mode = os.stat(path).st_mode & 0o777
+        except OSError: return None
+        if mode & 0o077:
+            return f'{path} is accessible to other local accounts (mode {oct(mode)[2:]}); on a shared computer run: chmod 700 "{path}"'
+        return None
+    try: p = subprocess.run(["icacls", path], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
+    except (OSError, subprocess.TimeoutExpired): return None
+    if p.returncode != 0: return None
+    broad = []
+    for line in p.stdout.splitlines():
+        if re.search(r"\((?:DENY|N)\)", line, re.I): continue
+        m = re.search(r"(Everyone|BUILTIN\\Users|NT AUTHORITY\\Authenticated Users):", line, re.I)
+        if m and m.group(1) not in broad: broad.append(m.group(1))
+    if broad:
+        return (f"{path} is accessible to other local accounts ({', '.join(broad)}). It holds your chats and sync scripts. "
+                f'On a shared computer, restrict it to your account (for example: icacls "{path}" /inheritance:d /remove "BUILTIN\\Users" "Authenticated Users" "Everyone").')
+    return None
+
 def doctor():
     r = {"skill_version": SKILL_VERSION, "script_version": VERSION, "os": OS, "os_detail": platform.platform(), "python": sys.version.split()[0],
          "python_ok": sys.version_info >= (3, 10),
@@ -367,6 +391,13 @@ def doctor():
             r["nlm_starts"] = True
             m = re.search(r"\d+\.\d+[\w.]*", out)   # newer nlm prints "You are on the latest version." on a second line
             r["nlm_version"] = m.group(0) if m else out.strip()[:80]
+            if re.match(r"\d+\.\d+", r["nlm_version"]) and _ver(r["nlm_version"]) < _ver(MIN_NLM_VERSION):
+                up = install_hint("nlm").replace("tool install ", "tool install --upgrade ")
+                r["warn_nlm_outdated"] = (
+                    f"nlm {r['nlm_version']} is older than {MIN_NLM_VERSION}; upgrade it to get security fixes. "
+                    + (f"Because this agent runs inside {redirect}, ask the user to run this in a normal PowerShell window: " if redirect else "Ask the user first, then run: ")
+                    + up
+                )
             if msix: r["note_nlm_msix"] = ("nlm also exists in an MSIX app's private storage (nlm_msix_copies). If other agents "
                                            "on this computer report 'canonicalize' errors, see platform-claude.md. "
                                            "A copy installed from a normal PowerShell window works for every agent.")
@@ -394,6 +425,8 @@ def doctor():
                                  "skill in this agent; keep using the installed scripts and do not run init --force")
     if ROOT:
         r["ledger_entries"] = len(lj(paths(ROOT)["ledger"])["conversations"]) if os.path.exists(paths(ROOT)["ledger"]) else 0
+        perm_warn = root_permissions_warning(ROOT)
+        if perm_warn: r["warn_root_permissions"] = perm_warn
     else:
         r["root_proposed"] = default_new_root()
         r["fix_root"] = ("no ledger found on this machine. If NotebookLM already has synced notebooks: "
@@ -1033,12 +1066,12 @@ def sync_chrome():
         # 2.9.6 (mode 3): let Chrome DevTools MCP start the sync Chrome itself on the same profile. The MCP server is
         # started and kept alive by the agent app, not by its terminal, so this Chrome is not closed when a command ends
         # (the Antigravity problem behind the launcher). Nothing to start by hand on each run.
-        args = ["-y", "chrome-devtools-mcp@latest", f"--userDataDir={prof}"]
+        args = ["-y", CHROME_DEVTOOLS_MCP, f"--userDataDir={prof}"]
         # 2.10: the MCP server normally starts Chrome with a dummy key store on macOS / Linux, so cookies saved by a normally started
         # Chrome (the launcher, used for the first sign-in) would be unreadable. Use the real key store in both. Windows is not affected.
         if OS != "windows": args += ["--ignoreDefaultChromeArg=--use-mock-keychain", "--ignoreDefaultChromeArg=--password-store=basic"]
         return print(json.dumps({
-            "mcp_server": {"command": "npx", "args": ["-y", "chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"]},
+            "mcp_server": {"command": "npx", "args": ["-y", CHROME_DEVTOOLS_MCP, f"--browser-url=http://127.0.0.1:{port}"]},
             "profile": prof,
             "how": "after the user agrees, add this as the chrome-devtools MCP server in the agent (replacing --userDataDir / --autoConnect), "
                    "then reload MCP servers",
@@ -1062,7 +1095,7 @@ def sync_chrome():
     up = devtools_up(port)
     if up:
         return print(json.dumps({"running": True, "launcher": launcher, "port": port, "browser": up.get("Browser"), "profile": prof,
-                                 "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"]}, indent=1))
+                                 "mcp_args": [CHROME_DEVTOOLS_MCP, f"--browser-url=http://127.0.0.1:{port}"]}, indent=1))
     hold = "--hold" in sys.argv
     if profile_open(prof):   # it would only open one more window in that Chrome, without the port
         sys.exit("STOP: another Chrome has the sync profile open, but not on this port: probably mode 3 (the MCP server started it) or another --port. "
@@ -1089,7 +1122,7 @@ def sync_chrome():
         if up or ENDED or (hold and p.poll() is not None): break
         time.sleep(0.5)
     print(json.dumps({"running": bool(up), "pid": p.pid, "port": port, "browser": (up or {}).get("Browser"), "profile": prof,
-                      "mcp_args": ["chrome-devtools-mcp@latest", f"--browser-url=http://127.0.0.1:{port}"],
+                      "mcp_args": [CHROME_DEVTOOLS_MCP, f"--browser-url=http://127.0.0.1:{port}"],
                       "launcher": launcher, **({"hold": "this command keeps running on purpose; do not wait for it to end. Go on with other commands, "
                                  f"and run `sync-chrome --port {port} --stop` when the sync is finished"} if hold else {
                       "check_survival": "run `sync-chrome --port %d` again as a SEPARATE command: if it does not say running, "
@@ -1399,19 +1432,36 @@ def remove_dupes(path, L, idx, ledger):
     print(f"REMOVED {n}/{len(todo)} conversations")
 
 def pending(cmd, L, ledger):
-    """List the old versions waiting to be deleted; delete-pending --yes deletes them."""
+    """List the old versions waiting to be deleted; delete-pending --yes deletes only the ones the user saw."""
+    seenf = os.path.join(paths(ROOT)["scratch"], "pending_delete.json"); yes = "--yes" in sys.argv
     todo = [(e, s) for e in L["conversations"] for s in e.get("pending_delete", [])]
+    if cmd == "delete-pending" and todo and yes and not os.path.exists(seenf):
+        sys.exit("STOP: run pending (or delete-pending without --yes) first and show the user the list. Nothing was deleted.")
     for e, s in todo: print("PENDING", e["name"], "|", s["title"], s["id"])
-    if cmd == "delete-pending" and todo and "--yes" not in sys.argv:   # 2.8: never delete without the user's yes
-        print(f"DRY RUN: {len(todo)} old sources would be deleted permanently (NotebookLM has no trash). "
-              "Show the list to the user; after a clear yes run: delete-pending --yes")
-    if cmd == "delete-pending" and todo and "--yes" in sys.argv:
+    if cmd == "pending" or (cmd == "delete-pending" and not yes):
+        os.makedirs(os.path.dirname(seenf), exist_ok=True)
+        dj([s["id"] for _, s in todo], seenf)
+        if cmd == "delete-pending" and todo:   # 2.8: never delete without the user's yes
+            print(f"DRY RUN: {len(todo)} old sources would be deleted permanently (NotebookLM has no trash). "
+                  "Show the list to the user; after a clear yes run: delete-pending --yes")
+    elif cmd == "delete-pending" and todo and yes:
+        shown = set(lj(seenf)); skipped = 0
         for e in L["conversations"]:
-            if e.get("pending_delete"):
-                gone, left = delete_each(e.pop("pending_delete"))
-                if gone: e.setdefault("history", []).append({"deleted_at": now(), "deleted_old": gone})
-                if left: e["pending_delete"] = left; print("FAIL delete", e["name"], len(left))
-        save(L, ledger)
+            if not e.get("pending_delete"): continue
+            mine = [s for s in e["pending_delete"] if s["id"] in shown]
+            keep = [s for s in e["pending_delete"] if s["id"] not in shown]
+            skipped += len(keep)
+            if not mine: continue
+            gone, left = delete_each(mine)
+            if gone: e.setdefault("history", []).append({"deleted_at": now(), "deleted_old": gone})
+            rem = left + keep
+            if rem: e["pending_delete"] = rem
+            else: e.pop("pending_delete", None)
+            if left: print("FAIL delete", e["name"], len(left))
+        save(L, ledger); os.remove(seenf)
+        if skipped: print(f"NOT DELETED {skipped}: not in the list the user saw. Run pending again and ask.")
+    elif cmd == "delete-pending" and not todo and yes and os.path.exists(seenf):
+        os.remove(seenf)
     print("PENDING COUNT", len(todo))
     n = sum(len(e.get("orphan_sources", [])) for e in L["conversations"])
     if n: print(f"NOTE: failed uploads may have left {n} sources behind. Run leftovers: it checks NotebookLM and lists them.")
