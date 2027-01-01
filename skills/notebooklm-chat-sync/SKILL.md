@@ -25,6 +25,15 @@ Traditional Chinese versions of these documents are kept next to each file with 
 
 The capabilities mentioned below ("run commands on the user's computer", "run JS in a signed-in page", "ask the user", "schedule a follow-up") are mapped to each platform's actual tools in the "Capability map" of that file.
 
+## Quick flow (already set up)
+For a routine incremental sync on a machine that already has a ledger and `policy.json` (for first-time setup, errors, or site changes, follow Step 0 and the referenced docs):
+1. **Check**: `python <skill>/scripts/claude_sync.py doctor` — act on any `fix_*` / `warn_*`, then run all commands below from `<root>/sync/`.
+2. **Fetch**: `python claude_sync.py snippet <claude|chatgpt|gemini> --auto-download [--as-function]` → run in the signed-in page (see your `platform-*.md`; stop and read `references/site-changed.md` on `error: …`) → `find-download <source>`.
+3. **Prepare & plan**: `chatgpt_sync.py import` / `gemini_sync.py import` (skip for Claude) → `lint <json>` → `plan <json>` (+ `dupes` if multiple AIs are synced).
+4. **Classify & confirm**: classify NEW chats (`references/classification.md`) → `nlm notebook list --json --out nb_list.json` → `build_review_xlsx.py` → wait for user confirmation → `build_review_xlsx.py --read` → `assign <assign.json> classification.json`.
+5. **Upload**: `upload <json> <assign.json> --limit 3` → inspect all 3 with `nlm source content` → full upload (`bg upload` or foreground batches per your `platform-*.md`).
+6. **Clean up & verify**: `pending` → ask the user → `delete-pending --yes` (if anything failed earlier, also run `leftovers` → ask → `leftovers --yes`) → verify counts and report.
+
 ## Ground rules
 1. **Keep data off the system drive.** On Windows the default is `X:/Data/Claude` on the first non-system drive; with only one drive, or on macOS / Linux, it is `~/Data/Claude`. Override with the environment variable `CLAUDE_SYNC_ROOT` or `--root`. Scratch files always go in `<root>/scratch`.
 2. **Upload only what has not been uploaded**, matched by conversation ID, never by title (tested: matching two same-titled chats by title paired them the wrong way round).
@@ -112,7 +121,7 @@ Practical tips:
 
 ## Known limitations
 - Only text and the currently shown branch of each chat are synced. Images and attachments keep only their file names.
-- The scripts use each site's internal API, which can break when a site changes; the self-test catches this, and `references/sources.md` ("When the site changes") explains what to do. If the user wants to report it, give them the shareable report described there, never the `sample`.
+- The scripts use each site's internal API, which can break when a site changes; the self-test catches this, and `references/site-changed.md` explains what to do. If the user wants to report it, give them the shareable report described there, never the `sample`.
 - Do not run the sync from two computers at the same time, or the ledgers will diverge. When switching computers, copy the whole `<root>` folder or rebuild the ledger.
 - A rebuilt ledger uses 23:59:59Z on the "last updated" date in each source's header as the snapshot time, so a chat updated again later that same day may be missed (inferred; unlikely).
 - Test status (which platforms and features have been tested) is in `references/testing.md`.

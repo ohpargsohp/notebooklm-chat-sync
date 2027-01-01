@@ -23,6 +23,15 @@ metadata:
 
 下面提到的能力（「在使用者電腦執行指令」「在已登入頁面跑 JS」「問使用者」「排程」），各平台用什麼工具做，都寫在那份檔案的「能力對照」。
 
+## 快速流程（已設定好的電腦）
+在已經有帳本與 `policy.json` 的電腦跑日常增量同步時，照這 6 步（第一次設定、遇到錯誤或網站改版，照下方第 0 步與對應參考檔處理）：
+1. **檢查**：`python <skill 路徑>/scripts/claude_sync.py doctor` — 處理任何 `fix_*`／`warn_*`，之後的指令都在 `<root>/sync/` 執行。
+2. **抓取**：`python claude_sync.py snippet <claude|chatgpt|gemini> --auto-download [--as-function]` → 在已登入頁面執行（見 `platform-*.md`；遇 `error: …` 立刻停並讀 `references/site-changed-TW.md`）→ `find-download <來源>`。
+3. **轉換與規劃**：`chatgpt_sync.py import`／`gemini_sync.py import`（Claude 跳過）→ `lint <json>` → `plan <json>`（同步多來源時加跑 `dupes`）。
+4. **分類與確認**：分類 NEW 對話（`references/classification-TW.md`）→ `nlm notebook list --json --out nb_list.json` → `build_review_xlsx.py` → 等使用者確認 → `build_review_xlsx.py --read` → `assign <assign.json> classification.json`。
+5. **上傳**：先 `upload <json> <assign.json> --limit 3` → 用 `nlm source content` 抽看 3 篇 → 全量上傳（`bg upload` 或依 `platform-*.md` 分批前景跑）。
+6. **清理與驗收**：`pending` → 問使用者 → `delete-pending --yes`（若有失敗重試過，另跑 `leftovers` → 問 → `leftovers --yes`）→ 核對來源數並回報。
+
 ## 鐵則
 1. **資料不放系統碟**。Windows 預設用第一個非系統碟的 `X:/Data/Claude`；只有一個碟或 macOS／Linux 用 `~/Data/Claude`。可用環境變數 `CLAUDE_SYNC_ROOT` 或 `--root` 指定。暫存一律放 `<root>/scratch`。
 2. **只上傳沒傳過的**：以對話 ID 判斷，不用標題（實測：兩份同名對話用標題配對會配反）。
@@ -110,7 +119,7 @@ metadata:
 
 ## 已知限制
 - 只同步文字和目前顯示的分支。圖片、附件只留檔名。
-- 腳本用的是各網站自己的內部 API，網站改版可能失效；自我檢查會擋下來，處理方式見 `references/sources.md` 的「網頁改版時」。
+- 腳本用的是各網站自己的內部 API，網站改版可能失效；自我檢查會擋下來，處理方式見 `references/site-changed-TW.md`。
 - 兩台電腦不要同時跑，清單會分岔。換電腦時，複製整個 `<root>` 資料夾或重建清單。
 - 重建清單的快照時間用來源開頭「最後更新」日期的 23:59:59Z，同一天之後又更新的可能漏接（推論，機率低）。
 - 測試狀態（哪些平台、哪些功能實測過）見 `references/testing.md`。

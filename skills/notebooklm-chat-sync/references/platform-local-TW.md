@@ -24,7 +24,7 @@
      2. 打開 `<來源>_snippet_ready.js`，全選、複製。
      3. 在那個分頁按 F12 → 「Console」分頁。第一次貼程式碼時，Chrome 會要求先輸入 `allow pasting` 再按 Enter。
      4. 貼上，按 Enter。分頁不要關。
-     5. 看到 `[sync] downloaded …` 就完成了；看到 `[sync] NOT downloaded: error…`，請他把那行訊息貼給你（照 `sources.md` 的「網頁改版時」處理）。
+     5. 看到 `[sync] downloaded …` 就完成了；看到 `[sync] NOT downloaded: error…`，請他把那行訊息貼給你（讀 `references/site-changed-TW.md`）。
      - 想先確認腳本對這個帳號有效：`snippet … --selftest-only`，Console 打 `window.__gem.status`（或 `__cl`、`__gpt`），看是不是 `selftest-passed`。
 3. 等它跑完。少量增量幾分鐘就好；ChatGPT 篇數多會被限流，可能要好幾個小時（腳本會自己休息再續抓，見 `sources.md`）。
 4. `python claude_sync.py find-download <來源>`：從下載資料夾找到最新的檔，複製到 `<root>/exports/<來源>/`，比對 SHA256，告訴你下一步指令。找不到時：檔案可能還沒下載完，或瀏覽器存到別的地方，用 `--dir <資料夾>` 指給它。
@@ -64,7 +64,7 @@ Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent
 4. 同一個設定檔一次只能被一個 Chrome 打開：啟動檔開的 Chrome 和模式 3 不要同時用。
 5. 因為這個 Chrome 是程式開的，網站可能會跳出「確認你是人類」（2026-12-31 在 claude.ai 遇到，同一天稍早還可以用）。使用者可以在那裡自己點。如果一直重複跳出來，這個網站就改用模式 2（`--hold`），讓使用者在一般方式開啟的 Chrome 裡完成驗證。絕對不要改設定去隱藏「瀏覽器由程式控制」這件事。
 
-**執行（三種模式都一樣）**：在來源網站開一個分頁或選取現有分頁（`new_page`／`select_page`）→ 用 `evaluate_script`，**`sourcePath` 填 `source_path`**，並給分頁的 `pageId`（它會馬上回傳 `started …`，工作在頁面裡繼續跑）→ 每 30–60 秒用 `poll_function` 執行一次 `evaluate_script`，直到 `status` 開頭是 `done`、`paused` 或 `error`（遇到 `error` 就停，照 `sources-TW.md` 的「網頁改版時」處理）→ `find-download <來源>`。**不要打開腳本檔，也不要把內容貼進呼叫裡**：裡面列了所有已上傳的對話（作者的清單是 83 KB），只給路徑每次可以省幾萬 token。工具沒有 `sourcePath` 參數時，才把檔案內容當成函式傳進去。不要透過工具把資料傳回來：一次匯出可能超過 10 MB，所以讓腳本自己下載。如果 `find-download` 找不到檔案，問使用者那個 Chrome 把下載存在哪裡，再用 `--dir` 指定。
+**執行（三種模式都一樣）**：在來源網站開一個分頁或選取現有分頁（`new_page`／`select_page`）→ 用 `evaluate_script`，**`sourcePath` 填 `source_path`**，並給分頁的 `pageId`（它會馬上回傳 `started …`，工作在頁面裡繼續跑）→ 每 30–60 秒用 `poll_function` 執行一次 `evaluate_script`，直到 `status` 開頭是 `done`、`paused` 或 `error`（遇到 `error` 就停，讀 `references/site-changed-TW.md`）→ `find-download <來源>`。**不要打開腳本檔，也不要把內容貼進呼叫裡**：裡面列了所有已上傳的對話（作者的清單是 83 KB），只給路徑每次可以省幾萬 token。工具沒有 `sourcePath` 參數時，才把檔案內容當成函式傳進去。不要透過工具把資料傳回來：一次匯出可能超過 10 MB，所以讓腳本自己下載。如果 `find-download` 找不到檔案，問使用者那個 Chrome 把下載存在哪裡，再用 `--dir` 指定。
 
 狀態：模式 1 的連線實測到跳出允許視窗為止；`--as-function` 和 `sync-chrome` 在 Linux 用假的程式測過（2026-12-14）。模式 3 在真實帳號實測過（Windows 的 Antigravity，2026-12-31）：Chrome 用同步設定檔打開，Claude 的登入還在，抓到新對話並下載成檔案。`sourcePath` 用 Chrome DevTools MCP 1.17.0 在 Linux 測過（2026-12-31）。
 
