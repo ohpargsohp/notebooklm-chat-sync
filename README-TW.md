@@ -12,155 +12,124 @@
 
 [English](README.md) · **繁體中文**
 
-<img src="assets/demo.gif" width="860" alt="三秒示範（範例資料）：使用者請 agent 同步；Claude、ChatGPT、Gemini 只抓新的和有更新的對話；使用者核准建議的分類；對話放進 NotebookLM 的主題筆記本，新增 15 篇、取代 3 篇、失敗 0 篇">
+<img src="assets/demo.gif" width="860" alt="四幕示範（範例資料）：1. 一句話跨 Claude、ChatGPT、Gemini 自我檢查並增量抓取（略過未變動對話）；2. 清除網頁排版雜訊、lint 檢查並抓出跨 AI 重複；3. 在 review.xlsx 調整分類、標記 SKIP 並核准；4. 驗證後上傳到 NotebookLM 主題筆記本，經明確同意才刪舊版">
 
-<sub>示範用的是範例資料 · [安裝](#安裝) · [運作方式](#運作方式) · [隱私](#隱私與安全) · [詳細安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
+<sub>示範用的是範例資料 · [快速開始](#快速開始) · [運作方式](#運作方式) · [支援環境](#支援環境) · [隱私與安全](#隱私與安全) · [完整安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
 
 </div>
 
 ---
 
-你的 AI 對話散在三個 app 裡，沒有一個能跨到另外兩個去搜尋或引用。NotebookLM 做得到，但幾百篇對話用手動匯入不切實際，重匯一次又會出現重複的。
+**NotebookLM Chat Sync** 是一個 [Agent Skill](https://agentskills.io)，把跨平台 AI 對話備份交給你平常在用的桌面版 AI agent。只要說「*同步 Gemini 對話到 NotebookLM*」，它就會只抓新對話與有更新的對話、做成確認表給你核准、上傳，再安全換掉過時的舊版。
 
-**NotebookLM Chat Sync** 是一個 [Agent Skill](https://agentskills.io)，把整件事交給你平常在用的桌面版 AI agent。跟它說「*同步 Gemini 對話到 NotebookLM*」，它就會只抓有變動的對話、幫每篇建議分類、等你核准、上傳，再把過時的舊版換掉。進度記在你電腦上的帳本裡，下次會從這次停下來的地方接著做。
+## 快速開始
 
-## 特色
+**需求：** 能在你電腦執行指令的桌面版 AI agent、Python 3.10+，以及已登入 AI 網站的 Chrome 或 Edge。
 
-| 特色 | 你會得到什麼 |
+1. **安裝 skill**（Google Antigravity；其他 agent 見下方折疊區）：
+   ```bash
+   npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+   ```
+2. **跟你的 agent 說：**
+   > *同步 ChatGPT 對話到 NotebookLM*（也可以是 Claude 或 Gemini）
+
+第一次執行時，agent 會檢查環境（`doctor`）、先問你再安裝缺少的工具（[`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) 與 `openpyxl`），並和你確認筆記本擺法與分類清單（存成 `policy.json`）。
+
+<details>
+<summary><b>其他 agent、手動安裝工具與更新方式</b></summary>
+
+| Agent | 安裝方式 |
 | :--- | :--- |
-| **三個 AI，一個知識庫** | Claude、ChatGPT、Gemini（包含 Gemini Canvas）都放進主題筆記本。可以三個 AI 共用，也可以分開；分類名稱自己取，什麼語言都行。確認表和來源標籤有英文和繁體中文。 |
-| **只同步有變動的，不會重複** | 帳本用對話 ID 記住每一篇。之後只上傳新的對話；你續聊過的對話會取代舊版，不會多出第二份。 |
-| **AI 建議，你決定** | agent 會在 `review.xlsx` 幫每篇新對話建議分類。你確認或修改之前，什麼都不會上傳。 |
-| **乾淨的來源** | 清掉網頁介面的隱藏標記和看不見的引用符號，內建檢查會擋下沒清乾淨的內容，也會標出從兩個 AI 重複匯入的同一篇對話。 |
-| **出錯會明講** | 每次抓取前先自我檢查登入狀態、網址和回應欄位。網站改版時會直接停下來，不會上傳壞掉或空白的對話。 |
-| **撐得住長時間執行** | 對話邊抓邊存在瀏覽器裡，被限流會自動等待再重試，中斷了可以接著做，帳本不見了也能從 NotebookLM 重建。 |
-| **預設就安全** | NotebookLM 沒有垃圾桶，所以每次刪除都只先列出來，要你同意、指令也帶上 `--yes` 才會真的刪。新版上傳並確認成功後，才會移除舊版。 |
+| **Claude 桌面版** | 到[最新發布頁](https://github.com/ohpargsohp/notebooklm-chat-sync/releases/latest)下載 `notebooklm-chat-sync.zip`，在 Skills 設定上傳 |
+| **Claude Code** | 把 [`skills/notebooklm-chat-sync`](skills/notebooklm-chat-sync) 複製到 `~/.claude/skills/notebooklm-chat-sync/` |
+| **ChatGPT 桌面版（Work 本機）** | Skills → Create → Upload，接著使用本機模式 |
+| **Codex · Cursor · Gemini CLI** | `npx skills add ohpargsohp/notebooklm-chat-sync`，再選擇你的 agent |
+
+手動安裝工具（如果你想自己裝）：
+- `nlm`：`uv tool install --python 3.12 notebooklm-mcp-cli`，接著 `nlm login` *（Windows + Claude 桌面版請在一般 PowerShell 執行，才能讓所有 agent 共用 `nlm`）*
+- `openpyxl`：`python -m pip install --user openpyxl`
+
+**更新：** 用同樣方式再裝一次 skill，再跟 agent 說「*檢查同步程式是不是最新的*」，帳本與設定都會保留。完整步驟見 [`INSTALL-TW.md`](skills/notebooklm-chat-sync/INSTALL-TW.md)。
+
+</details>
+
+## 核心特色
+
+| 特色 | 為什麼實用 |
+| :--- | :--- |
+| **三個 AI，一個知識庫** | 整合 Claude、ChatGPT、Gemini（含 Canvas），可共用或分開主題筆記本，支援英文與繁體中文標籤。 |
+| **增量同步、斷點續傳** | 本機帳本用對話 ID 追蹤，略過未變動對話、瀏覽器端邊抓邊存 IndexedDB、遇限流自動休息，帳本遺失可從 NotebookLM 重建。 |
+| **乾淨去雜訊、跨 AI 去重** | 自動清除隱藏網頁標記與引用符號，內建 lint 擋下髒資料，並抓出從其他 AI 重複匯入的對話。 |
+| **上傳前由你決定** | AI 在 `review.xlsx` 建議分類；你可自由改分類或標成 `SKIP`（會記住，之後不再重抓）。 |
+| **預設就安全** | 抓取前先自我檢查，網站改版立刻停住；先試傳 3 篇抽查、核對來源數，刪除舊版必須明確 `--yes`。 |
 
 ## 運作方式
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
-  <img src="assets/architecture.svg" width="960" alt="架構圖。在你的瀏覽器、你自己的登入狀態下，會先自我檢查的抓取腳本只讀 claude.ai、chatgpt.com、gemini.google.com 上新的和有更新的對話。資料到你電腦有三條路：Claude 桌面版分段經過 Claude 的雲端、本機 agent 直接下載，或使用官方匯出的 zip。在你的電腦上，claude_sync.py 整理對話、和帳本比對、由 agent 建議分類並等你核准，再透過 nlm 上傳到 Google NotebookLM 的主題筆記本，經你同意後才換掉舊版。agent 背後的 AI 服務只看得到標題和第一句話，以及三篇抽查的內容。帳本不見時可以從 NotebookLM 重建。">
+  <img src="assets/architecture.svg" width="960" alt="架構圖：在你自己的登入瀏覽器增量抓取，於本機轉換清理並比對帳本，經 review.xlsx 核准後透過 nlm 安全上傳至 Google NotebookLM。">
 </picture>
 
-1. **抓取**：瀏覽器腳本在各個對話網站、用你自己的登入狀態執行，先自我檢查，再只抓新的和有更新的對話。Claude 和 ChatGPT 也可以改用官方匯出的資料。
-2. **整理、規劃、核准**：`claude_sync.py` 把每個來源轉成同一種格式，清理並檢查，跟帳本比對，再產生一份建議分類的確認表給你核准。
-3. **上傳並換新版**：先傳三篇確認沒問題，其餘的再接著上傳。傳完會核對來源數量，舊版要你明確同意才會刪除。
+1. **抓取**：自我檢查瀏覽器腳本在你自己的登入狀態下只抓新增與變動對話（Claude／ChatGPT 也支援官方匯出 zip）。
+2. **清理、規劃、審核**：`claude_sync.py` 統一格式、清除網頁標記、比對帳本，產出 `review.xlsx` 等你確認。
+3. **上傳並換新版**：先傳 3 篇抽查再全量上傳，核對來源數，且只在你確認過清單後才刪除對應舊版。
 
-這個 skill 會配合 agent 的執行方式：**Claude 桌面版**透過雲端和電腦之間的橋接；**本機 agent**（Antigravity、Claude Code、Codex 等）直接下載到硬碟。詳細說明：[`platform-claude-TW.md`](skills/notebooklm-chat-sync/references/platform-claude-TW.md) · [`platform-local-TW.md`](skills/notebooklm-chat-sync/references/platform-local-TW.md)。
+會自動配合 **Claude 桌面版**（[`platform-claude-TW.md`](skills/notebooklm-chat-sync/references/platform-claude-TW.md)）與**本機 agent**（[`platform-local-TW.md`](skills/notebooklm-chat-sync/references/platform-local-TW.md)）運作。
 
-## 支援的環境
+## 支援環境
 
-需要一個**能在你電腦上執行指令的桌面版 AI agent**，因為上傳工具（`nlm`）和你的 Google 登入都在你的電腦上。網頁版聊天和只在雲端執行的 agent 不能用。
+需要**能在你電腦執行指令的桌面版 agent**（網頁版與純雲端 agent 無法執行 `nlm`）。
 
-支援程度按平台和來源分開標，照實寫：
-✅ **完整流程實測**：在真實帳號上跑過抓取 → 分類 → 上傳 → 換新版 ·
-🟡 **部分實測** ·
-⚪ **設計上相容，還沒測過**
+✅ **真實帳號完整實測** · 🟡 **部分實測** · ⚪ **設計上相容（未實測）**
 
 | Agent | Claude | ChatGPT | Gemini | 說明 |
 | :--- | :---: | :---: | :---: | :--- |
-| **Claude 桌面版**（Windows） | ✅ | ✅ | ✅ | Windows 請在一般終端機安裝 `nlm`（Claude 桌面版是 MSIX 應用程式） |
-| **Google Antigravity**（Windows） | ✅ | ✅ | ✅ | 日常使用中。會自己開、自己關同步專用的 Chrome；上傳在前景執行。ChatGPT 已實測用 v4.3.3 腳本抓取與上傳新對話，換新版共用 Claude 與 Gemini 實測過的同一段程式 |
-| **Claude Code** | ⚪ | ⚪ | ⚪ | 流程和其他本機 agent 相同 |
-| **ChatGPT 桌面版（Work，本機模式）** | ⚪ | ⚪ | ⚪ | 只支援本機模式 |
-| **Codex CLI · Cursor · Gemini CLI** | ⚪ | ⚪ | ⚪ | 任何讀得懂 Agent Skills 格式的工具 |
+| **Claude 桌面版**（Windows） | ✅ | ✅ | ✅ | Windows 請在一般 PowerShell 安裝 `nlm`（MSIX 封裝） |
+| **Google Antigravity**（Windows） | ✅ | ✅ | ✅ | 日常使用中；自動開關同步專用 Chrome（`--hold`），上傳於前景執行 |
+| **其他本機 Agent Skills 工具** | ⚪ | ⚪ | ⚪ | Claude Code · ChatGPT Work（本機）· Codex CLI · Cursor · Gemini CLI |
 
-目前真實帳號的使用都在 **Windows** 上。每次修改後，程式也會在 **Windows、macOS、Linux** 自動測試（用模擬的 NotebookLM）；macOS 和 Linux 還沒有人回報用真實帳號完整跑過。日期和細節見 [`testing-TW.md`](skills/notebooklm-chat-sync/references/testing-TW.md)。
-
-## 安裝
-
-**你需要** Python 3.10 以上，以及已經登入對話網站的 Chrome 或 Edge。其他工具由 agent 檢查，缺了會先問你再裝：
-
-| 工具 | 用途 | 自己安裝 |
-| :--- | :--- | :--- |
-| [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli)（`nlm`） | 上傳到 NotebookLM | `uv tool install --python 3.12 notebooklm-mcp-cli`，再用 `nlm login` 登入你的 Google 帳號 |
-| `openpyxl` | 分類確認表 | `python -m pip install --user openpyxl` |
-
-接著把 skill 加到你的 agent：
-
-| Agent | 做法 |
-| :--- | :--- |
-| **Google Antigravity** | `npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` |
-| **其他支援 Agent Skills 的工具** | `npx skills add ohpargsohp/notebooklm-chat-sync`，再選你的 agent |
-| **Claude 桌面版** | 到[發布頁](https://github.com/ohpargsohp/notebooklm-chat-sync/releases/latest)下載 `notebooklm-chat-sync.zip`，在 Claude 的 Skills 設定上傳 |
-| **Claude Code** | 把 [`skills/notebooklm-chat-sync`](skills/notebooklm-chat-sync) 資料夾複製到 `~/.claude/skills/notebooklm-chat-sync/` |
-| **ChatGPT 桌面版（Work）** | Skills → Create → Upload，再使用 Work 的本機模式 |
-
-想確認有沒有裝好，就問 agent「*列出你可以用的 skill*」。完整步驟見 [`INSTALL-TW.md`](skills/notebooklm-chat-sync/INSTALL-TW.md)。
-
-**更新**：用同樣的方法再裝一次，然後跟 agent 說「*檢查同步程式是不是最新的*」。帳本和設定都會保留。
-
-> **Windows + Claude 桌面版：** 請自己在一般的 PowerShell 視窗執行 `uv tool install` 那行指令。Claude 桌面版裝在 `AppData` 裡的東西只有 Claude 看得到；從一般終端機安裝，電腦上的每個 agent 都能用 `nlm`。
-
-## 使用方式
-
-跟你的 agent 說：
-
-> *同步 ChatGPT 對話到 NotebookLM*（也可以是 Claude 或 Gemini）
-
-第一次執行時，它會檢查環境（`doctor`）、問你不同 AI 的對話要不要放在同一批筆記本，再跟你討論分類清單（存在 `policy.json`）。之後每次執行都會：
-
-1. 在你的瀏覽器抓新的和有更新的對話，
-2. 用 `review.xlsx` 給你看建議的分類，
-3. 你核准後才上傳，先傳三篇，再傳其餘的，
-4. 移除過時的舊版之前先問你，
-5. 回報新增、取代、失敗各幾篇。
+目前真實帳號使用皆在 **Windows**；每次修改都會在 **Windows、macOS、Linux** 自動測試。完整紀錄見 [`testing-TW.md`](skills/notebooklm-chat-sync/references/testing-TW.md)。
 
 ## 隱私與安全
 
-這個 skill **沒有自己的伺服器**，也不會回傳使用資料。程式都是看得懂的純文字。不過對話內容確實會到達某些雲端服務，完整清單如下：
+**沒有自己的同步伺服器**，也不回傳任何遙測資料，所有程式皆為可讀純文字。資料流向完全透明：
 
-| 步驟 | 哪些資料會離開你的電腦 | 送到哪裡 |
+| 步驟 | 哪些資料離開你的電腦 | 目的地 |
 | :--- | :--- | :--- |
-| 抓取 | 讀取你自己對話的請求 | 對話網站本身 |
-| 匯出檔 → 電腦 | **Claude 桌面版：** 整份匯出檔，分段傳送 · **本機 agent：** 不送 | Claude 的雲端工作區 · 留在本機 |
-| 分類 | 標題和你的第一句話（標題看不出內容時，加上前兩回合） | agent 背後的 AI 服務 |
-| 上傳檢查 | 三篇已上傳對話的內文；確認表和報告裡的標題 | agent 背後的 AI 服務 |
-| 上傳 | 每篇核准過的對話全文 | 你自己的 Google NotebookLM |
-| 帳本、匯出檔、設定 | 不送 | 你的電腦 |
+| 抓取 | 讀取你自己對話的請求 | 該對話網站本身 |
+| 匯出檔 → 硬碟 | **Claude 桌面版：** 整份分段傳送 · **本機 agent：** 不離開 | Claude 雲端工作區 · 留在本機 |
+| 分類 | 對話標題與你的第一句話（標題不明確時加前兩回合） | agent 背後的 AI 服務 |
+| 抽查驗證 | 3 篇已上傳對話內文；確認表與報告中的標題 | agent 背後的 AI 服務 |
+| 上傳 | 每篇你核准的對話全文 | 你自己的 Google NotebookLM |
+| 帳本與設定 | 無 | 你的電腦 |
 
-不想放進 NotebookLM 的對話，可以在確認表標成*略過*；但那時 AI 已經看過它的標題和第一句話。略過的對話會記住，除非你又繼續聊，否則之後不會再抓。使用 Claude 桌面版時，抓取這一步改用本機 agent，原始匯出檔就不會經過 Claude 的雲端。回報安全漏洞，或驗證發布檔的來源證明與 SBOM，請見 [`SECURITY.md`](SECURITY.md)。
+敏感對話可在 `review.xlsx` 標成 `SKIP`（或改由本機 agent 抓取，讓原始匯出檔不經過 Claude 雲端）。回報漏洞或驗證發布檔來源證明與 SBOM，請見 [`SECURITY.md`](SECURITY.md)。
 
 ## 限制
 
-- 只同步文字，以及每篇對話目前顯示的那個分支。圖片和附件只保留檔名。
-- 抓取用的是各網站的內部網頁 API，網站改版就可能失效；自我檢查會在上傳之前發現。遇到時歡迎[回報](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose)：跟 AI 說「給我可以貼到 Issue 的報告」，裡面不會有對話標題、內容或編號。
-- NotebookLM 每個帳號大約能有 100 本筆記本。到 95 本時會提醒你，並停止新增。
-- 一次只在一台電腦上同步。要換電腦，就複製整個資料夾，或執行 `rebuild-ledger`。
+- 只同步文字與目前顯示的分支；圖片與附件只保留檔名。
+- 抓取使用各網站內部網頁 API，改版時自我檢查會在上傳前攔截；遇問題歡迎附上無個資報告至 [Issues 回報](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose)。
+- NotebookLM 單一帳號約上限 100 本筆記本，達 95 本時會警告並停止新增。
+- 一次僅在一台電腦同步；換機請複製整個 `<root>` 資料夾或執行 `rebuild-ledger`。
 - **服務條款提醒：** 抓取是透過各網站的網頁介面讀取你自己的對話，上傳則透過非官方的 `nlm` 工具。使用前請自行留意各平台的服務條款，並只用於你自己的帳號。
 
-## 文件
+## 文件與開發
 
-| 文件 | 給誰看、講什麼 |
-| :--- | :--- |
-| [`SKILL-TW.md`](skills/notebooklm-chat-sync/SKILL-TW.md) | 完整流程和基本規則（agent 實際讀的是英文版 [`SKILL.md`](skills/notebooklm-chat-sync/SKILL.md)） |
-| [`INSTALL-TW.md`](skills/notebooklm-chat-sync/INSTALL-TW.md) | 給人看的安裝和第一次使用說明 |
-| [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md) | 每個網站怎麼讀、改版時怎麼辦 |
-| [`classification-TW.md`](skills/notebooklm-chat-sync/references/classification-TW.md) | 分類、筆記本名稱、確認規則 |
-| [`quality-checks-TW.md`](skills/notebooklm-chat-sync/references/quality-checks-TW.md) | 讓來源保持乾淨的檢查 |
-| [`testing-TW.md`](skills/notebooklm-chat-sync/references/testing-TW.md) | 測過什麼、在哪裡測、什麼時候測 |
-| [`adding-a-source-TW.md`](skills/notebooklm-chat-sync/references/adding-a-source-TW.md) | 怎麼加入別的 AI（例如 Perplexity） |
+[`SKILL-TW.md`](skills/notebooklm-chat-sync/SKILL-TW.md) · [`INSTALL-TW.md`](skills/notebooklm-chat-sync/INSTALL-TW.md) · [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md) · [`classification-TW.md`](skills/notebooklm-chat-sync/references/classification-TW.md) · [`quality-checks-TW.md`](skills/notebooklm-chat-sync/references/quality-checks-TW.md) · [`testing-TW.md`](skills/notebooklm-chat-sync/references/testing-TW.md) · [`adding-a-source-TW.md`](skills/notebooklm-chat-sync/references/adding-a-source-TW.md)
 
 <details>
-<summary><b>專案結構與開發</b></summary>
+<summary><b>專案結構、測試與視覺資源</b></summary>
 
 ```text
 skills/notebooklm-chat-sync/
-├── SKILL.md, INSTALL.md          給 agent 的指示、給人的安裝指南（都有 -TW 中文版）
-├── references/                   平台說明、來源筆記、檢查、測試狀態
-└── scripts/
-    ├── claude_sync.py            核心：環境檢查、規劃、分類、上傳、帳本、背景工作
-    ├── chatgpt_sync.py           ChatGPT 匯出檔／瀏覽器資料 → 標準格式
-    ├── gemini_sync.py            Gemini 瀏覽器資料 → 標準格式
-    ├── *_snippet.js              各網站的瀏覽器腳本，會先自我檢查
-    ├── collect_chunks.py         組回分段傳送的資料（Claude 桌面版）
-    └── build_review_xlsx.py      分類確認表
-assets/                           README 的圖；原始檔在 assets/src/
-tests/                            自動測試；tests/fake_nlm 代替 NotebookLM
+├── SKILL.md, INSTALL.md          agent 流程與人類安裝指南（皆含 -TW 中文版）
+├── references/                   平台說明、來源筆記、品質檢查、測試紀錄
+└── scripts/                      claude_sync.py、ChatGPT／Gemini 轉換器、*_snippet.js、xlsx 工具
+assets/                           README demo.gif 與架構 SVG（產生腳本在 assets/src/）
+tests/                            跨平台自動測試套件（含 tests/fake_nlm）
 ```
 
-執行測試（不需要帳號，資料不會離開你的電腦）：
+本機執行測試（不需要真實帳號）：
 
 ```bash
 python -m pip install ./tests/fake_nlm openpyxl
@@ -168,11 +137,11 @@ python -m unittest discover -s tests
 node --test tests/snippets.test.js
 ```
 
-README 的圖是用程式和範例資料產生的，修改後可以重畫：
+用範例資料重畫圖片與示範動畫：
 
 ```bash
 python assets/src/architecture.py   # architecture.svg + architecture-dark.svg
-python assets/src/render_demo.py    # demo.gif（需要 Playwright 和 ffmpeg）
+python assets/src/render_demo.py    # demo.gif（需要 Playwright 與 Pillow；若有 ffmpeg 會優先使用）
 ```
 
 </details>
@@ -181,4 +150,4 @@ python assets/src/render_demo.py    # demo.gif（需要 Playwright 和 ffmpeg）
 
 - 透過 [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) 上傳到 NotebookLM。
 - 作者 Gregory，以 [MIT 授權](LICENSE)釋出。
-- 和 Anthropic、OpenAI、Google 沒有關係，也沒有得到它們的認可。Claude、ChatGPT、Gemini、NotebookLM 是各自擁有者的商標。
+- 與 Anthropic、OpenAI、Google 無關，亦未獲其背書。Claude、ChatGPT、Gemini、NotebookLM 為各自擁有者之商標。
