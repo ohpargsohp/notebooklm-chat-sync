@@ -141,7 +141,8 @@ node --test tests/snippets.test.js
 
 ```bash
 python assets/src/architecture.py   # architecture.svg + architecture-dark.svg
-python assets/src/render_demo.py    # demo.gif（需要 Playwright 與 Pillow；若有 ffmpeg 會優先使用）
+python assets/src/render_demo.py --mp4   # demo.gif + 1080p demo.mp4（Playwright + Pillow／ffmpeg）
+python assets/src/social_preview.py      # 1280x640 social-preview.png
 ```
 
 </details>

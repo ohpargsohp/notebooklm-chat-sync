@@ -141,7 +141,8 @@ Regenerate visuals from sample data:
 
 ```bash
 python assets/src/architecture.py   # architecture.svg + architecture-dark.svg
-python assets/src/render_demo.py    # demo.gif (needs Playwright and Pillow; uses ffmpeg if present)
+python assets/src/render_demo.py --mp4   # demo.gif + 1080p demo.mp4 (Playwright + Pillow / ffmpeg)
+python assets/src/social_preview.py      # 1280x640 social-preview.png
 ```
 
 </details>
