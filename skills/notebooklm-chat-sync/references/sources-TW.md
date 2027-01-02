@@ -63,3 +63,12 @@
 
 #### 網頁改版時（自我檢查沒過）
 任何來源停在 `status: "error: …"`（自我檢查失敗、失敗超過 1/5 篇或 Canvas 抓不到）時，立刻停止並讀 `references/site-changed-TW.md`，裡面有 Gemini 11 項檢查對照表、11 步重新探勘 SOP，以及無個資回報報告（`__clReport()`、`__gptReport()`、`__gemReport()`）的做法。
+
+### Antigravity（本機對話紀錄＋多機 Private Git Repo）
+- 不需要開瀏覽器抓取：Antigravity 本機就把對話存在 `~/.gemini/antigravity/brain/<uuid>/.system_generated/logs/transcript.jsonl`，標題與中繼資料在 `conversation_summaries.db`（以唯讀模式開啟，並透過 `parent_conversation_id == ""` 與 `nesting_depth == 0` 自動過濾掉子代理對話）。
+- 清單 ID 是 `agy-<uuid>`，來源標題開頭「【Antigravity】」，連結為 `antigravity://conversation/<uuid>`（`rebuild-ledger` 與 `leftovers` 皆支援）。
+- 只保留 `USER_INPUT`（附件僅留檔名、不洩漏本機完整路徑）與有回覆文字的 `PLANNER_RESPONSE`，自動濾掉思考過程與工具呼叫 log；被截斷的長內容會自動從 `transcript_full.jsonl` 補回。
+- **多台電腦同步流程（使用 Private Git Repo，切勿推送到公開 Repo）：**
+  1. 在**每一台電腦**（PC A、PC B…）執行：`python antigravity_sync.py export <私人備份repo目錄> --git-push`，只針對有變動的對話寫出 `<repo>/chats/<uuid>.md`（每篇 UUID 唯一，零合併衝突）並推送到 Private Git Repo。
+  2. 在**主同步電腦**（唯一寫入 `uploaded_ledger.json` 並上傳 NotebookLM 的機器）執行：`python antigravity_sync.py import <私人備份repo目錄> --git-pull`，拉回各台電腦的 `.md` 轉成 `<root>/exports/antigravity/antigravity_YYYYMMDD.json`。
+  3. 接著照現有 `claude_sync.py` 共用流程（`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending`／`delete-pending --yes`）即可。

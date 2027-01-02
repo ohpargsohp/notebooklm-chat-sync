@@ -2,6 +2,22 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v4.4.0 — Antigravity Local Sync & Multi-PC Private Git Repo Workflow
+
+Adds Google Antigravity as a 4th supported conversation source — reading local transcripts directly (no browser needed) and supporting multi-PC backup via a Private Git Repo before syncing into NotebookLM.
+
+### New
+- **`antigravity_sync.py` (`1.0`):**
+  - `export <git_backup_dir> [--git-push]` reads `~/.gemini/antigravity/conversation_summaries.db` (read-only) and `transcript.jsonl` / `transcript_full.jsonl`, filters out subagents and intermediate tool/thinking noise, and writes clean `<uuid>.md` files (unique UUID per chat = zero merge conflicts across multiple PCs).
+  - `import <git_backup_dir> [--git-pull]` pulls all machines' Markdown files and outputs the standard format for `claude_sync.py` (`plan` → `review.xlsx` → `assign` → `upload`).
+- **Full `agy-` prefix support (`claude_sync.py` 2.16.0, `build_review_xlsx.py` 1.6):** recognizes `antigravity://conversation/<uuid>` in `rebuild-ledger`, `leftovers`, `assign`, `review.xlsx`, and adds `Antigravity｜` to default owned prefixes.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are kept. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.3.7 — Local Environment SBOM Command (`claude_sync.py sbom`)
 
 Adds a `sbom` command so any user or security reviewer can generate an exact, machine-specific SBOM of every transitive package installed inside their local `nlm` (`notebooklm-mcp-cli`) environment, `openpyxl`, pinned `chrome-devtools-mcp`, and local sync scripts.

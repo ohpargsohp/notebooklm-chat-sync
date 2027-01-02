@@ -1,4 +1,4 @@
-"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.5
+"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.6
 Runs wherever Python runs: the agent's workspace or the user's computer (any agent platform).
 usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide id1,id2] [--lang en|zh-TW]
        python3 build_review_xlsx.py --read <review.xlsx> <classification.json>      (1.4: --read may stand anywhere)
@@ -86,14 +86,14 @@ def main():
         t = rt(arg("--existing"))
         existing = {n["title"]: n.get("source_count", 0) for n in json.loads(t[t.index("["):])}
     def look(cid):
-        for k in (cid, cid[4:] if cid[:4] in ("gem-", "gpt-") else None):
+        for k in (cid, cid[4:] if cid[:4] in ("gem-", "gpt-", "agy-") else None):
             if k and k in C: return C[k]
     rows, missing = [], []
     for x in X:
         nb = look(x["id"])
         if nb is None: missing.append(x["id"]); continue
         if nb in SKIP_WORDS: nb = SKIP
-        bare = x["id"][4:] if x["id"][:4] in ("gem-", "gpt-") else x["id"]
+        bare = x["id"][4:] if x["id"][:4] in ("gem-", "gpt-", "agy-") else x["id"]
         sens = x["id"] in hide or bare in hide
         rows.append([nb, w_["hidden"] if sens else x["name"], "" if sens else first_user_line(x["text"]), x["id"]])
     if missing: sys.exit(f"STOP: {len(missing)} conversations have no classification. First: {missing[:5]}")
@@ -165,7 +165,7 @@ def read_back(xlsx, cls_path):
             new, cid = (row[i_new] or ""), (row[i_id] or "")
             new, cid = str(new).strip(), str(cid).strip()
             if not new or not cid: continue
-            key = cid if cid in C else (cid[4:] if cid[:4] in ("gem-", "gpt-") and cid[4:] in C else cid)
+            key = cid if cid in C else (cid[4:] if cid[:4] in ("gem-", "gpt-", "agy-") and cid[4:] in C else cid)
             if C.get(key) != new: changes.append((key, C.get(key), new, row[i_title])); C[key] = new
     finally:
         wb.close()

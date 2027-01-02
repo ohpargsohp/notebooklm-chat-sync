@@ -2,7 +2,7 @@
 
 Setup:  python -m pip install ./tests/fake_nlm openpyxl      Run:  python -m unittest discover -s tests -v
 """
-import base64, gzip, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, uuid, zipfile
+import base64, gzip, json, os, re, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, time, unittest, uuid, zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL = os.path.join(REPO, "skills", "notebooklm-chat-sync")
@@ -492,6 +492,71 @@ class ReviewSheet(Case):
         baks = sorted(f for f in os.listdir(self.tmp) if f.startswith("c.json.bak_") and f.endswith(".json"))
         self.assertEqual(len(baks), 2); self.assertEqual(load(os.path.join(self.tmp, baks[0]))["gem-c_1"], "AI｜A")
         self.assertEqual(load(os.path.join(self.tmp, baks[1]))["gem-c_1"], "AI｜B"); self.assertEqual(load(c)["gem-c_1"], "AI｜C")
+
+
+class Antigravity(Case):
+    def make_ag(self, name, chats):
+        ag = os.path.join(self.tmp, name); os.makedirs(ag, exist_ok=True)
+        con = sqlite3.connect(os.path.join(ag, "conversation_summaries.db"))
+        con.execute("CREATE TABLE conversation_summaries (conversation_id text PRIMARY KEY, title text, last_modified_time text, workspace_uris text, parent_conversation_id text, nesting_depth int)")
+        for cid, title, mtime, ws, parent, depth, tx_lines, full_lines in chats:
+            con.execute("INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?)", (cid, title, mtime, ws, parent, depth))
+            if tx_lines is not None:
+                ld = os.path.join(ag, "brain", cid, ".system_generated", "logs"); os.makedirs(ld, exist_ok=True)
+                with open(os.path.join(ld, "transcript.jsonl"), "w", encoding="utf-8") as fh:
+                    for x in tx_lines: fh.write(json.dumps(x, ensure_ascii=False) + "\n")
+                if full_lines is not None:
+                    with open(os.path.join(ld, "transcript_full.jsonl"), "w", encoding="utf-8") as fh:
+                        for x in full_lines: fh.write(json.dumps(x, ensure_ascii=False) + "\n")
+        con.commit(); con.close(); return ag
+
+    def git(self, cwd, *args):
+        p = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, check=True)
+        return p.stdout
+
+    def test_two_pc_git_backup_import_upload_and_rebuild(self):
+        self.init()
+        u1, u2, sub = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        ag_a = self.make_ag("ag_a", [
+            (u1, "K8s GPU notes", "2027-01-01 10:00:00.1234567+00:00", '["file:///d%3A/myproj"]', "", 0,
+             [{"type": "USER_INPUT", "created_at": "2027-01-01T10:00:00Z", "content": "how to share GPU", "media": [{"uri": "C:/Users/secret/spec.pdf"}]},
+              {"type": "PLANNER_RESPONSE", "created_at": "2027-01-01T10:00:05Z", "thinking": "internal", "tool_calls": [{"name": "ls"}]},
+              {"type": "PLANNER_RESPONSE", "created_at": "2027-01-01T10:00:10Z", "content": "short...", "truncated_fields": ["content"]}],
+             [{"type": "USER_INPUT", "content": "how to share GPU"}, {"type": "PLANNER_RESPONSE"}, {"type": "PLANNER_RESPONSE", "content": "Use time-slicing or MIG."}]),
+            (sub, "Browser subagent", "2027-01-01 10:01:00Z", "", u1, 1,
+             [{"type": "USER_INPUT", "content": "click"}, {"type": "PLANNER_RESPONSE", "content": "done"}], None),
+        ])
+        ag_b = self.make_ag("ag_b", [
+            (u2, "Travel plan", "2027-01-02 08:00:00Z", "", "", 0,
+             [{"type": "USER_INPUT", "created_at": "2027-01-02T08:00:00Z", "content": "Kyoto 5 days"},
+              {"type": "PLANNER_RESPONSE", "created_at": "2027-01-02T08:00:05Z", "content": "Day 1: Arashiyama"}], None),
+        ])
+        bare = os.path.join(self.tmp, "remote.git"); os.makedirs(bare); self.git(bare, "init", "--bare", "-b", "main")
+        pc_a = os.path.join(self.tmp, "pc_a"); pc_b = os.path.join(self.tmp, "pc_b")
+        subprocess.run(["git", "clone", bare, pc_a], check=True, capture_output=True)
+        for d in (pc_a,):
+            self.git(d, "config", "user.name", "Test"); self.git(d, "config", "user.email", "t@example.com")
+        out_a = self.run_("antigravity_sync.py", "export", pc_a, "--ag-dir", ag_a, "--host", "PC-A", "--git-push")
+        self.assertIn("EXPORTED 1 changed", out_a); self.assertIn("GIT PUSH OK", out_a)
+        subprocess.run(["git", "clone", bare, pc_b], check=True, capture_output=True)
+        self.git(pc_b, "config", "user.name", "Test"); self.git(pc_b, "config", "user.email", "t@example.com")
+        out_b = self.run_("antigravity_sync.py", "export", pc_b, "--ag-dir", ag_b, "--host", "PC-B", "--git-push")
+        self.assertIn("EXPORTED 1 changed", out_b); self.assertIn("GIT PUSH OK", out_b)
+        imp = self.run_("antigravity_sync.py", "import", pc_a, "--git-pull")
+        self.assertIn("IMPORTED 2 conversations", imp)
+        exp = re.search(r"^NEXT .* plan (.+\.json)$", imp, re.M).group(1)
+        data = {x["id"]: x for x in load(exp)}
+        self.assertEqual(set(data), {f"agy-{u1}", f"agy-{u2}"})   # subagent excluded
+        self.assertIn("Use time-slicing or MIG.", data[f"agy-{u1}"]["text"])   # recovered from transcript_full.jsonl
+        self.assertIn("[Attachment: spec.pdf]", data[f"agy-{u1}"]["text"])
+        self.assertNotIn("C:/Users/secret", data[f"agy-{u1}"]["text"])
+        self.assertEqual(data[f"agy-{u1}"]["project"], "myproj")
+        self.assertIn("LINT OK", self.sync("lint", exp))
+        a = self.assigned(exp, notebook="Antigravity｜Tech")
+        self.assertIn("new 2 | replaced 0 | empty 0 | failed 0", self.sync("upload", exp, a))
+        self.sync("rebuild-ledger", "--force")
+        self.assertEqual(set(self.ledger()), {f"agy-{u1}", f"agy-{u2}"})
+        self.assertIn("'UNCHANGED': 2", self.sync("plan", exp))
 
 
 class CollectChunks(Case):

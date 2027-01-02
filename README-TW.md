@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.3.7-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.4.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -57,7 +57,7 @@
 
 | 特色 | 為什麼實用 |
 | :--- | :--- |
-| **三個 AI，一個知識庫** | 整合 Claude、ChatGPT、Gemini（含 Canvas），可共用或分開主題筆記本，支援英文與繁體中文標籤。 |
+| **四種 AI 來源，一個知識庫** | 整合 Claude、ChatGPT、Gemini（含 Canvas）與本機 Antigravity 對話（支援透過 Private Git Repo 匯流多台電腦），可共用或分開主題筆記本，支援英文與繁體中文標籤。 |
 | **增量同步、斷點續傳** | 本機帳本用對話 ID 追蹤，略過未變動對話、瀏覽器端邊抓邊存 IndexedDB、遇限流自動休息，帳本遺失可從 NotebookLM 重建。 |
 | **乾淨去雜訊、跨 AI 去重** | 自動清除隱藏網頁標記與引用符號，內建 lint 擋下髒資料，並抓出從其他 AI 重複匯入的對話。 |
 | **上傳前由你決定** | AI 在 `review.xlsx` 建議分類；你可自由改分類或標成 `SKIP`（會記住，之後不再重抓）。 |

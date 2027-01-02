@@ -65,3 +65,12 @@ Some strings below are written in Chinese because the scripts produce them exact
 
 #### When the site changes (self-test fails)
 If any source stops with `status: "error: …"` (self-test failed, >1/5 failed, or Canvas missing), stop immediately and read `references/site-changed.md` for the Gemini 11-check breakdown, the 11-step re-survey SOP, and how to generate the privacy-safe issue report (`__clReport()`, `__gptReport()`, `__gemReport()`).
+
+### Antigravity (local transcripts + multi-PC Private Git Repo)
+- No browser fetch needed: Antigravity stores local transcripts under `~/.gemini/antigravity/brain/<uuid>/.system_generated/logs/transcript.jsonl` and titles/metadata in `conversation_summaries.db` (read read-only; subagents are automatically excluded via `parent_conversation_id == ""` and `nesting_depth == 0`).
+- Ledger IDs are `agy-<uuid>`, source titles start with `【Antigravity】`, and links are `antigravity://conversation/<uuid>` (recognized by `rebuild-ledger` and `leftovers`).
+- Only `USER_INPUT` prompts (plus attachment basenames, never full local paths) and visible `PLANNER_RESPONSE` replies are kept; intermediate tool logs and thinking blocks are omitted, and truncated lines are automatically read from `transcript_full.jsonl`.
+- **Multi-PC workflow (Private Git Repo — never push private chats to a public repo):**
+  1. On **each PC** (PC A, PC B…): `python antigravity_sync.py export <private_git_repo_dir> --git-push` writes `<repo>/chats/<uuid>.md` only when changed (globally unique UUIDs prevent merge conflicts) and pushes to your Private Git Repo.
+  2. On the **Primary PC** (the only machine that writes `uploaded_ledger.json` and uploads to NotebookLM): `python antigravity_sync.py import <private_git_repo_dir> --git-pull` pulls all machines' `.md` files and converts them to `<root>/exports/antigravity/antigravity_YYYYMMDD.json`.
+  3. Continue with the standard `claude_sync.py` workflow (`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending` / `delete-pending --yes`).

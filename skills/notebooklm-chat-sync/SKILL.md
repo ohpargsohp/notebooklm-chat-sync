@@ -3,12 +3,12 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT and Gemini chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, and asks the user to confirm the categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "4.3.7"
+  version: "4.4.0"
 ---
 
-# AI chats → NotebookLM incremental sync (v4.3.7, works across AI agents)
+# AI chats → NotebookLM incremental sync (v4.4.0, works across AI agents)
 
-Supports Claude, ChatGPT and Gemini; other AIs can be added by following `references/adding-a-source.md`.
+Supports Claude, ChatGPT, Gemini and local Antigravity chats; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
 Talk to the user in their own language, plainly and in detail. Label technical conclusions as tested, inferred or assumed.
 
@@ -29,7 +29,7 @@ The capabilities mentioned below ("run commands on the user's computer", "run JS
 For a routine incremental sync on a machine that already has a ledger and `policy.json` (for first-time setup, errors, or site changes, follow Step 0 and the referenced docs):
 1. **Check**: `python <skill>/scripts/claude_sync.py doctor` — act on any `fix_*` / `warn_*`, then run all commands below from `<root>/sync/`.
 2. **Fetch**: `python claude_sync.py snippet <claude|chatgpt|gemini> --auto-download [--as-function]` → run in the signed-in page (see your `platform-*.md`; stop and read `references/site-changed.md` on `error: …`) → `find-download <source>`.
-3. **Prepare & plan**: `chatgpt_sync.py import` / `gemini_sync.py import` (skip for Claude) → `lint <json>` → `plan <json>` (+ `dupes` if multiple AIs are synced).
+3. **Prepare & plan**: `chatgpt_sync.py import` / `gemini_sync.py import` / `antigravity_sync.py import` (skip for Claude) → `lint <json>` → `plan <json>` (+ `dupes` if multiple AIs are synced).
 4. **Classify & confirm**: classify NEW chats (`references/classification.md`) → `nlm notebook list --json --out nb_list.json` → `build_review_xlsx.py` → wait for user confirmation → `build_review_xlsx.py --read` → `assign <assign.json> classification.json`.
 5. **Upload**: `upload <json> <assign.json> --limit 3` → inspect all 3 with `nlm source content` → full upload (`bg upload` or foreground batches per your `platform-*.md`).
 6. **Clean up & verify**: `pending` → ask the user → `delete-pending --yes` (if anything failed earlier, also run `leftovers` → ask → `leftovers --yes`) → verify counts and report.
@@ -129,11 +129,12 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `claude_sync.py` | 2.15.0 | Core, shared by all sources: doctor (including `warn_nlm_outdated` and `warn_root_permissions`), **sbom** (generates local `sbom-local.cdx.json` + 4-sheet `sbom-local.xlsx` for this machine's installed `nlm`, `openpyxl`, MCP and scripts), init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--hold` is the default: it keeps the Chrome open exactly as long as the command runs; `--mcp-config` prints the MCP setting pinned to `chrome-devtools-mcp@1.17.0`; `--launcher-only` is the double-click fallback; `--status` only looks), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, **skips / unskip** (chats the user decided not to import), upload, pending, delete-pending (deletes only what the user saw), **leftovers** (extra copies left by failed uploads), bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
+| `claude_sync.py` | 2.16.0 | Core, shared by all sources: doctor (including `warn_nlm_outdated` and `warn_root_permissions`), **sbom** (generates local `sbom-local.cdx.json` + 4-sheet `sbom-local.xlsx` for this machine's installed `nlm`, `openpyxl`, MCP and scripts), init, rebuild-ledger, **snippet** (writes the browser script with known chats filled in; `--as-function` for Chrome DevTools MCP), **sync-chrome** (a sync-only Chrome for Chrome DevTools MCP; `--hold` is the default: it keeps the Chrome open exactly as long as the command runs; `--mcp-config` prints the MCP setting pinned to `chrome-devtools-mcp@1.17.0`; `--launcher-only` is the double-click fallback; `--status` only looks), **find-download** (picks up the downloaded file), lint, dupes, remove-dupes, plan, assign, **skips / unskip** (chats the user decided not to import), upload, pending, delete-pending (deletes only what the user saw), **leftovers** (extra copies left by failed uploads), bg / bg-status / bg-stop, nlm (`--out` writes a UTF-8 file directly), sha256, import-official |
 | `chatgpt_sync.py` | 1.6 | ChatGPT official export or browser data → standard format |
 | `gemini_sync.py` | 1.5 | Gemini browser data → standard format |
+| `antigravity_sync.py` | 1.0 | Antigravity local transcripts → clean Markdown (`export --git-push` for multi-PC Private Git Repo) → standard format (`import --git-pull`) |
 | `export_snippet.js` | 2.6 | Runs on claude.ai and fetches Claude chats |
 | `chatgpt_snippet.js` | 1.7 | Runs on chatgpt.com: self-test, automatic rests when rate-limited, slims data as it fetches |
 | `gemini_snippet.js` | 2.9 | Runs on gemini.google.com: self-test, Canvas content, paging (repeated, three list filters merged) |
 | `collect_chunks.py` | 1.5 | Claude cloud only: reassembles data returned in chunks |
-| `build_review_xlsx.py` | 1.5 | Builds the classification review spreadsheet; `--read` reads the user's changes back |
+| `build_review_xlsx.py` | 1.6 | Builds the classification review spreadsheet; `--read` reads the user's changes back |

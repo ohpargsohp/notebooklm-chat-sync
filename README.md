@@ -4,7 +4,7 @@
 
 **Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.3.7-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.4.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -57,7 +57,7 @@ Manual tool setup (if you prefer installing yourself):
 
 | Feature | Why it matters |
 | :--- | :--- |
-| **Three AIs, one knowledge base** | Syncs Claude, ChatGPT and Gemini (including Canvas) into shared or separate topic notebooks, with English or Traditional Chinese labels. |
+| **Four AI sources, one knowledge base** | Syncs Claude, ChatGPT, Gemini (including Canvas) and local Antigravity chats (including multi-PC backup via a Private Git Repo) into shared or separate topic notebooks, with English or Traditional Chinese labels. |
 | **Incremental &amp; resumable** | Tracks every chat ID in a local ledger. Skips unchanged chats, checkpoints in IndexedDB, handles rate limits, and rebuilds the ledger from NotebookLM if lost. |
 | **Clean &amp; deduplicated** | Strips hidden web-UI markup and invisible citations, blocks dirty uploads with a built-in linter, and catches cross-AI duplicates. |
 | **You decide before upload** | AI proposes topics in `review.xlsx`; edit any category or mark `SKIP` (remembered so skipped chats aren't re-fetched). |

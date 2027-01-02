@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.15.0
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.16.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -50,8 +50,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale, uuid
-VERSION = "2.15.0"
-SKILL_VERSION = "4.3.7"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.16.0"
+SKILL_VERSION = "4.4.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 MIN_NLM_VERSION = "0.21.5"
 CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
@@ -70,7 +70,7 @@ def part_of(title):
     m = PART_RE.search(title)
     return (int(m.group(1) or m.group(3)), int(m.group(2) or m.group(4))) if m else None
 UPDATED_RE = re.compile(r"(?:最後更新：|Last updated: )(\d{4}-\d{2}-\d{2})")   # header line of every source, in either language
-DEFAULT_PREFIXES = ["Claude｜", "ChatGPT｜", "Gemini｜", "AI｜"]   # 2.8: overridable in policy.json "owned_notebook_prefixes"
+DEFAULT_PREFIXES = ["Claude｜", "ChatGPT｜", "Gemini｜", "Antigravity｜", "AI｜"]   # 2.8: overridable in policy.json "owned_notebook_prefixes"
 DEFAULT_CATEGORIES = [   # 2.8: a generic starting point; the user's own list lives in policy.json "categories"
     {"name": "工作與專案", "covers": "工作任務、專案、會議、報告、主管與同事溝通"},
     {"name": "程式與技術", "covers": "寫程式、除錯、系統架構、雲端、資料庫、IT 維運"},
@@ -98,7 +98,7 @@ SKIP_WORDS = ("SKIP", "（建議不匯入）", "（不匯入）", "(skip)")   # 
 # Key = the Traditional Chinese text (the original, still byte-identical for zh-TW); value = English.
 EN = {
     "（未命名對話）": "(untitled chat)", "未知": "unknown", "無專案": "no project", "未命名": "untitled",
-    "專案": "Project", "最後更新": "Last updated", "連結": "Link", "分類": "Category", "來源": "Source", "對話期間": "Chat period",
+    "專案": "Project", "裝置": "Device", "工作區": "Workspace", "最後更新": "Last updated", "連結": "Link", "分類": "Category", "來源": "Source", "對話期間": "Chat period",
     "- {}：{}\n": "- {}: {}\n", "🙋 使用者": "🙋 User", "🙋 使用者（{}）": "🙋 User ({})",
     "（第{}部分，共{}部分）": " (part {} of {})", "（接續上一部分）": "(continued from the previous part)",
     "【附件：{}】": "[Attachment: {}]", "【附件：{}（檔案內容不在 ChatGPT 匯出裡）】": "[Attachment: {} (its content is not in the ChatGPT export)]",
@@ -490,8 +490,11 @@ def init(root):
 
 def chat_id(head):
     """The conversation ID in the link line of a source's header, as the ledger writes it; None for a source that is not ours."""
-    m = re.search(r"(claude\.ai/chat/|chatgpt\.com/c/)([0-9a-f-]{36})|gemini\.google\.com/app/([0-9a-f]{16})", head)
-    return m and (("gem-c_" + m.group(3)) if m.group(3) else ("gpt-" if "chatgpt" in m.group(1) else "") + m.group(2))
+    m = re.search(r"(claude\.ai/chat/|chatgpt\.com/c/|antigravity://conversation/)([0-9a-f-]{36})|gemini\.google\.com/app/([0-9a-f]{16})", head)
+    if not m: return None
+    if m.group(3): return "gem-c_" + m.group(3)
+    pre = "gpt-" if "chatgpt" in m.group(1) else ("agy-" if "antigravity" in m.group(1) else "")
+    return pre + m.group(2)
 
 def rebuild(root, force):
     P = paths(root)
@@ -915,7 +918,7 @@ def known_for(src, L):
         if e["status"] == "failed": continue
         i = e["id"]
         if src == "claude":
-            if i.startswith(("gpt-", "gem-")): continue   # 2.9.1: other sources' IDs never match a Claude UUID; they only bloat the script
+            if i.startswith(("gpt-", "gem-", "agy-")): continue   # 2.9.1: other sources' IDs never match a Claude UUID; they only bloat the script
             k = i[:8]
         elif src == "chatgpt" and i.startswith("gpt-"): k = i[4:][:8]
         elif src == "gemini" and i.startswith("gem-"): k = i[4:]
@@ -1368,7 +1371,7 @@ def sbom_cmd():
                       "nlm_packages": len(nlm_pkgs), "other_tools": len(other_pkgs), "mcp_pinned": CHROME_DEVTOOLS_MCP},
                      ensure_ascii=False, indent=1))
 
-TEMP_NAME_RE = re.compile(r"_(gem-c_[0-9a-f]{2}|gpt-[0-9a-f]{4}|[0-9a-f]{8})(_p\d+)?\.md$")   # a failed upload keeps upload's temporary file name
+TEMP_NAME_RE = re.compile(r"_(gem-c_[0-9a-f]{2}|gpt-[0-9a-f]{4}|agy-[0-9a-f]{4}|[0-9a-f]{8})(_p\d+)?\.md$")   # a failed upload keeps upload's temporary file name
 def leftovers(L, ledger):
     """2.11: sources a failed upload left in NotebookLM. The ledger alone cannot tell: it misses those of a timed-out run and keeps
     ones that are long gone. So: list the synced notebooks, take every source the ledger does not use, and see which chat it is."""
@@ -1493,7 +1496,7 @@ def assign(ap, cp, L, idx, ledger):
     A, C = lj(ap), lj(cp)
     def look(cid):
         if cid in C: return C[cid]
-        for p in ("gem-", "gpt-"):
+        for p in ("gem-", "gpt-", "agy-"):
             if cid.startswith(p) and cid[len(p):] in C: return C[cid[len(p):]]
     titles = notebooks(); by_title = {v: k for k, v in titles.items()}
     keep, out, skip, bad = {}, {}, [], []
