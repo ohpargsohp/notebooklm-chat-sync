@@ -74,7 +74,7 @@ Chrome DevTools MCP（`chrome-devtools-mcp`，Chrome 團隊出的）會給 agent
 ### Google Antigravity
 - 安裝位置：專案層級 `<專案>/.agents/skills/notebooklm-chat-sync/`（舊版也認 `.agent/skills/`）。全域位置官方文件寫法不一致：`~/.gemini/antigravity/skills/` 和 `~/.gemini/config/skills/` 都出現過。**驗證方法**：放好之後問 agent「列出你可用的 skills」，看有沒有 `notebooklm-chat-sync`。
 - 用 skills CLI 安裝（2026-12-13 實測，Windows、skills CLI 1.10.1）：`npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy` 把整個資料夾（含 `scripts/`、`references/`）裝到 `~/.gemini/config/skills/`，開新的 Antigravity 對話就列得出這個 skill。Windows 上要加 `--copy`（有人回報捷徑方式在 Windows 上不能用）。沒加 `-g` 會裝在目前所在的資料夾。
-- 如果 `nlm` 報 `uv trampoline failed to canonicalize script path`，最可能是它在 Windows 上透過 Claude 桌面版安裝的（見 `platform-claude-TW.md`「Windows：Claude 桌面版是 MSIX 程式」），`doctor` 會說怎麼處理。這不是登入問題：不要更新登入，也不要用 `--force` 重裝（2026-12-13 實測）。
+- 如果 `nlm` 報 `uv trampoline failed to canonicalize script path`，或 `doctor` 出現 `warn_nlm_duplicate_msix`，請讀 **`references/host-env-TW.md`**，執行 `python claude_sync.py setup-nlm`（乾跑）→ 關閉 Claude 桌面版後在一般 PowerShell 執行 `setup-nlm --apply --clean-old`。這不是登入問題，不要為此刷新登入。
 - **從它的終端機啟動的程式，指令一結束就會被關掉**（2026-12-13、2026-12-16 實測，Windows）：`bg` 冒煙測試一直是 `died`（裡面的 `doctor` 沒跑完），`sync-chrome` 開的 Chrome 也在指令結束時被關掉。所以在 Antigravity 裡：上傳改在前景分批跑（`upload … --limit 50`，重跑到沒有剩下為止，已上傳的會自動略過）；同步專用 Chrome 用模式 2 加 `--hold`，這是這裡的預設（2027-01-01 實測：Chrome 自己打開、抓到 Claude 對話、把一篇續聊的對話換成新版、Chrome 自己關掉）。MCP 設定還是 `--userDataDir`（模式 3）時，問一次使用者要不要改成 `--browser-url`。模式 1（`--autoConnect`）不受影響，因為它連的是使用者自己的 Chrome。
 - 瀏覽器（2026-12-13 實測，Windows 版 Antigravity App）：內建瀏覽器用的是另一個設定檔，沒有使用者的登入；瀏覽器代理也不能在頁面執行自訂 JS，所以方式 A 在這裡行不通。請用方式 A2（Antigravity App 可以加 MCP 伺服器，加上 `chrome-devtools-mcp` 後不用重開就生效）或方式 B。Antigravity IDE 的文件提到一個「Browser JavaScript Execution」設定，每次執行前會先問，這個版本沒測過。
 

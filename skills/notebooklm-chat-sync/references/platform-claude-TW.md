@@ -34,20 +34,11 @@
 4. **不要開 localhost 接收器**或其他繞過安全機制的方法（鐵則 7）。
 
 ## Windows：Claude 桌面版是 MSIX 程式（2026-12-13 實測）
-Windows 版 Claude 桌面版是用 MSIX 套件安裝的。它透過橋接在電腦上執行的每個指令，都跑在這個套件的容器裡；容器寫進 `%APPDATA%` 的東西，Windows 會不聲不響地轉到套件自己的私人資料夾 `%LOCALAPPDATA%\Packages\<套件>\LocalCache\Roaming\`。
+Windows 版 Claude 桌面版採用 MSIX 封裝，透過橋接執行的寫入凡落在 `%APPDATA%` 都會被 Windows 靜默重導到 `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\`；`doctor` 會以探測檔回報為 `appdata_redirected`。
 
-2026-12-14 實測：透過橋接開的 shell（Claude → cmd → node → PowerShell）**沒有套件身分**（`GetCurrentPackageFullName` 回「不屬於任何套件」），但它寫進 `%APPDATA%` 的檔案還是落在 `Claude_…\LocalCache\Roaming\`；在容器裡看，兩邊會合併成同一個 `%APPDATA%`。所以問 Windows「我是不是套件」偵測不到這件事；`doctor` 改成寫一個很小的測試檔、馬上刪掉，結果記在 `appdata_redirected`。
-
-在 Claude 裡安裝 `nlm`（`uv tool install …`）會發生什麼：
-- 工具環境被放進 `…\LocalCache\Roaming\uv\tools\notebooklm-mcp-cli\`，但 `~\.local\bin\nlm.exe`（不在 `AppData` 底下）留在真實硬碟上。`nlm.exe` 是一個小轉接器，裡面寫死了 `%APPDATA%\uv\tools\notebooklm-mcp-cli\Scripts\python.exe` 這個路徑。
-- 在 Claude 裡面，這個路徑會被容器轉過去，所以一切正常。同一台電腦的其他地方（Antigravity、一般的 PowerShell、其他 agent）這個路徑不存在，`nlm` 會報 `uv trampoline failed to canonicalize script path`。
-- Google 登入資料存在 `~\.notebooklm-mcp-cli\`，不在 `AppData` 底下，所以兩邊共用，不用重新登入。
-
-怎麼處理：
-- **Windows 的標準步驟（只用 Claude 的人也一樣）**：第一次同步前，請使用者自己開一般的 PowerShell 視窗（開始功能表 → PowerShell），在那裡安裝 `nlm`；`appdata_redirected` 有值時，`doctor` 的 `fix_nlm` 會給出確切指令。agent 沒辦法代勞：它啟動的每個程式都會被轉向（實測）。這樣裝的 `nlm` 在真實硬碟上，這台電腦上每個 agent 都能用，Claude 被重設或解除安裝（`LocalCache` 會被清空）也不受影響。Claude 透過合併畫面一樣讀得到（依上面的測試推論；還沒在沒有私人副本的電腦上測過）。代價是使用者要自己貼一兩行，只有一次。
-- macOS／Linux：那裡的 Claude 桌面版不是 MSIX，以上都不適用；agent 照平常方式、問過後安裝 `nlm`。
-- 如果已經透過 Claude 裝了，在別的地方跑 `doctor` 會回報 `nlm_cause` 和 `fix_nlm`。修法（把資料夾複製到真實的 `%APPDATA%`，或建立 junction）**一定要在 Claude 外面執行**：在 Claude 自己的 shell 裡跑，寫入會被轉回私人那份，真實硬碟上什麼都沒變（推論，與上面的實測一致）。遇到這個錯誤，絕對不要用 `--force` 重裝，也不要去更新登入。
-- **診斷的教訓**：Claude 橋接 shell 看到的 `%APPDATA%` 是容器裡的畫面，不是真實硬碟。要下「檔案存在／不存在」的結論之前，也要從容器外面看一次。
+- **切勿從 Claude 桌面版內部 shell 安裝或升級 `nlm`。**
+- **完整共用主機安裝與遷移（`setup-nlm`）**：統一見 **`references/host-env-TW.md`**（涵蓋透過 `UV_TOOL_DIR` + `UV_PYTHON_INSTALL_DIR` + `--python-preference only-managed` 裝在 `AppData` 外、關閉 Claude 釋放 `notebooklm-mcp.exe` 鎖檔，以及清理 `warn_nlm_duplicate_msix` 舊影子副本）。
+- **診斷教訓**：Claude 橋接 shell 看到的 `%APPDATA%` 是容器合併視圖，不是真實硬碟；判斷檔案存在與否時務必從容器外同步確認。
 
 ## 安裝
 把整個 `notebooklm-chat-sync` 資料夾壓成 zip（或 `.skill`），在 Claude 的 Skills 設定上傳。Claude Code：放到 `~/.claude/skills/notebooklm-chat-sync/`。

@@ -612,6 +612,23 @@ class Antigravity(Case):
         self.assertIn("agy-new-from-b", self.ledger())
         self.assertEqual(load(p_pol)["sync_chrome_port"], 9333)   # PC A's local port preserved!
 
+    def test_setup_nlm_dry_run_and_duplicate_msix_warning(self):
+        self.init()
+        plan = json.loads(self.sync("setup-nlm"))
+        self.assertFalse(plan["apply"])
+        self.assertIn("Dry run", plan["note"])
+        if os.name == "nt":
+            self.assertTrue(plan["target_uv_tool_dir"].endswith(os.path.join(".local", "uv-tools")))
+            self.assertTrue(plan["target_uv_python_dir"].endswith(os.path.join(".local", "uv-python")))
+            self.assertTrue(any("UV_PYTHON_INSTALL_DIR" in ln for ln in plan["powershell_steps"]))
+            # Simulate a stale MSIX LocalCache copy under fake LOCALAPPDATA -> doctor must emit warn_nlm_duplicate_msix
+            fake_local = os.path.join(self.tmp, "fake_local")
+            shadow = os.path.join(fake_local, "Packages", "Claude_testpkg", "LocalCache", "Roaming", "uv", "tools", "notebooklm-mcp-cli", "Lib", "site-packages", "notebooklm_mcp_cli-0.16.9.dist-info")
+            os.makedirs(shadow, exist_ok=True)
+            doc = json.loads(self.run_("claude_sync.py", "doctor", LOCALAPPDATA=fake_local))
+            self.assertIn("warn_nlm_duplicate_msix", doc)
+            self.assertIn("setup-nlm --apply --clean-old", doc["warn_nlm_duplicate_msix"])
+
 
 class CollectChunks(Case):
     def test_help_and_reassembly_with_tag_and_padding(self):

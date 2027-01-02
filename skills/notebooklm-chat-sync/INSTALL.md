@@ -1,6 +1,6 @@
 # notebooklm-chat-sync: installation guide (for people)
 
-Syncs your Claude, ChatGPT and Gemini chat history into NotebookLM notebooks, sorted by category. Later runs upload only new chats, and chats you have continued since are replaced with their new version. Before anything is uploaded, the categories are shown to you as a spreadsheet to confirm.
+Syncs your Claude, ChatGPT, Gemini and local Antigravity chat history into NotebookLM notebooks, sorted by category. Later runs upload only new chats, and chats you have continued since are replaced with their new version. Before anything is uploaded, the categories are shown to you as a spreadsheet to confirm.
 
 A Traditional Chinese version of this guide is in `INSTALL-TW.md`.
 
@@ -8,9 +8,9 @@ A Traditional Chinese version of this guide is in `INSTALL-TW.md`.
 - A desktop AI agent that **can run commands on your computer**: Claude desktop or Claude Code, Google Antigravity, ChatGPT desktop's Work (local mode), Codex, and so on.
   Web apps, plain chat and agents that run in the cloud **will not work**: the upload tool and your Google sign-in live on your computer.
 - Python 3.10 or newer (if it is missing, the agent will ask before installing it).
-- nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it). **Windows with Claude Desktop**: the agent will ask you to run the install command yourself in a normal PowerShell window, because anything Claude Desktop installs under `AppData` is visible only inside Claude. Installed that way, it works for every AI app on your computer.
+- nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it). **Windows with multiple agents (e.g. Claude Desktop + Antigravity)**: run `python <skill>/scripts/claude_sync.py setup-nlm --apply --clean-old` in a normal PowerShell window (after closing Claude Desktop) so `nlm` and its Python 3.12 live outside `AppData` (`~/.local/uv-tools` & `~/.local/uv-python`) and are shared cleanly by every AI app without MSIX shadow conflicts.
 - openpyxl (a Python package, for the review spreadsheet). The agent checks for it and asks before installing: `python -m pip install --user openpyxl`.
-- Chrome or Edge, signed in to claude.ai / chatgpt.com / gemini.google.com.
+- Chrome or Edge, signed in to claude.ai / chatgpt.com / gemini.google.com (not needed if you only sync local Antigravity transcripts).
 
 ## Install
 The folder must be named `notebooklm-chat-sync`, with `SKILL.md` directly inside it.

@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 與 Antigravity 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、支援多機 Private Git Repo 備份與共用帳本、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini / Antigravity chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini／Antigravity 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.4.1"
+  version: "4.4.2"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.4.1，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.4.2，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini 與本機 Antigravity 對話，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -72,7 +72,7 @@ metadata:
 | b | Python ≥ 3.10 | 依序試 `python3 --version`、`python --version`、`py -3 --version`，第一個 ≥ 3.10 的就用。**這是唯一需要猜指令的地方**：之後一律用 `doctor` 回報的 `python_cmd` | 問過後裝：Windows `winget install -e --id Python.Python.3.12`；macOS `brew install python@3.12`；Linux `sudo apt-get install -y python3`（推論，未實測） |
 | c | 資料夾與程式 | 先用 **skill 資料夾裡的那一份**跑一次：`python <skill 路徑>/scripts/claude_sync.py doctor`。`installed_scripts` 會把 `<root>/sync` 的每支程式（含瀏覽器腳本）跟 skill 比對 | `missing`／`outdated` → 跑 `fix_scripts` 給的指令（`init`，不動清單和 policy.json）。`newer` → 舊的是這個 skill 資料夾：繼續用已安裝的程式，請使用者更新 skill，不要用 `init --force` |
 | d | 總檢查 | `python claude_sync.py doctor` → JSON：作業系統、`python_cmd`、套件管理工具、版本、nlm（以及能不能啟動）、登入、筆記本數、資料位置、資料夾權限、清單筆數、筆記本開頭、背景工作 | 照 `fix_*` 欄位處理。若在共用電腦上出現 `warn_root_permissions`，提醒使用者收緊資料夾權限。`bg_died` 有東西 → 上次背景工作被中斷（睡眠、重開機、App 關掉），重跑同一行就會續傳 |
-| e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null、`nlm_starts` 是 false，或出現 `warn_nlm_outdated` | `nlm` 是 null → 問過後照 doctor 的 `fix_nlm` 裝。如果 `appdata_redirected` 有值（Windows、Claude 桌面版），不要自己裝：`fix_nlm` 會說請使用者在一般的 PowerShell 視窗執行那行指令（見 `platform-claude-TW.md`）。一定要 `--python 3.12`（實測：預設挑到 3.10 會裝失敗）。`nlm_starts` 是 false → 有裝但在這裡跑不起來：把 `nlm_error`／`nlm_cause` 給使用者看，照 `fix_nlm` 處理；不要為此用 `--force` 重裝，也不要更新登入（實測：Windows 上通常是透過 Claude 桌面版裝的，見 `platform-claude-TW.md`）。出現 `warn_nlm_outdated` → `nlm` 版本低於 0.21.5：提醒使用者，問過後照 `warn_nlm_outdated` 的指令升級 |
+| e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null、`nlm_starts` 是 false，或出現 `warn_nlm_outdated`、`warn_nlm_duplicate_msix` | Windows 跨 Agent／MSIX 規則請讀 `references/host-env-TW.md`。在 Windows 上可先跑 `python claude_sync.py setup-nlm`（乾跑）→ 問過使用者並關閉 Claude 桌面版後，在一般 PowerShell 跑 `setup-nlm --apply --clean-old`（透過 `UV_TOOL_DIR` + `UV_PYTHON_INSTALL_DIR` + `--python-preference only-managed` 裝在 `AppData` 外，保留 Google 登入並清掉 MSIX 舊影子）。若 `appdata_redirected` 有值，絕不從 Claude 內部安裝，改請使用者在一般 PowerShell 執行。`nlm_starts` 為 false → 顯示 `nlm_error`／`nlm_cause` 並照 `fix_nlm` 處理，勿刷新登入。出現 `warn_nlm_outdated` → 問過後再升級 |
 | f | NotebookLM 登入 | doctor 的 `nlm_auth_ok` | false → 先跑 `python claude_sync.py nlm auth refresh`（用已存的 Google 登入自動更新，實測可用）。再 `python claude_sync.py nlm login --check`。還失敗才 `python claude_sync.py bg nlm login`，請使用者自己在跳出來的瀏覽器登入。cookie 約 2–4 週過期 |
 | g | 上傳清單與多機模式 | doctor 的 `root`、`ledger_entries`、`shared_state_repo` | **`root` 是 null（這台沒有帳本）**：先問使用者這台是不是**第二台電腦**且已有私有 Git Repo！**模式 A（僅備份 Antigravity 對話的副機）**：不需要帳本也不必跑 `rebuild-ledger`，直接跑 `python antigravity_sync.py export <私有repo> --git-push`，統一回主電腦進 NotebookLM（副機連 `nlm` 都不用裝）。**模式 B（這台也要能直接上傳 NotebookLM）**：clone 私有 Git Repo 後跑 `python claude_sync.py state-pull <私有repo> --root <root_proposed>`（1 秒拉回共用帳本與 `policy.json`，免等 40 分鐘重建，且會把路徑記在本機 `local_config.json`；之後每次同步前先 `state-pull`、結束後 `state-push`）。**單機／無私有 Repo**：以前同步過（`sync_notebooks` 有東西）→ `python claude_sync.py bg rebuild-ledger --root <root_proposed>`（約 40 分鐘）；完全沒有 → `init --root <root_proposed> --lang <en 或 zh-TW>`（只在 NotebookLM 確定無同步筆記本時建空清單，鐵則 6）。若筆記本用了自訂開頭，先把開頭加進 `policy.json` 再重建；`rebuild-ledger` 停在 UNREADABLE 時什麼都不存。**已設定 `shared_state_repo`**：每次同步前一律先 `state-pull`，結束後 `state-push` |
 | h | 來源網站登入 | 腳本的自我檢查第 1 項會驗 | 沒過 → 請使用者在那個瀏覽器登入 |
@@ -127,7 +127,7 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.17.0 | 核心（所有來源共用）：doctor（含 `warn_nlm_outdated`、`warn_root_permissions` 與 `shared_state_repo`）、**state-pull／state-push**（模式 B 多機共用帳本與去路徑化 `policy.json` 透過私有 Git Repo 同步，內建防分岔與防覆蓋保護）、**sbom**（掃描本機實際安裝的 `nlm`、`openpyxl`、MCP 與腳本，輸出 `sbom-local.cdx.json` 與四分頁 `sbom-local.xlsx`）、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出鎖定 `chrome-devtools-mcp@1.17.0` 的 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending（只刪使用者看過的那份清單）、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `claude_sync.py` | 2.18.0 | 核心（所有來源共用）：doctor（含 `warn_nlm_outdated`、`warn_nlm_duplicate_msix`、`warn_root_permissions` 與 `shared_state_repo`）、**setup-nlm**（跨 Agent 共用 `nlm` 安裝／遷移工具：透過 `UV_TOOL_DIR` + `UV_PYTHON_INSTALL_DIR` 移出 Windows `AppData`、鎖檔檢查、`--clean-old` 清理 MSIX 影子）、**state-pull／state-push**（模式 B 多機共用帳本與去路徑化 `policy.json` 透過私有 Git Repo 同步，內建防分岔與防覆蓋保護）、**sbom**（掃描本機實際安裝的 `nlm`、`openpyxl`、MCP 與腳本，輸出 `sbom-local.cdx.json` 與四分頁 `sbom-local.xlsx`）、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出鎖定 `chrome-devtools-mcp@1.17.0` 的 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending（只刪使用者看過的那份清單）、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
 | `chatgpt_sync.py` | 1.6 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
 | `gemini_sync.py` | 1.5 | Gemini 瀏覽器資料 → 標準格式 |
 | `antigravity_sync.py` | 1.0 | Antigravity 本機對話紀錄 → 乾淨 Markdown（`export --git-push` 支援多機 Private Git Repo 匯流）→ 標準格式（`import --git-pull`） |

@@ -2,6 +2,24 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v4.4.2 — Cross-Agent Shared Host Layer (`setup-nlm`), Bilingual Demos & README Overhaul
+
+Solves the Windows Claude Desktop (MSIX) vs Antigravity `nlm` sharing conflict permanently, adds a clean on-demand shared-host reference (`references/host-env.md`), and ships a complete EN/zh-TW visual and README refresh.
+
+### New
+- **One-command cross-agent `nlm` setup (`claude_sync.py setup-nlm`, v2.18.0):**
+  - Dry-run by default; with `--apply` on Windows persists `UV_TOOL_DIR=~/.local/uv-tools` and `UV_PYTHON_INSTALL_DIR=~/.local/uv-python` (both required so `pyvenv.cfg` never points back into `%APPDATA%`), installs with `--python 3.12 --python-preference only-managed` (bypassing the broken Windows Store `WindowsApps\python3.exe` stub), checks for `notebooklm-mcp.exe` file locks before overwriting, preserves existing Google sign-in, and removes stale `%APPDATA%` / MSIX `LocalCache` shadows with `--clean-old`.
+  - `doctor` now reports `nlm_target` and raises **`warn_nlm_duplicate_msix`** when a stale MSIX shadow copy could override future upgrades inside Claude Desktop.
+  - `sbom` (`_nlm_python()`) now resolves `nlm` environments located in `UV_TOOL_DIR` or `~/.local/uv-tools` automatically.
+- **On-demand shared-host reference (`references/host-env.md` & `-TW.md`):** single source of truth for cross-agent `nlm`, MSIX, multi-PC Mode A/B, and `sync-chrome` rules — loaded only when `doctor` flags an issue (0 extra tokens on healthy runs).
+- **Bilingual EN/zh-TW visuals & streamlined READMEs:** 3-beat hero demos (`demo.gif`/`demo-tw.gif` + 1080p MP4s), dedicated Antigravity multi-PC 3s demos (`demo-antigravity.gif`/`-tw.gif`), unified EN/zh-TW light/dark architecture SVGs, and rewritten `README.md` / `README-TW.md`.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are kept. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.4.1 — Multi-PC Shared Ledger Sync (Mode A & Mode B) & 4-Source Visuals
 
 Handles both multi-PC workflows directly inside the skill (`SKILL.md`, `doctor`, and `claude_sync.py`), cleans Antigravity system wrapper tags, and brings all README visuals up to date with all 4 AI sources.

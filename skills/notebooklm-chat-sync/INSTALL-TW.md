@@ -1,16 +1,16 @@
 # notebooklm-chat-sync 安裝說明（給人看的）
 
-把 Claude、ChatGPT、Gemini 的對話，依分類同步到 NotebookLM 的筆記本。之後再跑只會傳新的；有更新的對話會換成新版。上傳前會先把分類做成試算表給你確認。
+把 Claude、ChatGPT、Gemini 與本機 Antigravity 的對話，依分類同步到 NotebookLM 的筆記本。之後再跑只會傳新的；有更新的對話會換成新版。上傳前會先把分類做成試算表給你確認。
 
-Syncs your Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category, incrementally, with a review step before anything is uploaded. Works with desktop agents that support Agent Skills and can run commands on your computer.
+Syncs your Claude / ChatGPT / Gemini / Antigravity chat history into NotebookLM notebooks by category, incrementally, with a review step before anything is uploaded. Works with desktop agents that support Agent Skills and can run commands on your computer.
 
 ## 你需要
 - 一個**能在你電腦上執行指令**的桌面 AI agent：Claude 桌面版或 Claude Code、Google Antigravity、ChatGPT 桌面版的 Work（本機模式）、Codex 等。
   網頁版、純聊天或雲端執行的 agent **不能用**：上傳工具和你的 Google 登入都在你的電腦上。
 - Python 3.10 以上（沒有的話 agent 會問你要不要裝）。
-- nlm（`notebooklm-mcp-cli`）：第三方的 NotebookLM 指令列工具，會用你自己的 Google 登入（agent 會問你要不要裝）。**Windows 加 Claude 桌面版**：agent 會請你自己開一般的 PowerShell 視窗執行安裝指令，因為 Claude 桌面版裝在 `AppData` 底下的東西，只有 Claude 自己看得到。這樣裝的話，你電腦上每個 AI App 都能用。
+- nlm（`notebooklm-mcp-cli`）：第三方的 NotebookLM 指令列工具，會用你自己的 Google 登入（agent 會問你要不要裝）。**Windows 同時使用多個 Agent（如 Claude 桌面版 + Antigravity）**：關閉 Claude 桌面版後，在一般 PowerShell 執行 `python <skill>/scripts/claude_sync.py setup-nlm --apply --clean-old`，讓 `nlm` 與 Python 3.12 裝在 `AppData` 之外（`~/.local/uv-tools` 與 `~/.local/uv-python`），所有 AI App 共用同一份且零 MSIX 影子衝突。
 - openpyxl（Python 套件，做分類確認表用）。agent 會檢查，沒有的話先問你再裝：`python -m pip install --user openpyxl`。
-- 已經登入 claude.ai／chatgpt.com／gemini.google.com 的 Chrome 或 Edge。
+- 已經登入 claude.ai／chatgpt.com／gemini.google.com 的 Chrome 或 Edge（若只同步本機 Antigravity 對話則不需要瀏覽器）。
 
 ## 安裝
 資料夾名稱必須是 `notebooklm-chat-sync`（裡面要直接看到 `SKILL.md`）。

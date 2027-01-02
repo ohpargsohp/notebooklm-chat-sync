@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini / Antigravity -> NotebookLM incremental sync (ledger based).  VERSION 2.17.0
+"""Claude / ChatGPT / Gemini / Antigravity -> NotebookLM incremental sync (ledger based).  VERSION 2.18.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -18,6 +18,9 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    newest file the snippet downloaded -> <root>/exports/<source>/ (+ sha256)
   doctor                                          environment check; run the copy inside the skill folder and it also says
                                                    whether <root>/sync is older or newer than the skill (fix_scripts)
+  setup-nlm [--apply] [--clean-old]               (2.18) cross-agent nlm setup: dry-run plan by default; with --apply installs nlm outside
+                                                   Windows AppData (UV_TOOL_DIR + UV_PYTHON_INSTALL_DIR + --python-preference only-managed)
+                                                   so Claude Desktop (MSIX) and Antigravity share one copy; --clean-old removes stale shadows
   sbom [--out DIR]                                (2.15) generate a local CycloneDX 1.5 SBOM (sbom-local.cdx.json) and human-readable
                                                    Excel workbook (sbom-local.xlsx) of this machine's installed nlm, openpyxl, MCP and scripts
   init [--root DIR] [--lang en|zh-TW] [--force]    first setup, or copy newer scripts over (never older ones unless --force)
@@ -54,8 +57,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale, uuid
-VERSION = "2.17.0"
-SKILL_VERSION = "4.4.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.18.0"
+SKILL_VERSION = "4.4.2"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 MIN_NLM_VERSION = "0.21.5"
 CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
@@ -304,6 +307,10 @@ def install_hint(what):
         return f"{py} -m pip install --user uv{managed}"
     if what == "nlm":
         uv = "uv" if have["uv"] else f"{py} -m uv"
+        if OS == "windows":
+            return (f"$env:UV_TOOL_DIR=\"$env:USERPROFILE\\.local\\uv-tools\"; "
+                    f"$env:UV_PYTHON_INSTALL_DIR=\"$env:USERPROFILE\\.local\\uv-python\"; "
+                    f"{uv} tool install --python 3.12 --python-preference only-managed notebooklm-mcp-cli")
         return f"{uv} tool install --python 3.12 notebooklm-mcp-cli"
     if what == "openpyxl": return f"{py} -m pip install --user openpyxl{managed}"
 
@@ -346,6 +353,136 @@ def root_permissions_warning(path):
                 f'On a shared computer, restrict it to your account (for example: icacls "{path}" /inheritance:d /remove "BUILTIN\\Users" "Authenticated Users" "Everyone").')
     return None
 
+def _shared_uv_dirs():
+    """Windows cross-agent UV directories outside AppData so MSIX containers (Claude Desktop) never redirect them."""
+    base = os.path.expanduser(os.path.join("~", ".local"))
+    return os.path.join(base, "uv-tools"), os.path.join(base, "uv-python")
+
+def _nlm_target(exe_path):
+    """Inspect a Windows uv trampoline executable (nlm.exe) for its embedded target python.exe path."""
+    if OS != "windows" or not exe_path or not os.path.exists(exe_path): return None
+    try:
+        b = open(exe_path, "rb").read()
+        hits = [h.decode("utf-8", "replace") for h in re.findall(rb"[A-Za-z]:\\[^\x00\r\n]{5,260}python[^\x00\r\n]*\.exe", b, re.I)]
+        return hits[-1] if hits else None
+    except OSError: return None
+
+def _find_uv_cmd():
+    """Return argv prefix to invoke uv (['uv'] or [python, '-m', 'uv']), or None if uv is unavailable."""
+    if shutil.which("uv"): return ["uv"]
+    try:
+        p = subprocess.run([sys.executable, "-m", "uv", "--version"], capture_output=True, text=True, timeout=15)
+        if p.returncode == 0: return [sys.executable, "-m", "uv"]
+    except Exception: pass
+    return None
+
+def _running_nlm_locks():
+    """On Windows, detect running notebooklm-mcp.exe processes that lock ~/.local/bin/notebooklm-mcp.exe (os error 32)."""
+    if OS != "windows": return []
+    try:
+        p = subprocess.run(["tasklist", "/FI", "IMAGENAME eq notebooklm-mcp.exe", "/FO", "CSV", "/NH"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
+        out = []
+        for row in csv.reader(p.stdout.splitlines()):
+            if len(row) >= 2 and row[0].lower() == "notebooklm-mcp.exe":
+                out.append({"name": row[0], "pid": row[1]})
+        return out
+    except Exception: return []
+
+def setup_nlm():
+    """2.18: dry-run by default; --apply installs/migrates nlm outside Windows AppData (UV_TOOL_DIR + UV_PYTHON_INSTALL_DIR)
+    so Claude Desktop (MSIX) and local agents (Antigravity, Claude Code, Codex...) share one copy without shadow conflicts."""
+    apply_flag = "--apply" in sys.argv
+    clean_old = "--clean-old" in sys.argv
+    redirect = appdata_redirect() if OS == "windows" else None
+    uv_cmd = _find_uv_cmd()
+    tool_dir, py_dir = _shared_uv_dirs()
+    cur_target = _nlm_target(NLM)
+    msix = msix_nlm_copies()
+    locks = _running_nlm_locks()
+    appdata_old = os.path.join(os.environ.get("APPDATA", ""), "uv", "tools", UV_TOOL) if (OS == "windows" and os.environ.get("APPDATA")) else None
+    old_copies = []
+    if appdata_old and os.path.isdir(appdata_old) and os.path.normcase(os.path.abspath(appdata_old)) != os.path.normcase(os.path.abspath(os.path.join(tool_dir, UV_TOOL))):
+        old_copies.append(appdata_old)
+    old_copies += [c["path"] for c in msix if os.path.isdir(c["path"])]
+    plan = {
+        "os": OS,
+        "apply": apply_flag,
+        "clean_old": clean_old,
+        "appdata_redirected": redirect or False,
+        "uv_cmd": uv_cmd,
+        "current_nlm": NLM,
+        "current_nlm_target": cur_target,
+        "in_appdata": bool(cur_target and "appdata" in cur_target.lower()),
+        "target_uv_tool_dir": tool_dir if OS == "windows" else None,
+        "target_uv_python_dir": py_dir if OS == "windows" else None,
+        "msix_shadow_copies": msix,
+        "blocking_processes": locks,
+        "old_copies_to_clean": old_copies,
+    }
+    if OS == "windows":
+        plan["powershell_steps"] = [
+            f'[Environment]::SetEnvironmentVariable("UV_TOOL_DIR", "{tool_dir}", "User")',
+            f'[Environment]::SetEnvironmentVariable("UV_PYTHON_INSTALL_DIR", "{py_dir}", "User")',
+            f'"{sys.executable}" "{os.path.abspath(__file__)}" setup-nlm --apply' + (" --clean-old" if old_copies else ""),
+        ]
+    if not apply_flag:
+        plan["note"] = ("Dry run (nothing changed). Close Claude Desktop first if blocking_processes is non-empty, "
+                        "then rerun with --apply (and --clean-old to remove stale AppData/MSIX shadows). "
+                        "Google login (~/.notebooklm-mcp-cli) is untouched. Details: references/host-env.md.")
+        return print(json.dumps(plan, ensure_ascii=False, indent=1))
+    if redirect:
+        sys.exit(f"STOP: running inside MSIX container ({redirect}); writes here are redirected to LocalCache. "
+                 f'Open a normal PowerShell window (outside Claude Desktop) and run:\n  "{sys.executable}" "{os.path.abspath(__file__)}" setup-nlm --apply'
+                 + (" --clean-old" if clean_old else ""))
+    if not uv_cmd:
+        sys.exit(f"STOP: uv not found. Install uv first ({install_hint('uv')}), then rerun setup-nlm --apply.")
+    if locks:
+        pids = ", ".join(x["pid"] for x in locks)
+        sys.exit(f"STOP: notebooklm-mcp.exe is currently running (PID: {pids}) and locks ~/.local/bin/notebooklm-mcp.exe (os error 32). "
+                 "Close Claude Desktop (or any agent using NotebookLM MCP), then rerun setup-nlm --apply.")
+    run_env = dict(env)
+    if OS == "windows":
+        run_env["UV_TOOL_DIR"] = tool_dir
+        run_env["UV_PYTHON_INSTALL_DIR"] = py_dir
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as k:
+                winreg.SetValueEx(k, "UV_TOOL_DIR", 0, winreg.REG_SZ, tool_dir)
+                winreg.SetValueEx(k, "UV_PYTHON_INSTALL_DIR", 0, winreg.REG_SZ, py_dir)
+            print(f"SET USER ENV UV_TOOL_DIR={tool_dir}")
+            print(f"SET USER ENV UV_PYTHON_INSTALL_DIR={py_dir}")
+        except Exception as ex:
+            print(f"WARN: could not persist User env vars ({ex}); set UV_TOOL_DIR and UV_PYTHON_INSTALL_DIR in Windows Settings.")
+        cmd = uv_cmd + ["tool", "install", "--force", "--python", "3.12", "--python-preference", "only-managed", UV_TOOL]
+    else:
+        cmd = uv_cmd + ["tool", "install", "--upgrade", "--python", "3.12", UV_TOOL]
+    p = subprocess.run(cmd, env=run_env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode != 0:
+        sys.exit(f"STOP: nlm install failed (exit {p.returncode}):\n{(p.stdout + p.stderr).strip()[-800:]}")
+    new_nlm = find_nlm()
+    if not new_nlm: sys.exit("STOP: install finished but nlm executable was not found.")
+    p_ver = subprocess.run([new_nlm, "--version"], env=run_env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p_ver.returncode != 0: sys.exit(f"STOP: new nlm did not start:\n{(p_ver.stdout + p_ver.stderr).strip()[-500:]}")
+    new_target = _nlm_target(new_nlm)
+    p_auth = subprocess.run([new_nlm, "login", "--check"], env=run_env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    cleaned, clean_errors = [], []
+    if clean_old and old_copies:
+        for d in old_copies:
+            try: shutil.rmtree(d); cleaned.append(d)
+            except OSError as ex: clean_errors.append(f"{d}: {ex}")
+    print(json.dumps({
+        "ok": True,
+        "nlm": new_nlm,
+        "nlm_target": new_target,
+        "in_appdata": bool(new_target and "appdata" in new_target.lower()),
+        "nlm_version": p_ver.stdout.strip().splitlines()[0] if p_ver.stdout.strip() else "",
+        "nlm_auth_ok": p_auth.returncode == 0,
+        "cleaned_old_copies": cleaned,
+        "clean_errors": clean_errors,
+        "note": "Restart Claude Desktop / other agents once so they pick up the new UV_TOOL_DIR User env vars." if OS == "windows" else "Done.",
+    }, ensure_ascii=False, indent=1))
+
 def doctor():
     r = {"skill_version": SKILL_VERSION, "script_version": VERSION, "os": OS, "os_detail": platform.platform(), "python": sys.version.split()[0],
          "python_ok": sys.version_info >= (3, 10),
@@ -383,13 +520,12 @@ def doctor():
                 r["nlm_cause"] = (f"nlm was installed from inside the MSIX app {msix[0]['package']} (e.g. Claude Desktop's "
                                   "computer bridge), so its files are only visible inside that app. Not a sign-in problem and "
                                   "nlm is not broken: do NOT run auth refresh / login, and do NOT reinstall with --force.")
-                r["fix_nlm"] = ("Ask the user to pick one; it must be run from a normal terminal OUTSIDE that app "
-                                "(inside it, writes to %APPDATA% are redirected back into the app's private copy): "
-                                f'(A, recommended) copy:  robocopy "{src}" "%APPDATA%\\uv\\tools\\{UV_TOOL}" /E  '
-                                f'(B) junction:  cmd /c mklink /J "%APPDATA%\\uv" "{os.path.dirname(os.path.dirname(src))}"  '
-                                "(breaks if that app is uninstalled or reset)  "
-                                f"(C) a separate install:  uv tool install {UV_TOOL}=={ver}  "
-                                "Then run doctor again. Details: references/platform-claude.md, 'Windows: Claude Desktop is an MSIX app'.")
+                r["fix_nlm"] = ("Ask the user to pick one; it must be run from a normal PowerShell OUTSIDE that app "
+                                "(inside it, writes to %APPDATA% are redirected back into the app's private copy; see references/host-env.md): "
+                                f'(A, recommended — permanent fix outside AppData) close Claude Desktop, then run:  "{sys.executable}" "{os.path.abspath(__file__)}" setup-nlm --apply --clean-old   '
+                                f'(B, copy & remove shadow) robocopy "{src}" "%APPDATA%\\uv\\tools\\{UV_TOOL}" /E  then delete "{src}"  '
+                                f'(C, separate install) uv tool install {UV_TOOL}=={ver}  '
+                                "Then run doctor again.")
             else:
                 r["fix_nlm"] = ("nlm is installed but does not start (see nlm_error). Show the error to the user before changing "
                                 "anything; do not reinstall with --force without asking. Not a sign-in problem, so auth refresh will not help.")
@@ -404,9 +540,18 @@ def doctor():
                     + (f"Because this agent runs inside {redirect}, ask the user to run this in a normal PowerShell window: " if redirect else "Ask the user first, then run: ")
                     + up
                 )
-            if msix: r["note_nlm_msix"] = ("nlm also exists in an MSIX app's private storage (nlm_msix_copies). If other agents "
-                                           "on this computer report 'canonicalize' errors, see platform-claude.md. "
-                                           "A copy installed from a normal PowerShell window works for every agent.")
+            if OS == "windows":
+                tgt = _nlm_target(NLM)
+                if tgt: r["nlm_target"] = tgt
+            if msix:
+                r["warn_nlm_duplicate_msix"] = (
+                    "Duplicate nlm copy found inside MSIX LocalCache (nlm_msix_copies). "
+                    "Future nlm upgrades from outside Claude Desktop can be shadowed by this stale copy when running inside Claude. "
+                    f'Close Claude Desktop and run in a normal PowerShell: "{sys.executable}" "{os.path.abspath(__file__)}" setup-nlm --apply --clean-old '
+                    "(details: references/host-env.md)."
+                )
+                r["note_nlm_msix"] = ("nlm also exists in an MSIX app's private storage (nlm_msix_copies). "
+                                      "Moving nlm outside AppData with `setup-nlm --apply --clean-old` eliminates shadow copies across all agents (see references/host-env.md).")
             rc, out = run(["login", "--check"], timeout=120)
             r["nlm_auth_ok"] = rc == 0
             if rc != 0:
@@ -1212,10 +1357,16 @@ def _nlm_python():
     """Find the Python executable inside the environment where nlm (notebooklm-mcp-cli) is installed."""
     cands = [os.environ.get("NLM_PYTHON")]
     if OS == "windows":
+        tgt = _nlm_target(NLM)
+        if tgt: cands.append(tgt)
+        for d in (os.environ.get("UV_TOOL_DIR"), _shared_uv_dirs()[0]):
+            if d: cands.append(os.path.join(d, UV_TOOL, "Scripts", "python.exe"))
         for e in ("APPDATA", "LOCALAPPDATA"):
             if os.environ.get(e): cands.append(os.path.join(os.environ[e], "uv", "tools", UV_TOOL, "Scripts", "python.exe"))
         for c in msix_nlm_copies(): cands.append(os.path.join(c["path"], "Scripts", "python.exe"))
     else:
+        if os.environ.get("UV_TOOL_DIR"):
+            cands.append(os.path.join(os.environ["UV_TOOL_DIR"], UV_TOOL, "bin", "python"))
         cands += [os.path.expanduser(f"~/.local/share/uv/tools/{UV_TOOL}/bin/python"),
                   os.path.expanduser(f"~/Library/Application Support/uv/tools/{UV_TOOL}/bin/python")]
     if NLM and os.path.exists(NLM):
@@ -1835,7 +1986,9 @@ COMMANDS = {   # name: (min files, max files, {option: type, None = switch}); bg
     "snippet": (1, 1, {"--auto-download": None, "--selftest-only": None, "--as-function": None}),
     "sync-chrome": (0, 0, {"--port": int, "--chrome": str, "--launcher-only": None, "--mcp-config": None, "--status": None, "--stop": None,
                            "--hold": None, "--minutes": int}),
-    "find-download": (1, 1, {"--dir": str, "--since-min": float}), "doctor": (0, 0, {}), "sbom": (0, 0, {"--out": str}), "init": (0, 0, {"--force": None}),
+    "find-download": (1, 1, {"--dir": str, "--since-min": float}), "doctor": (0, 0, {}),
+    "setup-nlm": (0, 0, {"--apply": None, "--clean-old": None}),
+    "sbom": (0, 0, {"--out": str}), "init": (0, 0, {"--force": None}),
     "state-pull": (0, 1, {"--force": None, "--no-git": None}),
     "state-push": (0, 1, {"--force": None, "--no-git": None, "--host": str}),
     "rebuild-ledger": (0, 0, {"--force": None, "--allow-unreadable": None}), "known": (0, 0, {}), "import-official": (1, 1, {}),
@@ -1862,6 +2015,7 @@ def main():
         busy = [j["name"] for j in jobs() if j["state"] in ("running", "starting") and j["argv"] and j["argv"][0] in WRITERS]
         if busy: sys.exit(f"STOP: background job {busy} is writing the ledger right now. Wait for it (bg-status) or bg-stop it.")
     if cmd == "doctor": return doctor()
+    if cmd == "setup-nlm": return setup_nlm()
     if cmd == "sbom": return sbom_cmd()
     if cmd == "dupes": return dupes(files[0], files[1:])
     if cmd == "lint": return lint(sys.argv[2], float(arg("--max-ratio") or 0.02))
