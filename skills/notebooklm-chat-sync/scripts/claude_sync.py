@@ -49,7 +49,7 @@ Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Wind
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
 VERSION = "2.14.1"
-SKILL_VERSION = "4.3.5"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+SKILL_VERSION = "4.3.6"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 MIN_NLM_VERSION = "0.21.5"
 CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")

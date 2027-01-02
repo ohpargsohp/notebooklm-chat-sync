@@ -26,7 +26,7 @@ Use GitHub's **Private vulnerability reporting** instead:
 - **External tools:**
   - Keep [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) (`nlm`) at **0.21.5 or newer** (`doctor` warns if it is older).
   - `sync-chrome --mcp-config` pins `chrome-devtools-mcp@1.17.0` instead of pulling `@latest` unverified on every launch.
-- **Verified releases:** Starting with `v4.3.4`, every GitHub release is built in GitHub Actions, ships a machine-readable CycloneDX SBOM (`sbom.cdx.json`), a human-readable Excel SBOM (`sbom.xlsx`, from the next release after `v4.3.5`), and SHA-256 digests, plus GitHub Build Provenance Attestations. Verify a downloaded zip with:
+- **Verified releases:** Starting with `v4.3.4`, every GitHub release is built in GitHub Actions, ships a machine-readable CycloneDX SBOM (`sbom.cdx.json`), a human-readable Excel SBOM (`sbom.xlsx`, starting with `v4.3.6`), and SHA-256 digests, plus GitHub Build Provenance Attestations. Verify a downloaded zip with:
 
 ```bash
 gh attestation verify notebooklm-chat-sync.zip --repo ohpargsohp/notebooklm-chat-sync

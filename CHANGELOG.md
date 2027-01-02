@@ -2,6 +2,20 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v4.3.6 — Human-Readable Excel SBOM
+
+Adds an Excel SBOM (`sbom.xlsx`) alongside the machine-readable CycloneDX JSON SBOM (`sbom.cdx.json`) on every release, so security reviewers and everyday users can inspect release contents and dependencies directly in Excel.
+
+### New
+- **Human-readable Excel SBOM (`sbom.xlsx`):** ships with every release and includes three structured sheets (`Overview`, `Components`, and `Bundled Files` listing every plain-text file inside `notebooklm-chat-sync.zip` with its byte size and SHA-256).
+- **Verified & attested:** `sbom.xlsx` is included in GitHub Build Provenance Attestations, SHA-256 release digests, and post-upload download verification in `.github/workflows/release.yml`.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are kept. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.3.5 — Review Sheet Fix, Cleaner Skill Docs & Dependabot
 
 Fixes an Excel corruption edge case on all-`SKIP` batches, tightens script safety and agent readability, and brings the release zip in sync with the streamlined docs.
