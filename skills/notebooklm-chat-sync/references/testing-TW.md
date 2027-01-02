@@ -35,6 +35,7 @@
   - `assign` 的停止條件：缺分類、缺筆記本、`--create`、CHANGED／UNCHANGED／空白保留。用假的 nlm 測過。
   - `build_review_xlsx.py`：用 746 篇真資料測過。
   - 跨平台功能（2026-12-13，Linux、用假的 nlm）：`bg upload` 背景上傳（從別的資料夾、用相對路徑也對）、兩個寫清單的工作同時跑會被擋（背景和前景都擋）、`bg-stop` 後重跑會接續、行程被強制結束會顯示 `died`、`bg` 跑別的腳本、`nlm` 轉送、`sha256` 跟 `sha256sum` 一樣、讀 UTF-16（有／沒有 BOM）和 UTF-8 BOM 的分類檔、非 UTF-8 主控台下中文正常輸出（2.6 會當掉）、`init` 在沒同步過時建空清單、有同步筆記本或 nlm 不能用時拒絕建立、`collect_chunks.py` 1.3 從兩個資料夾、三種檔案格式組回並排除舊批次。
+  - **v4.3.7（2027-01-02）**：`claude_sync.py sbom` 在跨平台 CI（Windows、macOS、Linux）與真實 Windows 電腦實測通過（掃描本機 `nlm 0.21.5` 的 uv 環境共 83 個 Python 套件，加上 `openpyxl`、鎖定的 `chrome-devtools-mcp@1.17.0` 與本機 8 支腳本 SHA-256，輸出 `sbom-local.cdx.json` 與四分頁 `sbom-local.xlsx`）。
   - **v4.3.5（2027-01-02）**：整批對話全標 `SKIP` 的 `review.xlsx` 產生（不建立無效 `A1:D1` 表格與反向 `SUM` 公式）、`--read` 原子寫入與時間戳 `.bak_*.json` 備份保留、`collect_chunks.py` 參數防呆與含 `#PAD`／多批次 `tag` 重組、`find-download` 串流 SHA-256，以及 `SKILL.md` 日常速查流與 `references/site-changed.md` 拆檔——皆通過跨平台 CI（Windows、macOS、Linux）驗證。
   - **v4.3.4（2027-01-01）**：安全強化與發布驗證在 CI（Windows、macOS、Linux）測過：`doctor` 會在 `nlm < 0.21.5` 時顯示 `warn_nlm_outdated`、資料夾權限過寬時顯示 `warn_root_permissions`；`sync-chrome --mcp-config` 鎖定 `chrome-devtools-mcp@1.17.0`；`delete-pending --yes` 只會刪掉前一次 `pending` 或不加 `--yes` 的 `delete-pending` 列出過的來源；`.github/release.py` 產生 CycloneDX 1.5 SBOM（`sbom.cdx.json`）並搭配 GitHub Build Provenance Attestation。也在真實 Windows 電腦上以 `nlm 0.21.5` 與 v4.3.3 ChatGPT 腳本驗證過。
   - **v4.3.3（2027-01-01）**：三支腳本的公開報告和自我檢查項目都沒有標題、內容或編號，用模擬網站測過，包含欄位改變、回應不是 JSON 的情況。ChatGPT v4.3.3 瀏覽器腳本也在真實網站跑過。

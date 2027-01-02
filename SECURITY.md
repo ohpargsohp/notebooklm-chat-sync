@@ -26,6 +26,7 @@ Use GitHub's **Private vulnerability reporting** instead:
 - **External tools:**
   - Keep [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) (`nlm`) at **0.21.5 or newer** (`doctor` warns if it is older).
   - `sync-chrome --mcp-config` pins `chrome-devtools-mcp@1.17.0` instead of pulling `@latest` unverified on every launch.
+- **Local environment SBOM:** Because `nlm` (`notebooklm-mcp-cli`) and `openpyxl` are installed separately on each user's computer, run `python claude_sync.py sbom` (starting with `v4.3.7`) to generate a machine-accurate `sbom-local.cdx.json` and 4-sheet `sbom-local.xlsx` covering every transitive package installed inside your local `nlm` environment, `openpyxl`, pinned `chrome-devtools-mcp`, and local sync script SHA-256 digests.
 - **Verified releases:** Starting with `v4.3.4`, every GitHub release is built in GitHub Actions, ships a machine-readable CycloneDX SBOM (`sbom.cdx.json`), a human-readable Excel SBOM (`sbom.xlsx`, starting with `v4.3.6`), and SHA-256 digests, plus GitHub Build Provenance Attestations. Verify a downloaded zip with:
 
 ```bash

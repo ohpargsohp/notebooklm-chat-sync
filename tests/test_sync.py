@@ -376,6 +376,25 @@ class Release(Case):
         finally:
             wb.close()
 
+    def test_local_sbom_command_outputs_json_and_xlsx(self):
+        self.init(); out_dir = os.path.join(self.tmp, "sbom_out")
+        res = json.loads(self.sync("sbom", "--out", out_dir, NLM_PYTHON=sys.executable))
+        self.assertTrue(os.path.exists(res["json"])); self.assertTrue(os.path.exists(res["xlsx"]))
+        self.assertGreaterEqual(res["scripts"], 8); self.assertGreaterEqual(res["nlm_packages"], 1)
+        bom = load(res["json"])
+        self.assertEqual((bom["bomFormat"], bom["specVersion"]), ("CycloneDX", "1.5"))
+        self.assertTrue(any(c["name"] == "chrome-devtools-mcp" and c["version"] == "1.17.0" for c in bom["components"]))
+        from openpyxl import load_workbook
+        wb = load_workbook(res["xlsx"])
+        try:
+            self.assertEqual(wb.sheetnames, ["Overview", "CLI & MCP (nlm)", "Other Tools", "Local Scripts"])
+            self.assertEqual(wb["Overview"]["B2"].value, "notebooklm-chat-sync")
+            self.assertGreaterEqual(wb["CLI & MCP (nlm)"].max_row, 2)
+            self.assertGreaterEqual(wb["Other Tools"].max_row, 2)
+            self.assertGreaterEqual(wb["Local Scripts"].max_row, 9)
+        finally:
+            wb.close()
+
 
 class OldJobs(Case):
     def test_doctor_forgets_jobs_that_were_interrupted_long_ago(self):

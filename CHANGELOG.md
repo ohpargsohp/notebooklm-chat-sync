@@ -2,6 +2,21 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v4.3.7 — Local Environment SBOM Command (`claude_sync.py sbom`)
+
+Adds a `sbom` command so any user or security reviewer can generate an exact, machine-specific SBOM of every transitive package installed inside their local `nlm` (`notebooklm-mcp-cli`) environment, `openpyxl`, pinned `chrome-devtools-mcp`, and local sync scripts.
+
+### New
+- **`python claude_sync.py sbom [--out DIR]` (`claude_sync.py` 2.15.0):**
+  - Inspects the actual Python environment behind `nlm` (supports `uv` tools, Windows MSIX copies, and standard venv/pip installs), local `openpyxl` / `et-xmlfile`, pinned `chrome-devtools-mcp@1.17.0`, and all local `.py`/`.js` sync scripts with live SHA-256 digests.
+  - Writes both machine-readable **`sbom-local.cdx.json`** (CycloneDX 1.5) and human-readable **`sbom-local.xlsx`** with four filtered sheets (`Overview`, `CLI & MCP (nlm)`, `Other Tools`, `Local Scripts`), omitting user home paths for privacy.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are kept. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.3.6 — Human-Readable Excel SBOM
 
 Adds an Excel SBOM (`sbom.xlsx`) alongside the machine-readable CycloneDX JSON SBOM (`sbom.cdx.json`) on every release, so security reviewers and everyday users can inspect release contents and dependencies directly in Excel.
