@@ -7,7 +7,7 @@ import pathlib
 from xml.sax.saxutils import escape
 
 OUT = pathlib.Path(__file__).resolve().parent.parent
-W, H = 1000, 600
+W, H = 1000, 648
 FONT = "Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
 
@@ -105,9 +105,9 @@ def build(t):
 
     rect(250, 420, 140, 102, t["card"], t["green"])
     text(262, 442, "Antigravity", size=13.5, weight=700)
-    pill(318, 450, 112, "local / priv. Git", t["green"], t["greenbg"])
-    text(262, 488, "Local transcripts", size=12, color=t["sub"])
-    text(262, 505, "+ multi-PC repo", size=12, color=t["sub"])
+    pill(318, 450, 112, "no browser", t["green"], t["greenbg"])
+    text(262, 488, "Local brain/ DB", size=12, color=t["sub"])
+    text(262, 505, "chats/<uuid>.md", size=11.5, color=t["sub"], mono=True)
 
     path("M228,380 C242,380 236,184 248,184")
     path("M228,400 C242,400 236,292 248,292")
@@ -125,7 +125,7 @@ def build(t):
     path("M602,338 L602,350")
     rect(418, 460, 368, 54, t["chip"], t["cstroke"], r=8)
     text(432, 481, "LOCAL STATE", size=10.5, color=t["faint"], weight=700, ls=1.1)
-    text(432, 500, "uploaded_ledger.json · policy.json · exports/", size=11.5, color=t["sub"], mono=True)
+    text(432, 500, "uploaded_ledger.json · policy.json · local_config.json", size=11, color=t["sub"], mono=True)
     # every transfer path joins one line into step 1
     a(f'<path d="M390,184 L398,184 M390,292 L398,292 M390,380 L398,380 M390,471 L398,471 M398,183 L398,471" fill="none" '
       f'stroke="{t["line"]}" stroke-width="1.6"/>')
@@ -148,8 +148,21 @@ def build(t):
     text(892, 442, "ledger lost?", size=11.5, color=t["sub"], anchor="middle")
     text(892, 459, "rebuild-ledger", size=11.5, color=t["sub"], anchor="middle", mono=True)
 
+    # ── Multi-PC Private Git Repo bridge (Mode A chats + Mode B shared ledger) ─────────
+    rect(16, 544, 784, 62, t["zone"], t["teal"], r=12, dash="5 4")
+    a(f'<rect x="16" y="558" width="3" height="34" rx="1.5" fill="{t["teal"]}"/>')
+    text(30, 566, "OPTIONAL MULTI-PC · YOUR PRIVATE GIT REPO", size=11, color=t["teal"], weight=700, ls=1.0)
+    text(30, 586, "Mode A (backup PC):", size=12, color=t["text"], weight=700)
+    text(154, 586, "export --git-push (chats/<uuid>.md, no ledger/nlm)", size=12, color=t["sub"])
+    text(472, 566, "Mode B (any-PC sync):", size=12, color=t["text"], weight=700)
+    text(612, 566, "state-pull / state-push", size=11.5, color=t["teal"], weight=700, mono=True)
+    text(472, 586, "Shared state/ ledger + sanitized policy (guard on conflict)", size=12, color=t["sub"])
+    # Bidirectional connectors: Antigravity <-> chats/*.md, LOCAL STATE <-> state/
+    a(f'<path d="M320,524 L320,542" fill="none" stroke="{t["teal"]}" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>')
+    a(f'<path d="M602,516 L602,542" fill="none" stroke="{t["teal"]}" stroke-width="1.6" stroke-dasharray="4 3" marker-start="url(#arr)" marker-end="url(#arr)"/>')
+
     # ── Legend ──────────────────────────────────────────────────────────────────────────
-    y = 566
+    y = 630
     a(f'<line x1="24" y1="{y - 4}" x2="52" y2="{y - 4}" stroke="{t["line"]}" stroke-width="1.6"/>')
     text(60, y, "chat data", size=12, color=t["sub"])
     a(f'<line x1="140" y1="{y - 4}" x2="168" y2="{y - 4}" stroke="{t["purple"]}" stroke-width="1.6" stroke-dasharray="3 4"/>')

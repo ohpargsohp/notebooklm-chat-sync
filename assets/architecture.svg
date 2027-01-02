@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" role="img" aria-label="notebooklm-chat-sync architecture">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 648" width="1000" height="648" role="img" aria-label="notebooklm-chat-sync architecture">
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/></marker><marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8250df"/></marker></defs>
-<rect x="0.5" y="0.5" width="999" height="599" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<rect x="0.5" y="0.5" width="999" height="647" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
 <rect x="404" y="14" width="396" height="62" rx="12" fill="#f6f8fa" stroke="#8250df" stroke-width="1" stroke-dasharray="5 4"/>
 <text x="420" y="36" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#8250df" text-anchor="start" letter-spacing="1.1">YOUR AGENT'S AI PROVIDER</text>
 <text x="420" y="56" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">Sees titles and first messages to propose topics,</text>
@@ -50,9 +50,9 @@
 <rect x="250" y="420" width="140" height="102" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
 <text x="262" y="442" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328" text-anchor="start">Antigravity</text>
 <rect x="262.0" y="450" width="112" height="20" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
-<text x="318" y="464" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1a7f37" text-anchor="middle">local / priv. Git</text>
-<text x="262" y="488" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">Local transcripts</text>
-<text x="262" y="505" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">+ multi-PC repo</text>
+<text x="318" y="464" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1a7f37" text-anchor="middle">no browser</text>
+<text x="262" y="488" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">Local brain/ DB</text>
+<text x="262" y="505" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="start">chats/&lt;uuid&gt;.md</text>
 <path d="M228,380 C242,380 236,184 248,184" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
 <path d="M228,400 C242,400 236,292 248,292" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="404" y="92" width="396" height="436" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
@@ -81,7 +81,7 @@
 <path d="M602,338 L602,350" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="418" y="460" width="368" height="54" rx="8" fill="#eef1f4" stroke="#d0d7de" stroke-width="1"/>
 <text x="432" y="481" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#818b98" text-anchor="start" letter-spacing="1.1">LOCAL STATE</text>
-<text x="432" y="500" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="start">uploaded_ledger.json · policy.json · exports/</text>
+<text x="432" y="500" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start">uploaded_ledger.json · policy.json · local_config.json</text>
 <path d="M390,184 L398,184 M390,292 L398,292 M390,380 L398,380 M390,471 L398,471 M398,183 L398,471" fill="none" stroke="#8c959f" stroke-width="1.6"/>
 <path d="M398,183 L416,183" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
 <path d="M786,291 L793,291 L793,80" fill="none" stroke="#8250df" stroke-width="1.6" stroke-dasharray="3 4" marker-end="url(#arrp)"/>
@@ -107,11 +107,21 @@
 <path d="M966,404 L966,487 L788,487" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arr)"/>
 <text x="892" y="442" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="middle">ledger lost?</text>
 <text x="892" y="459" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="middle">rebuild-ledger</text>
-<line x1="24" y1="562" x2="52" y2="562" stroke="#8c959f" stroke-width="1.6"/>
-<text x="60" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">chat data</text>
-<line x1="140" y1="562" x2="168" y2="562" stroke="#8250df" stroke-width="1.6" stroke-dasharray="3 4"/>
-<text x="176" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">titles and first messages only</text>
-<line x1="368" y1="562" x2="396" y2="562" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="404" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">recovery</text>
-<text x="976" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#818b98" text-anchor="end">No sync server of its own · every delete needs your yes</text>
+<rect x="16" y="544" width="784" height="62" rx="12" fill="#f6f8fa" stroke="#0f766e" stroke-width="1" stroke-dasharray="5 4"/>
+<rect x="16" y="558" width="3" height="34" rx="1.5" fill="#0f766e"/>
+<text x="30" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e" text-anchor="start" letter-spacing="1.0">OPTIONAL MULTI-PC · YOUR PRIVATE GIT REPO</text>
+<text x="30" y="586" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#1f2328" text-anchor="start">Mode A (backup PC):</text>
+<text x="154" y="586" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">export --git-push (chats/&lt;uuid&gt;.md, no ledger/nlm)</text>
+<text x="472" y="566" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#1f2328" text-anchor="start">Mode B (any-PC sync):</text>
+<text x="612" y="566" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="700" fill="#0f766e" text-anchor="start">state-pull / state-push</text>
+<text x="472" y="586" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">Shared state/ ledger + sanitized policy (guard on conflict)</text>
+<path d="M320,524 L320,542" fill="none" stroke="#0f766e" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<path d="M602,516 L602,542" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-dasharray="4 3" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<line x1="24" y1="626" x2="52" y2="626" stroke="#8c959f" stroke-width="1.6"/>
+<text x="60" y="630" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">chat data</text>
+<line x1="140" y1="626" x2="168" y2="626" stroke="#8250df" stroke-width="1.6" stroke-dasharray="3 4"/>
+<text x="176" y="630" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">titles and first messages only</text>
+<line x1="368" y1="626" x2="396" y2="626" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="404" y="630" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">recovery</text>
+<text x="976" y="630" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#818b98" text-anchor="end">No sync server of its own · every delete needs your yes</text>
 </svg>

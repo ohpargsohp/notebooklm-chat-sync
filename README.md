@@ -14,7 +14,7 @@
 
 <img src="assets/demo.gif" width="860" alt="Four-scene demo with sample data: 1. One prompt triggers a self-testing incremental fetch across Claude, ChatGPT, Gemini and local Antigravity (skipping unchanged chats); 2. Web-UI and system wrapper markup is cleaned, linted and checked for cross-AI duplicates; 3. You review, edit topics or mark SKIP in review.xlsx; 4. Verified upload to NotebookLM topic notebooks, deleting old copies only after your explicit confirmation">
 
-<sub>Demo with sample data · [Quick start](#quick-start) · [How it works](#how-it-works) · [Supported environments](#supported-environments) · [Privacy](#privacy-and-safety) · [Install guide](skills/notebooklm-chat-sync/INSTALL.md)</sub>
+<sub>Demo with sample data · [Quick start](#quick-start) · [How it works](#how-it-works) · [Antigravity &amp; multi-PC](#antigravity-and-multi-pc-sync) · [Supported environments](#supported-environments) · [Privacy](#privacy-and-safety) · [Install guide](skills/notebooklm-chat-sync/INSTALL.md)</sub>
 
 </div>
 
@@ -53,26 +53,6 @@ Manual tool setup (if you prefer installing yourself):
 
 </details>
 
-<details>
-<summary><b>Multi-PC workflow: Mode A (backup-only) &amp; Mode B (shared ledger via Private Git Repo)</b></summary>
-
-Use a **Private** Git repo to keep multiple computers in sync with zero merge conflicts (one `<uuid>.md` file per Antigravity chat, plus an optional `state/` folder for a shared NotebookLM ledger):
-
-```bash
-# Mode A — Backup-only secondary PC (no ledger, no nlm needed):
-python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
-
-# Mode B — Sync directly to NotebookLM from ANY PC (take turns, never concurrently):
-python claude_sync.py state-pull D:/Data/Antigravity-Backup   # pulls shared ledger & policy in 1s
-python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
-# ... run normal lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
-python claude_sync.py state-push                              # pushes updated ledger (stops on divergence)
-```
-
-Once linked, `doctor` detects `shared_state_repo` automatically and reminds your agent to `state-pull` before and `state-push` after every sync. See [`sources.md`](skills/notebooklm-chat-sync/references/sources.md) for details.
-
-</details>
-
 ## Highlights
 
 | Feature | Why it matters |
@@ -95,6 +75,32 @@ Once linked, `doctor` detects `shared_state_repo` automatically and reminds your
 3. **Upload &amp; replace** — Uploads 3 chats first as a canary, then the rest; verifies source counts and deletes old copies only after you confirm the exact list.
 
 Adapts automatically to **Claude Desktop** ([`platform-claude.md`](skills/notebooklm-chat-sync/references/platform-claude.md)) and **local agents** ([`platform-local.md`](skills/notebooklm-chat-sync/references/platform-local.md)).
+
+## Antigravity and multi-PC sync
+
+Google Antigravity works as **both a sync agent and a 4th conversation source**, with a different pipeline from browser-based AIs:
+
+- **Direct local transcripts (no browser needed):** `antigravity_sync.py` reads `~/.gemini/antigravity/conversation_summaries.db` (read-only) and `brain/<uuid>/.../transcript.jsonl` (+ `transcript_full.jsonl` for truncated turns). It automatically excludes subagents, thinking/tool logs, and `<USER_REQUEST>` / `<ADDITIONAL_METADATA>` / `<USER_SETTINGS_CHANGE>` system wrapper tags, keeping only clean prompts, visible replies, and attachment filenames.
+- **When running as your agent on Windows:** Antigravity closes detached processes started by its terminal when a command ends, so web fetching uses `sync-chrome --hold` and NotebookLM uploads run in the foreground.
+- **Two multi-PC modes via your own Private Git Repo** (one `chats/<uuid>.md` file per chat = zero merge conflicts):
+
+| Multi-PC mode | Best for | What each computer runs | Ledger &amp; safety |
+| :--- | :--- | :--- | :--- |
+| **Mode A · Backup-only secondary PC** | Work / travel PC backs up Antigravity chats; primary PC uploads everything | Secondary PC: `antigravity_sync.py export <repo> --git-push` (no ledger, no `nlm`) · Primary PC: `import --git-pull` + normal sync | Single ledger on primary PC; zero divergence risk |
+| **Mode B · Any-PC direct sync** | Two separate Antigravity PCs syncing to the **same** NotebookLM directly | Any PC: `claude_sync.py state-pull` (1 s) → normal sync → `claude_sync.py state-push` (take turns, never concurrently) | Shared `state/uploaded_ledger.json` + sanitized `state/policy.json` (each PC keeps its own paths/port in `local_config.json`), auto-backup + divergence/clobber guards |
+
+```bash
+# Mode A — Secondary PC backup only (no ledger, no nlm needed):
+python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
+
+# Mode B — Direct NotebookLM sync on any PC (seed once on primary PC with state-push):
+python claude_sync.py state-pull D:/Data/Antigravity-Backup   # 1 s on a new PC (skips 40-min rebuild-ledger)
+python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
+# ... run normal lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
+python claude_sync.py state-push                              # stops automatically if remote diverged
+```
+
+Once linked, `doctor` detects `shared_state_repo` automatically and reminds the agent to `state-pull` before and `state-push` after every sync. Full details: [`sources.md`](skills/notebooklm-chat-sync/references/sources.md).
 
 ## Supported environments
 
@@ -121,7 +127,8 @@ Real-account use so far is on **Windows**; automated tests run on **Windows, mac
 | Classification | Chat title and your first message (first 2 turns if unclear) | Your agent's AI provider |
 | Canary check | Text of 3 uploaded chats; titles in review sheet / reports | Your agent's AI provider |
 | Upload | Full text of each approved chat | Your Google NotebookLM |
-| Ledger &amp; settings | Nothing | Your computer |
+| Multi-PC backup &amp; state *(optional)* | Clean Antigravity Markdown (`chats/`), plus ledger &amp; sanitized policy (`state/` in Mode B) | Your own **Private** Git Repo (never public) |
+| Ledger &amp; settings | Nothing (single-PC) · `local_config.json` never leaves your PC | Your computer |
 
 Mark sensitive chats `SKIP` in `review.xlsx` (or run fetching via a local agent to keep raw exports off Claude's cloud). To report a vulnerability or verify release provenance and SBOM, see [`SECURITY.md`](SECURITY.md).
 

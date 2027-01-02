@@ -14,7 +14,7 @@
 
 <img src="assets/demo.gif" width="860" alt="四幕示範（範例資料）：1. 一句話跨 Claude、ChatGPT、Gemini 與本機 Antigravity 自我檢查並增量抓取（略過未變動對話）；2. 清除網頁排版與系統標記雜訊、lint 檢查並抓出跨 AI 重複；3. 在 review.xlsx 調整分類、標記 SKIP 並核准；4. 驗證後上傳到 NotebookLM 主題筆記本，經明確同意才刪舊版">
 
-<sub>示範用的是範例資料 · [快速開始](#快速開始) · [運作方式](#運作方式) · [支援環境](#支援環境) · [隱私與安全](#隱私與安全) · [完整安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
+<sub>示範用的是範例資料 · [快速開始](#快速開始) · [運作方式](#運作方式) · [Antigravity 與多機架構](#antigravity-現況與多機架構) · [支援環境](#支援環境) · [隱私與安全](#隱私與安全) · [完整安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
 
 </div>
 
@@ -53,26 +53,6 @@
 
 </details>
 
-<details>
-<summary><b>多台電腦同步：模式 A（純備份副機）與模式 B（透過 Private Git Repo 共用帳本）</b></summary>
-
-用自己的**私有（Private）Git Repo** 就能讓多台電腦零衝突同步（每篇 Antigravity 對話獨立 `<uuid>.md`，並可選配 `state/` 同步共用 NotebookLM 帳本）：
-
-```bash
-# 模式 A — 副機只做對話備份（不需 ledger、不必裝 nlm）：
-python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
-
-# 模式 B — 任何一台電腦都能直接上傳 NotebookLM（輪流同步、勿同時跑）：
-python claude_sync.py state-pull D:/Data/Antigravity-Backup   # 1 秒拉回共用帳本與分類規則
-python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
-# ... 照常執行 lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
-python claude_sync.py state-push                              # 推回更新後帳本（遠端分岔會自動擋下）
-```
-
-綁定一次後，`doctor` 會自動偵測 `shared_state_repo`，提醒 agent 每次同步前先 `state-pull`、完成後 `state-push`。詳見 [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md)。
-
-</details>
-
 ## 核心特色
 
 | 特色 | 為什麼實用 |
@@ -95,6 +75,32 @@ python claude_sync.py state-push                              # 推回更新後�
 3. **上傳並換新版**：先傳 3 篇抽查再全量上傳，核對來源數，且只在你確認過清單後才刪除對應舊版。
 
 會自動配合 **Claude 桌面版**（[`platform-claude-TW.md`](skills/notebooklm-chat-sync/references/platform-claude-TW.md)）與**本機 agent**（[`platform-local-TW.md`](skills/notebooklm-chat-sync/references/platform-local-TW.md)）運作。
+
+## Antigravity 現況與多機架構
+
+Google Antigravity 同時是**執行同步的桌面 agent**，也是**第 4 個對話來源**，運作方式與網頁版 AI 不同：
+
+- **直接讀本機紀錄（免開瀏覽器）：** `antigravity_sync.py` 以唯讀模式讀取 `~/.gemini/antigravity/conversation_summaries.db` 與 `brain/<uuid>/.../transcript.jsonl`（長文自動從 `transcript_full.jsonl` 補回），自動排除子代理、工具／思考過程 log，並剝離 `<USER_REQUEST>`／`<ADDITIONAL_METADATA>`／`<USER_SETTINGS_CHANGE>` 系統標記，只留乾淨問答與附件檔名。
+- **在 Windows 上當 agent 執行的實測現況：** Antigravity 終端機指令結束時會一併關掉子行程，因此抓網頁 AI 時以 `sync-chrome --hold` 維持同步用 Chrome，NotebookLM 上傳則在前景執行（Claude、ChatGPT、Gemini、Antigravity 四來源皆已端對端實測通過）。
+- **透過自己的私有 Git Repo 支援兩種多機模式**（每篇對話獨立 `chats/<uuid>.md`＝零合併衝突）：
+
+| 多機模式 | 適用情境 | 各電腦執行方式 | 帳本與防呆機制 |
+| :--- | :--- | :--- | :--- |
+| **模式 A · 純備份副機** | 工作／外出機只備份 Antigravity 對話，回主電腦統一進 NotebookLM | 副機：`antigravity_sync.py export <repo> --git-push`（免 ledger、免 `nlm`）· 主機：`import --git-pull` 接續同步 | 帳本只在主機維護，零分岔風險 |
+| **模式 B · 雙機共用帳本直傳** | 兩台不同 Antigravity 電腦都要直接同步到**同一個** NotebookLM | 任一台：`claude_sync.py state-pull`（1 秒）→ 正常同步 → `claude_sync.py state-push`（輪流跑、勿同時上傳） | 私有 Repo 共用 `state/uploaded_ledger.json` 與去路徑化 `state/policy.json`（各機磁碟路徑／埠號留在本機 `local_config.json`），內建自動備份與防分岔／防覆蓋檢查 |
+
+```bash
+# 模式 A — 副機純備份（免 ledger、免裝 nlm）：
+python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
+
+# 模式 B — 任一台電腦直接上傳 NotebookLM（主機首次先跑一次 state-push）：
+python claude_sync.py state-pull D:/Data/Antigravity-Backup   # 新電腦 1 秒拉回帳本（免等 40 分鐘 rebuild-ledger）
+python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
+# ... 照常執行 lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
+python claude_sync.py state-push                              # 遠端已變動時自動停下防覆蓋
+```
+
+綁定一次後，`doctor` 會自動偵測 `shared_state_repo`，提醒 agent 每次同步前先 `state-pull`、完成後 `state-push`。完整細節見 [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md)。
 
 ## 支援環境
 
@@ -121,7 +127,8 @@ python claude_sync.py state-push                              # 推回更新後�
 | 分類 | 對話標題與你的第一句話（標題不明確時加前兩回合） | agent 背後的 AI 服務 |
 | 抽查驗證 | 3 篇已上傳對話內文；確認表與報告中的標題 | agent 背後的 AI 服務 |
 | 上傳 | 每篇你核准的對話全文 | 你自己的 Google NotebookLM |
-| 帳本與設定 | 無 | 你的電腦 |
+| 多機備份與共用帳本 *（選用）* | 乾淨 Antigravity Markdown（`chats/`），模式 B 另含帳本與去路徑化 `policy.json`（`state/`） | 你自己的**私有（Private）** Git Repo（切勿公開） |
+| 帳本與設定 | 無（單機）· 本機 `local_config.json` 永不上傳 | 你的電腦 |
 
 敏感對話可在 `review.xlsx` 標成 `SKIP`（或改由本機 agent 抓取，讓原始匯出檔不經過 Claude 雲端）。回報漏洞或驗證發布檔來源證明與 SBOM，請見 [`SECURITY.md`](SECURITY.md)。
 
