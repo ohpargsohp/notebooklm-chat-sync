@@ -5,7 +5,7 @@
 
 ## Repository map
 - `skills/notebooklm-chat-sync/` — The distributable Agent Skill (`SKILL.md`, `INSTALL.md`, `references/`, `scripts/`, all paired with `-TW.md` Traditional Chinese files).
-- `skills/notebooklm-chat-sync/scripts/claude_sync.py` — Core cross-platform CLI shared by all 4 sources (Claude, ChatGPT, Gemini, Antigravity) and all host OSes.
+- `skills/notebooklm-chat-sync/scripts/claude_sync.py` — Core cross-platform CLI entrypoint shared by all 4 sources (Claude, ChatGPT, Gemini, Antigravity) and all host OSes; delegates shared-host operations to `host_env.py` and local SBOM generation to `sbom_local.py`.
 - `assets/src/` — Reproducible generators for `assets/architecture*.svg`, `assets/demo*.gif|mp4`, and `assets/social-preview.png`. Never hand-edit generated files in `assets/`.
 - `tests/` — Cross-platform Python suite (`tests/test_sync.py` + `tests/fake_nlm`) and Node browser-snippet suite (`tests/snippets.test.js`).
 
@@ -21,7 +21,7 @@
    - `README.md` and `README-TW.md` must match in counts of headings, table rows, list items, fenced code blocks, `<img ` tags, and `✅🟡⚪` marks (`test_both_readmes_say_the_same`).
    - All relative links across docs, READMEs, and `llms.txt` must resolve to existing files.
 4. **Architecture discipline:**
-   - Keep cross-agent / OS host rules inside `claude_sync.py` (`doctor`, `setup-nlm`, `state-pull`/`state-push`, `sync-chrome`) and the on-demand `references/host-env.md` (do not duplicate MSIX/multi-PC rules across platform files).
+   - Keep cross-agent / OS host rules inside `host_env.py` (invoked by `claude_sync.py`: `doctor`, `setup-nlm`, `state-pull`/`state-push`, `sync-chrome`) and the on-demand `references/host-env.md` (do not duplicate MSIX/multi-PC rules across platform files).
    - Preserve Windows safety rules: never recommend shell `>` / `Out-File` for `nlm` output (always `--out`), never auto-delete NotebookLM sources without explicit `--yes`, and never bypass browser security prompts or CAPTCHAs.
 5. **Privacy red line:** Never commit real user chat titles, personal file paths, real NotebookLM IDs, or credentials. All tests, demos, and diagrams must use synthetic sample data only.
 

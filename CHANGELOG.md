@@ -2,6 +2,25 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v4.4.3 — Modular Host/SBOM Split, Mode B Drift Detection & Faster CI
+
+Extracts the shared host environment and local SBOM generator into dedicated leaf modules (`host_env.py`, `sbom_local.py`), adds offline multi-PC Mode B ledger drift detection to `doctor`, hardens `setup-nlm --clean-old`, trims redundant historical logs from `platform-local.md`, adds contributor guides (`AGENTS.md`, `llms.txt`), and optimizes the CI matrix to prevent macOS runner queue timeouts.
+
+### New & Improved
+- **Offline Mode B ledger drift detection (`doctor` / `host_env.py` 1.0):**
+  - Emits **`warn_state_unpushed`** when a Mode B machine's local `uploaded_ledger.json` differs from the last synced snapshot (`last_synced_ledger_sha256`), reminding your agent to run `state-push`.
+  - Emits **`fix_state_pull`** when the local Private Git Repo clone already holds a newer `state/uploaded_ledger.json` than the last pull, catching stale ledgers immediately without network calls.
+- **Controlled modular split (`claude_sync.py` 2.19.0 → `host_env.py` 1.0 + `sbom_local.py` 1.0):**
+  - Slims `claude_sync.py` by ~30% (~2,050 → ~1,420 lines) with zero breaking CLI changes (`claude_sync.py` remains the single entrypoint, and `init` copies all modules to `<root>/sync/` automatically).
+- **Safer `setup-nlm --clean-old`:** skips directories that disappear after deleting a parent/overlay path (fixing spurious Windows `WinError 2` on MSIX shadow paths).
+- **Leaner docs & AI coding-agent discoverability:** trimmed redundant test-date prose from `references/platform-local.md` & `-TW.md` (already archived in `testing.md`), added `AGENTS.md` and `llms.txt` with automated link checks, and tuned `.github/workflows/tests.yml` so `macos-latest` runs Python 3.14 (keeping full Windows/macOS/Linux + Python 3.10/3.14 coverage while avoiding GitHub free-tier macOS VM queue timeouts).
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are kept. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.4.2 — Cross-Agent Shared Host Layer (`setup-nlm`), Bilingual Demos & README Overhaul
 
 Solves the Windows Claude Desktop (MSIX) vs Antigravity `nlm` sharing conflict permanently, adds a clean on-demand shared-host reference (`references/host-env.md`), and ships a complete EN/zh-TW visual and README refresh.

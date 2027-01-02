@@ -1,6 +1,6 @@
 # 共用主機環境：跨 Agent 與多機共用規則
 
-**什麼時候讀這份**：只有在 `doctor` 回報 `fix_nlm`、`warn_nlm_duplicate_msix`、`appdata_redirected`、`fix_root`，或第一次在 Windows 上讓多個 Agent（例如 Claude Desktop + Google Antigravity）或多台電腦共用時才讀。平常環境健康的日常同步直接跳過即可（0 token 負擔）。
+**什麼時候讀這份**：只有在 `doctor` 回報 `fix_nlm`、`warn_nlm_duplicate_msix`、`appdata_redirected`、`fix_root`、`warn_state_unpushed`、`fix_state_pull`，或第一次在 Windows 上讓多個 Agent（例如 Claude Desktop + Google Antigravity）或多台電腦共用時才讀。平常環境健康的日常同步直接跳過即可（0 token 負擔）。
 
 ## 設計原則：共用資料與工具一律放 `AppData` 之外
 任何要跨桌面 Agent（MSIX／非 MSIX）或跨電腦共用的檔案，都不能放在 Windows `AppData` 或單一 App 的私有容器裡：
@@ -43,7 +43,7 @@ Windows 版 Claude 桌面版是 MSIX 封裝程式，它透過電腦橋接啟動�
 | **模式 A · 純備份副機** | 副機只備份本機 Antigravity 對話，回主機統一上傳 | `antigravity_sync.py export <repo> --git-push`（免帳本、免 `nlm`） | `antigravity_sync.py import <repo> --git-pull` 接續同步 |
 | **模式 B · 雙機直傳** | 兩台以上電腦各自直接同步到同一個 NotebookLM（輪流跑） | `claude_sync.py state-pull <repo>`（1 秒，免等 40 分鐘重建）→ 正常同步 → `claude_sync.py state-push` | 相同（`doctor` 會從 `local_config.json` 自動偵測 `shared_state_repo`） |
 
-`state-pull` 與 `state-push` 在遠端分岔或本機有未推變更時都會自動停止防覆蓋，且各台電腦的 `storage_root`、`sync_chrome_port`、`shared_state_repo` 只留在本機。
+`state-pull` 與 `state-push` 在遠端分岔或本機有未推變更時都會自動停止防覆蓋，且各台電腦的 `storage_root`、`sync_chrome_port`、`shared_state_repo` 只留在本機。`doctor` 也會離線比對本機帳本與本機 Repo clone：若本機有未推變更會報 `warn_state_unpushed`，若本機 clone 已有新版帳本會報 `fix_state_pull`。
 
 ## 共用瀏覽器同步設定檔
 同一個 `<root>/chrome-sync-profile` 一次只能被一個 Chrome 開啟。啟動前用 `python claude_sync.py sync-chrome --status` 檢查，抓完後用 `sync-chrome --stop` 關閉 `--hold`。

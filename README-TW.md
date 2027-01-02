@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 與 Antigravity 的對話，變成同一個可搜尋的 NotebookLM 知識庫——按主題分類、只同步變動、絕不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.4.2-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.4.3-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -159,7 +159,7 @@ python <root>/sync/claude_sync.py setup-nlm --apply --clean-old
 skills/notebooklm-chat-sync/
 ├── SKILL.md, INSTALL.md          agent 流程與人類安裝指南（皆含 -TW 中文版）
 ├── references/                   平台說明、共用主機環境、來源筆記、品質檢查、改版排除、測試紀錄
-└── scripts/                      claude_sync.py、ChatGPT／Gemini／Antigravity 轉換器、*_snippet.js、xlsx 工具
+└── scripts/                      claude_sync.py、host_env.py、sbom_local.py、各來源轉換器、*_snippet.js、xlsx 工具
 assets/                           中英文雙語示範動畫（GIF／MP4）、日夜間雙語架構 SVG 與 Social Preview（assets/src/）
 tests/                            跨平台自動測試套件（含 tests/fake_nlm）
 ```

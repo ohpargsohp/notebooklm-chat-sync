@@ -589,18 +589,32 @@ class Antigravity(Case):
         self.assertEqual(load(os.path.join(root_b, "sync", "policy.json"))["storage_root"], root_b)
         doc_b = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
         self.assertEqual(os.path.normcase(doc_b["shared_state_repo"]), os.path.normcase(os.path.abspath(repo_b)))
-        # PC B modifies its ledger (adds a 5th entry) and pushes using remembered repo (no positional arg!)
+        # PC B modifies its ledger (adds a 5th entry) -> doctor warns warn_state_unpushed before push
         led_b_p = os.path.join(root_b, "claude-chats-all", "uploaded_ledger.json")
         led_b = load(led_b_p)
         led_b["conversations"].append({"id": "agy-new-from-b", "name": "From B", "status": "skipped_user", "snapshot_at": "2027-01-02T12:00:00Z"})
         dump(led_b, led_b_p)
+        doc_b_dirty = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        self.assertIn("warn_state_unpushed", doc_b_dirty)
+        self.assertNotIn("fix_state_pull", doc_b_dirty)
         out_push_b = self.run_("claude_sync.py", "state-push", "--root", root_b, "--host", "PC-B")
         self.assertIn("STATE-PUSH OK 5 entries", out_push_b)
+        doc_b_clean = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        self.assertNotIn("warn_state_unpushed", doc_b_clean)
+        # If PC A's local clone pulls PC B's commit (e.g. via antigravity_sync import --git-pull) without state-pull,
+        # doctor detects offline drift and emits fix_state_pull
+        self.git(repo_a, "pull", "--ff-only")
+        doc_a_behind = json.loads(self.sync("doctor"))
+        self.assertIn("fix_state_pull", doc_a_behind)
+        self.assertNotIn("warn_state_unpushed", doc_a_behind)
         # PC A makes an unpushed local change and tries to push WITHOUT pulling -> divergence guard MUST STOP
         led_a_p = os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json")
         led_a = load(led_a_p)
         led_a["conversations"].append({"id": "agy-local-a", "name": "From A", "status": "skipped_user", "snapshot_at": "2027-01-02T12:05:00Z"})
         dump(led_a, led_a_p)
+        doc_a_both = json.loads(self.sync("doctor"))
+        self.assertIn("warn_state_unpushed", doc_a_both)
+        self.assertIn("fix_state_pull", doc_a_both)
         err_div = self.sync("state-push", ok=False)
         self.assertIn("STOP: remote ledger", err_div)
         # PC A tries to state-pull while having unpushed local changes -> clobber guard MUST STOP
@@ -611,6 +625,9 @@ class Antigravity(Case):
         self.assertIn("BACKUP local ledger", out_pull_a); self.assertIn("STATE-PULL OK 5 entries", out_pull_a)
         self.assertIn("agy-new-from-b", self.ledger())
         self.assertEqual(load(p_pol)["sync_chrome_port"], 9333)   # PC A's local port preserved!
+        doc_a_synced = json.loads(self.sync("doctor"))
+        self.assertNotIn("warn_state_unpushed", doc_a_synced)
+        self.assertNotIn("fix_state_pull", doc_a_synced)
 
     def test_setup_nlm_dry_run_and_duplicate_msix_warning(self):
         self.init()

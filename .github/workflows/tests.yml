@@ -20,6 +20,11 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
         python: ["3.10", "3.14"]
+        exclude:
+          # Free macOS runners often queue for >15 min when 2 jobs run at once;
+          # Python 3.10 is still covered on Windows and Ubuntu, macOS on 3.14.
+          - os: macos-latest
+            python: "3.10"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

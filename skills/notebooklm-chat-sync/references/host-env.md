@@ -1,6 +1,6 @@
 # Shared host environment: multi-agent & multi-PC rules
 
-**When to read this**: only when `doctor` reports `fix_nlm`, `warn_nlm_duplicate_msix`, `appdata_redirected`, `fix_root`, or when setting up `nlm` across multiple agents (e.g. Claude Desktop + Google Antigravity on Windows) or multiple computers. On routine syncs with a healthy environment, skip this file.
+**When to read this**: only when `doctor` reports `fix_nlm`, `warn_nlm_duplicate_msix`, `appdata_redirected`, `fix_root`, `warn_state_unpushed`, `fix_state_pull`, or when setting up `nlm` across multiple agents (e.g. Claude Desktop + Google Antigravity on Windows) or multiple computers. On routine syncs with a healthy environment, skip this file.
 
 ## Design principle: keep shared state outside AppData
 Anything shared across desktop agents (MSIX and non-MSIX) or across computers must stay outside Windows `AppData` and outside any single app's private container:
@@ -43,7 +43,7 @@ Never run NotebookLM uploads from two computers at the same time. Pick one mode 
 | **Mode A · Backup-only PC** | Secondary PC only backs up local Antigravity chats; primary PC handles NotebookLM | `antigravity_sync.py export <repo> --git-push` (no ledger, no `nlm`) | `antigravity_sync.py import <repo> --git-pull` + normal sync |
 | **Mode B · Any-PC direct sync** | Two or more PCs sync directly to the same NotebookLM (taking turns) | `claude_sync.py state-pull <repo>` (1 s, skips 40-min `rebuild-ledger`) → normal sync → `claude_sync.py state-push` | Same (`doctor` detects `shared_state_repo` from `local_config.json`) |
 
-Both `state-pull` and `state-push` stop without overwriting if remote diverged or local has unpushed changes, and keep machine-specific settings (`storage_root`, `sync_chrome_port`, `shared_state_repo`) local on each PC.
+Both `state-pull` and `state-push` stop without overwriting if remote diverged or local has unpushed changes, and keep machine-specific settings (`storage_root`, `sync_chrome_port`, `shared_state_repo`) local on each PC. `doctor` also checks offline drift against your local repo clone, raising `warn_state_unpushed` if your local ledger has unpushed edits and `fix_state_pull` if the local clone already has a newer ledger.
 
 ## Shared browser sync profile
 Only one Chrome instance can open `<root>/chrome-sync-profile` at a time. Check `python claude_sync.py sync-chrome --status` before launching, and stop `--hold` with `sync-chrome --stop` once downloads complete.
