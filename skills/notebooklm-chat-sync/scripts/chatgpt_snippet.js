@@ -11,13 +11,13 @@
 // 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '1.7'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '1.8'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v1.3：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
-// claude_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
+// chat_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
 const AUTO_DOWNLOAD = false;
-const KNOWN = {/* 用 python claude_sync.py snippet <來源> 產生填好的版本；手動時貼上 python chatgpt_sync.py known 的輸出 */};
+const KNOWN = {/* 用 python chat_sync.py snippet <來源> 產生填好的版本；手動時貼上 python chatgpt_sync.py known 的輸出 */};
 
 // ===== 改版或調整節奏時只改這一區 =====
 const CFG = {

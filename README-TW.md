@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 與 Antigravity 的對話，變成同一個可搜尋的 NotebookLM 知識庫——按主題分類、只同步變動、絕不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.4.3-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v5.0.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -46,7 +46,7 @@
 | **Codex · Cursor · Gemini CLI** | `npx skills add ohpargsohp/notebooklm-chat-sync`，再選擇你的 agent |
 
 手動安裝工具（如果你想自己裝）：
-- `nlm`：在一般 PowerShell／終端機執行 `python <skill>/scripts/claude_sync.py setup-nlm --apply --clean-old`，接著 `nlm login`*（在 Windows 上會把 `nlm` 與 Python 3.12 裝到 `AppData` 外，讓 Claude 桌面版 MSIX 與 Antigravity 乾淨共用同一份）*
+- `nlm`：在一般 PowerShell／終端機執行 `python <skill>/scripts/chat_sync.py setup-nlm --apply --clean-old`，接著 `nlm login`*（在 Windows 上會把 `nlm` 與 Python 3.12 裝到 `AppData` 外，讓 Claude 桌面版 MSIX 與 Antigravity 乾淨共用同一份）*
 - `openpyxl`：`python -m pip install --user openpyxl`
 
 **更新：** 用同樣方式再裝一次 skill，再跟 agent 說「*檢查同步程式是不是最新的*」，帳本與設定都會保留。完整步驟見 [`INSTALL-TW.md`](skills/notebooklm-chat-sync/INSTALL-TW.md)。
@@ -71,7 +71,7 @@
 </picture>
 
 1. **抓取或匯出**：自我檢查瀏覽器腳本在你自己的登入狀態下只抓新增與變動網頁對話（Claude／ChatGPT 也支援官方匯出 zip；Antigravity 免開瀏覽器直接讀本機紀錄）。
-2. **清理、比對與核准**：`claude_sync.py` 把 4 大來源轉成統一格式、剝離標記、比對帳本，產出 `review.xlsx` 等你點頭。
+2. **清理、比對與核准**：`chat_sync.py` 把 4 大來源轉成統一格式、剝離標記、比對帳本，產出 `review.xlsx` 等你點頭。
 3. **驗證上傳與狀態同步**：先試傳 3 篇抽查再全量上傳，核對來源數、經你確認 `--yes` 才刪舊版，並可選用 `state-push` 把最新帳本推給另一台電腦。
 
 會自動配合 **Claude 桌面版**（[`platform-claude-TW.md`](skills/notebooklm-chat-sync/references/platform-claude-TW.md)）與**本機 agent**（[`platform-local-TW.md`](skills/notebooklm-chat-sync/references/platform-local-TW.md)），跨 Agent 共用環境規則獨立抽在 [`host-env-TW.md`](skills/notebooklm-chat-sync/references/host-env-TW.md)（平常不佔 token，只有 `doctor` 報警告才讀取）。
@@ -89,17 +89,17 @@ Google Antigravity 同時是**執行同步的桌面 agent**，也是**第 4 個�
 | 多機模式 | 適用情境 | 各電腦執行方式 | 帳本與防呆保護 |
 | :--- | :--- | :--- | :--- |
 | **模式 A · 純備份副機** | 工作／外出機只備份 Antigravity 對話，回主機統一進 NotebookLM | 副機：`antigravity_sync.py export <repo> --git-push`（免帳本、免 `nlm`）· 主機：`import --git-pull` 接續同步 | 帳本只在主機維護，零分岔風險 |
-| **模式 B · 雙機直傳** | 兩台不同 Antigravity 電腦都要直接同步到**同一個** NotebookLM | 任一台：`claude_sync.py state-pull`（1 秒）→ 正常同步 → `claude_sync.py state-push`（輪流跑、勿同時上傳） | 共用 `state/uploaded_ledger.json` ＋ 去路徑化 `state/policy.json`（各機路徑／埠號留在本機 `local_config.json`），自動備份＋防分岔保護 |
+| **模式 B · 雙機直傳** | 兩台不同 Antigravity 電腦都要直接同步到**同一個** NotebookLM | 任一台：`chat_sync.py state-pull`（1 秒）→ 正常同步 → `chat_sync.py state-push`（輪流跑、勿同時上傳） | 共用 `state/uploaded_ledger.json` ＋ 去路徑化 `state/policy.json`（各機路徑／埠號留在本機 `local_config.json`），自動備份＋防分岔保護 |
 
 ```bash
 # 模式 A — 副機純備份（免帳本、免裝 nlm）：
 python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
 
 # 模式 B — 任一台電腦直接上傳 NotebookLM（主機首次先跑一次 state-push）：
-python claude_sync.py state-pull D:/Data/Antigravity-Backup   # 新電腦 1 秒拉回帳本（免等 40 分鐘 rebuild-ledger）
+python chat_sync.py state-pull D:/Data/Antigravity-Backup   # 新電腦 1 秒拉回帳本（免等 40 分鐘 rebuild-ledger）
 python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
 # ... 照常執行 lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
-python claude_sync.py state-push                              # 遠端已變動時自動停下防覆蓋
+python chat_sync.py state-push                              # 遠端已變動時自動停下防覆蓋
 ```
 
 綁定一次後，`doctor` 會自動偵測 `shared_state_repo`，提醒 agent 每次同步前先 `state-pull`、完成後 `state-push`。詳見 [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md) · [`host-env-TW.md`](skills/notebooklm-chat-sync/references/host-env-TW.md)。
@@ -119,7 +119,7 @@ python claude_sync.py state-push                              # 遠端已變動�
 **Windows 跨 Agent 共用 `nlm`（Claude 桌面版 MSIX + Antigravity）：** Windows MSIX 會把 Claude 桌面版內寫入 `%APPDATA%` 的檔案靜默重導至容器私有目錄，造成其他 agent 報 `canonicalize` 錯誤或日後升級被舊影子遮住。先關閉 Claude 桌面版，在一般 PowerShell 執行一次即可根治：
 
 ```powershell
-python <root>/sync/claude_sync.py setup-nlm --apply --clean-old
+python <root>/sync/chat_sync.py setup-nlm --apply --clean-old
 ```
 
 這會把 `UV_TOOL_DIR=~/.local/uv-tools` 與 `UV_PYTHON_INSTALL_DIR=~/.local/uv-python` 設在 `AppData` 外、保留既有 Google 登入並清掉舊影子（`doctor` 也會以 `warn_nlm_duplicate_msix` 主動抓出重複副本）。目前真實帳號使用皆在 **Windows**；每次修改都會在 **Windows、macOS、Linux** 自動測試（[`testing-TW.md`](skills/notebooklm-chat-sync/references/testing-TW.md)）。
@@ -138,7 +138,7 @@ python <root>/sync/claude_sync.py setup-nlm --apply --clean-old
 | 多機備份與共用帳本 *（選用）* | 乾淨 Antigravity Markdown（`chats/`），模式 B 另含帳本與去路徑化 `policy.json`（`state/`） | 你自己的**私有（Private）** Git Repo（切勿公開） |
 | 本機設定與單機帳本 | 無（`local_config.json` 永不上傳） | 你的電腦 |
 
-敏感對話可在 `review.xlsx` 標成 `SKIP`（或改由本機 agent 抓取，讓原始匯出檔不經過 Claude 雲端）。漏洞回報、發布檔來源證明與 CycloneDX＋Excel SBOM（`claude_sync.py sbom`），請見 [`SECURITY.md`](SECURITY.md)。
+敏感對話可在 `review.xlsx` 標成 `SKIP`（或改由本機 agent 抓取，讓原始匯出檔不經過 Claude 雲端）。漏洞回報、發布檔來源證明與 CycloneDX＋Excel SBOM（`chat_sync.py sbom`），請見 [`SECURITY.md`](SECURITY.md)。
 
 ## 限制
 
@@ -159,7 +159,7 @@ python <root>/sync/claude_sync.py setup-nlm --apply --clean-old
 skills/notebooklm-chat-sync/
 ├── SKILL.md, INSTALL.md          agent 流程與人類安裝指南（皆含 -TW 中文版）
 ├── references/                   平台說明、共用主機環境、來源筆記、品質檢查、改版排除、測試紀錄
-└── scripts/                      claude_sync.py、host_env.py、sbom_local.py、各來源轉換器、*_snippet.js、xlsx 工具
+└── scripts/                      chat_sync.py、host_env.py、sbom_local.py、各來源轉換器、*_snippet.js、xlsx 工具
 assets/                           中英文雙語示範動畫（GIF／MP4）、日夜間雙語架構 SVG 與 Social Preview（assets/src/）
 tests/                            跨平台自動測試套件（含 tests/fake_nlm）
 ```

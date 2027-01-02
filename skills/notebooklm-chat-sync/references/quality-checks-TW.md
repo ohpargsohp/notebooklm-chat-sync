@@ -3,19 +3,19 @@
 **什麼時候讀這份**：lint 沒過、要做跨來源重複檢查、或轉換器改過要重傳時。
 
 ## lint（上傳前一定跑，鐵則 13）
-`python claude_sync.py lint <標準格式.json>`
+`python chat_sync.py lint <標準格式.json>`
 - 只看程式碼區塊（```）和行內程式碼（單個反引號）以外的文字，找網頁排版標記、模板語法、看不見的引用符號。一篇有 5 處以上就列出來；這種對話超過 2% 就 exit 1，要先修轉換器再轉一次。
 - 列出來的少數幾篇（2% 以下）要打開看：可能是對話本來就在討論 HTML／JSX（正常），也可能是新出現的標記（要修）。
 - 篇數很少時，一篇就可能超過 2%：先看那篇是不是在「討論」這些標記，是的話經使用者同意可以 `--skip-lint`。
 - 實測（ChatGPT 數百篇）：沒清 GenUI 時約 27% 有殘留；清了 GenUI 還有約 15%（看不見的引用符號）；兩種都清完 0%。
-- 清理規則在 `claude_sync.py` 的 `clean_markup()`（ChatGPT 和 Gemini 共用），細節見 `sources.md` 的 ChatGPT 一節。
+- 清理規則在 `chat_sync.py` 的 `clean_markup()`（ChatGPT 和 Gemini 共用），細節見 `sources.md` 的 ChatGPT 一節。
 
 ## 跨來源重複
-同步過兩個以上的來源時：`python claude_sync.py dupes <這次的標準格式.json> <其他來源的標準格式.json> …`
+同步過兩個以上的來源時：`python chat_sync.py dupes <這次的標準格式.json> <其他來源的標準格式.json> …`
 - 比對對話開頭 600 字（去掉標題、時間、說話者標籤），一樣的列出來並存成 `<檔名>.dupes.json`。
 - **「重複」要再分兩種**：開頭一樣，不代表後面一樣。看副本裡有多少字是另一邊沒有的：只差附件檔名、幾行排版（500 字以內）的算真重複；多出 500 字以上的（例如在另一個 AI 裡又接著聊）要列給使用者看，預設留著。
 - 有重複就問使用者：兩邊都留、這次跳過、還是刪掉另一邊（刪要另外問，鐵則 4）。
-- 使用者同意刪副本後：`python claude_sync.py remove-dupes <ids.txt>` 先看 dry run，再加 `--yes`。它一份一份刪，並把上傳紀錄記成 `removed_dupe`，之後同步會跳過；那篇對話之後又更新，會被當成 CHANGED 重新傳。
+- 使用者同意刪副本後：`python chat_sync.py remove-dupes <ids.txt>` 先看 dry run，再加 `--yes`。它一份一份刪，並把上傳紀錄記成 `removed_dupe`，之後同步會跳過；那篇對話之後又更新，會被當成 CHANGED 重新傳。
 - 實測：有使用者的 Gemini 紀錄裡，幾百篇跟 ChatGPT 的對話一字不差、而且都在同一天出現，最可能是把別家 AI 的紀錄匯入了 Gemini（推論）。
 
 ## CHANGED 或 NEW 突然暴增

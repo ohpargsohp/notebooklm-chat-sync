@@ -1,22 +1,22 @@
-"""Antigravity local conversations -> clean Markdown (for multi-PC Private Git Repo) -> NotebookLM.  VERSION 1.0
-Reuses claude_sync.py (same ledger, plan, review.xlsx, assign, upload, delete-pending, rebuild-ledger).
+"""Antigravity local conversations -> clean Markdown (for multi-PC Private Git Repo) -> NotebookLM.  VERSION 1.1
+Reuses chat_sync.py (same ledger, plan, review.xlsx, assign, upload, delete-pending, rebuild-ledger).
 
 Two-PC workflow (Private Git Repo):
   PC A & PC B:  python antigravity_sync.py export <git_backup_dir> [--git-push] [--host NAME] [--ag-dir DIR]
                 -> writes <git_backup_dir>/chats/<uuid>.md (only when changed; unique UUID per chat = zero merge conflicts)
   Primary PC:   python antigravity_sync.py import <git_backup_dir> [--git-pull] [--root DIR]
-                -> <root>/exports/antigravity/antigravity_YYYYMMDD.json  (standard format for claude_sync.py)
+                -> <root>/exports/antigravity/antigravity_YYYYMMDD.json  (standard format for chat_sync.py)
   Stats:        python antigravity_sync.py stats <exports/antigravity/antigravity_*.json>
 
 Then the normal flow on the Primary PC:
-  python claude_sync.py lint <json>  ->  plan  ->  review.xlsx  ->  assign  ->  upload  ->  pending / delete-pending --yes
+  python chat_sync.py lint <json>  ->  plan  ->  review.xlsx  ->  assign  ->  upload  ->  pending / delete-pending --yes
 Ledger ids are "agy-<uuid>"; the source header link is antigravity://conversation/<uuid>.
 """
 import collections, datetime, glob, json, os, platform, re, sqlite3, subprocess, sys, urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import claude_sync as cs
+import chat_sync as cs
 
-VERSION = "1.0"
+VERSION = "1.1"
 T, head = cs.T, cs.head
 PREFIX = "agy-"
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
@@ -245,7 +245,7 @@ def do_export(out_dir):
 
 
 def parse_md(path):
-    """Parse one exported <uuid>.md back into claude_sync.py's standard export entry."""
+    """Parse one exported <uuid>.md back into chat_sync.py's standard export entry."""
     raw = cs.rt(path)
     m = META_RE.search(raw)
     if m:
@@ -281,7 +281,7 @@ def do_import(src_dir, root):
     cs.dj(conv, dst)
     hosts = dict(collections.Counter(x.get("host") or "unknown" for x in conv))
     print("IMPORTED", len(conv), "conversations | empty", sum(1 for x in conv if x["msgs"] == 0), "| hosts", hosts, "->", dst)
-    print("NEXT  python claude_sync.py plan", dst)
+    print("NEXT  python chat_sync.py plan", dst)
 
 
 def stats(f):

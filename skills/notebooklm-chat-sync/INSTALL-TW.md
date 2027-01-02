@@ -8,7 +8,7 @@ Syncs your Claude / ChatGPT / Gemini / Antigravity chat history into NotebookLM 
 - 一個**能在你電腦上執行指令**的桌面 AI agent：Claude 桌面版或 Claude Code、Google Antigravity、ChatGPT 桌面版的 Work（本機模式）、Codex 等。
   網頁版、純聊天或雲端執行的 agent **不能用**：上傳工具和你的 Google 登入都在你的電腦上。
 - Python 3.10 以上（沒有的話 agent 會問你要不要裝）。
-- nlm（`notebooklm-mcp-cli`）：第三方的 NotebookLM 指令列工具，會用你自己的 Google 登入（agent 會問你要不要裝）。**Windows 同時使用多個 Agent（如 Claude 桌面版 + Antigravity）**：關閉 Claude 桌面版後，在一般 PowerShell 執行 `python <skill>/scripts/claude_sync.py setup-nlm --apply --clean-old`，讓 `nlm` 與 Python 3.12 裝在 `AppData` 之外（`~/.local/uv-tools` 與 `~/.local/uv-python`），所有 AI App 共用同一份且零 MSIX 影子衝突。
+- nlm（`notebooklm-mcp-cli`）：第三方的 NotebookLM 指令列工具，會用你自己的 Google 登入（agent 會問你要不要裝）。**Windows 同時使用多個 Agent（如 Claude 桌面版 + Antigravity）**：關閉 Claude 桌面版後，在一般 PowerShell 執行 `python <skill>/scripts/chat_sync.py setup-nlm --apply --clean-old`，讓 `nlm` 與 Python 3.12 裝在 `AppData` 之外（`~/.local/uv-tools` 與 `~/.local/uv-python`），所有 AI App 共用同一份且零 MSIX 影子衝突。
 - openpyxl（Python 套件，做分類確認表用）。agent 會檢查，沒有的話先問你再裝：`python -m pip install --user openpyxl`。
 - 已經登入 claude.ai／chatgpt.com／gemini.google.com 的 Chrome 或 Edge（若只同步本機 Antigravity 對話則不需要瀏覽器）。
 
@@ -54,5 +54,5 @@ Syncs your Claude / ChatGPT / Gemini / Antigravity chat history into NotebookLM 
 - 網站改版時腳本可能失效，它會先自我檢查，沒過就停下來，不會上傳錯誤的資料。
 
 ## 檔案在哪
-- 資料預設放在 `D:/Data/Claude`（Windows，第一個非系統碟）或 `~/Data/Claude`（macOS／Linux），可以用環境變數 `CLAUDE_SYNC_ROOT` 改。
+- 資料預設放在 `D:/Data/Claude`（Windows，第一個非系統碟）或 `~/Data/Claude`（macOS／Linux），可以用環境變數 `CHAT_SYNC_ROOT`（向下相容 `CLAUDE_SYNC_ROOT`） 改。
 - 你的設定（混放或分開、分類、筆記本開頭）在 `<資料夾>/sync/policy.json`。

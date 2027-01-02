@@ -1,9 +1,9 @@
-"""Local environment SBOM generator (CycloneDX 1.5 JSON + 4-sheet Excel).  VERSION 1.0
-Invoked via `python claude_sync.py sbom [--out DIR]`.
+"""Local environment SBOM generator (CycloneDX 1.5 JSON + 4-sheet Excel).  VERSION 1.1
+Invoked via `python chat_sync.py sbom [--out DIR]`.
 """
 import json, os, platform, re, shutil, subprocess, sys, uuid
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 _DIST_QUERY = (
     "import importlib.metadata as m, json\n"
@@ -138,7 +138,7 @@ def run_sbom(cs):
     """Generate local CycloneDX 1.5 JSON + human-readable Excel SBOM of this machine's nlm, openpyxl, MCP and scripts."""
     out_dir = cs.arg("--out") or os.path.join(cs.ROOT or cs.default_new_root(), "scratch")
     os.makedirs(out_dir, exist_ok=True)
-    sync_dir = cs.paths(cs.ROOT)["sync"] if cs.ROOT and os.path.exists(os.path.join(cs.paths(cs.ROOT)["sync"], "claude_sync.py")) else cs.HERE
+    sync_dir = cs.paths(cs.ROOT)["sync"] if cs.ROOT and os.path.exists(os.path.join(cs.paths(cs.ROOT)["sync"], "chat_sync.py")) else cs.HERE
     scripts_info = []
     for f in cs.scripts_of(sync_dir):
         p = os.path.join(sync_dir, f)

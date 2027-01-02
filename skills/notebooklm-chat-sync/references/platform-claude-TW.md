@@ -16,17 +16,17 @@
 小技巧：Desktop Commander 的 `write_file` 預設不覆蓋已存在的檔，要覆蓋就明確帶 `mode: "rewrite"`。
 
 ## 抓取：產生腳本
-`python claude_sync.py snippet <claude|chatgpt|gemini>`（**不加** `--auto-download`，因為內建瀏覽器不能下載），把產生的 `<root>/scratch/<來源>_snippet_ready.js` 讀出來，用 javascript 工具在已登入頁面整段送出，再輪詢 `window.__cl`／`__gpt`／`__gem` 的 `status`。細節看 `sources.md`。
+`python chat_sync.py snippet <claude|chatgpt|gemini>`（**不加** `--auto-download`，因為內建瀏覽器不能下載），把產生的 `<root>/scratch/<來源>_snippet_ready.js` 讀出來，用 javascript 工具在已登入頁面整段送出，再輪詢 `window.__cl`／`__gpt`／`__gem` 的 `status`。細節看 `sources.md`。
 
 ## 搬運資料：瀏覽器 → 雲端 → 使用者電腦（依序嘗試）
-1. **瀏覽器下載**：用 Claude in Chrome 時，可以加 `--auto-download` 或呼叫 `window.__xxxDownload()`，檔案會到使用者的下載資料夾，再在電腦上跑 `python claude_sync.py find-download <來源>`。**內建瀏覽器不能下載**（實測：程式觸發和真實點擊都存不到）。
+1. **瀏覽器下載**：用 Claude in Chrome 時，可以加 `--auto-download` 或呼叫 `window.__xxxDownload()`，檔案會到使用者的下載資料夾，再在電腦上跑 `python chat_sync.py find-download <來源>`。**內建瀏覽器不能下載**（實測：程式觸發和真實點擊都存不到）。
 2. **分段回傳（內建瀏覽器實測可靠）**：
    - 頁面把要搬的資料 gzip → base64，切成每段 240,000 字（遠端工具單次輸出上限約 262KB，實測）。
    - 先呼叫 `JSON.stringify(await window.__xxxPackAll())`（`__gemPackAll`／`__clPackAll`／`__gptPackAll`），拿到 `b64` 長度、`chunks` 段數和這一批的 `tag`。
    - 對每段呼叫 `window.__xxxChunk(i)`，一次可以平行 10 個。輸出太大會被存成檔案，這正是要的。存在哪裡看你在哪個 Claude 環境：有的在 `/tmp/claude-tool-results/`，有的在 `~/.claude/projects/…/tool-results/`（實測：雲端對話是後者，檔名是亂碼）。`collect_chunks.py` 兩個地方都會找；都找不到時，它會列出找過哪裡，你再用 `--dir <資料夾>` 指給它。
    - 跑 `python3 collect_chunks.py <b64總長> <段數> /mnt/user-data/outputs/<檔名>.json <tag>`：只收這一批的段，檢查缺段、總長度、解壓，任一項不對就停，不寫檔。
    - **一定要帶 tag**：同一個 session 裡，前一批的第 0、1、2…段還在暫存資料夾裡，段號會重複。沒有 tag 就可能把兩批拼在一起。檔名是亂碼的環境，沒有 tag 根本讀不到。
-   - `device_commit_files` 寫到 `<root>/exports/<來源>/`，再比對 SHA256：雲端跑 `sha256sum <檔>`，電腦上跑 `python claude_sync.py sha256 <檔>`，兩邊一樣才往下。
+   - `device_commit_files` 寫到 `<root>/exports/<來源>/`，再比對 SHA256：雲端跑 `sha256sum <檔>`，電腦上跑 `python chat_sync.py sha256 <檔>`，兩邊一樣才往下。
    - 實測：746 篇、14.6MB → 46 段，約 3 分鐘傳完。
    - **最後一段太短會被直接顯示、不存成檔案**（實測：約 10 萬字以下的輸出不會存檔），collect 就會說缺段。三支 snippet 的 `__xxxChunk(i)` 都會把短段補上 `#PAD###…` 到 20 萬字，`collect_chunks.py` 會把 `#` 之後全部切掉（base64 裡不會有 `#`）。
    - **記錄哪些已經搬走**（ChatGPT）：分好幾批搬時，`__gptPackAll()` 預設只打包還沒搬走的。組回、比對 SHA256 成功後，才呼叫 `await window.__gptMarkPacked('<tag>')` 記成已搬走；tag 不對它會拒絕。要重搬全部就用 `__gptPackAll({ all: true })`。

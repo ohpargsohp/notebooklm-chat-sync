@@ -14,13 +14,13 @@
 //       window.__gem.listPasses 記每輪合併後的篇數；known_missing 是最後仍不在清單裡的已上傳對話數。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.9'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.10'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v2.4：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
-// claude_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
+// chat_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
 const AUTO_DOWNLOAD = false;
-const KNOWN = {/* 用 python claude_sync.py snippet <來源> 產生填好的版本；手動時貼上 python gemini_sync.py known 的輸出 */};
+const KNOWN = {/* 用 python chat_sync.py snippet <來源> 產生填好的版本；手動時貼上 python gemini_sync.py known 的輸出 */};
 
 // ===== 改版時只改這一區：RPC 代號、參數格式、回傳欄位位置（實測 2026-12-08）=====
 const CFG = {

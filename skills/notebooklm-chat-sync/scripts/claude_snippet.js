@@ -1,19 +1,19 @@
 // 在 claude.ai 頁面執行（內建瀏覽器或 Claude in Chrome 的 javascript 工具），整段包在 { } 裡送出。版本見下方 const VERSION（自我檢查和啟動訊息都用它）。訊息一律英文（給各國使用者和 agent 看）
-// 只抓 NEW + CHANGED 的 Claude 對話，輸出 claude_sync.py plan 吃的標準格式。
+// 只抓 NEW + CHANGED 的 Claude 對話，輸出 chat_sync.py plan 吃的標準格式。
 // v2.0：背景執行（不再卡住 javascript 工具的 45 秒上限）、每篇存進 IndexedDB（clSync）、正式抓之前先自我檢查、
 //       打包分段回傳（內建瀏覽器不能下載）；用 Chrome 時也可以改呼叫 window.__clDownload() 直接下載。
 // v2.1：最後一段太短會補 '#PAD###…'，確保工具把它存成檔案（collect_chunks.py 1.2 會切掉）。
 // 用的是 claude.ai 網頁自己的 API（不是公開 API），改版可能失效。欄位有名字，比 Gemini 的位置陣列穩（推論），但一樣要自我檢查。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.6'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
-const LANG = 'zh-TW'; // v2.3：寫進來源的標籤用哪種語言（zh-TW / en），claude_sync.py snippet 會照 policy.json 填
+const VERSION = '2.7'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const LANG = 'zh-TW'; // v2.3：寫進來源的標籤用哪種語言（zh-TW / en），chat_sync.py snippet 會照 policy.json 填
 const SELFTEST_ONLY = false;
 // v2.2：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
-// claude_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
+// chat_sync.py snippet <來源> --auto-download 會產生填好 KNOWN、打開這個開關的版本。
 const AUTO_DOWNLOAD = false;
-const KNOWN = {/* 用 python claude_sync.py snippet <來源> 產生填好的版本；手動時貼上 python claude_sync.py known 的輸出 */};
+const KNOWN = {/* 用 python chat_sync.py snippet <來源> 產生填好的版本；手動時貼上 python chat_sync.py known 的輸出 */};
 
 // ===== 改版時只改這一區（實測 2026-12-03 / 12-08）=====
 const CFG = {
@@ -287,7 +287,7 @@ window.__clSelfTest = async () => {
   return out();
 };
 
-window.__clReport = () => report('export_snippet.js', window.__cl); // 可以公開貼的報告
+window.__clReport = () => report('claude_snippet.js', window.__cl); // 可以公開貼的報告
 window.__cl = { status: 'running', log: [], done: 0, failed: [], todo: [] };
 (async () => {
   const S = window.__cl;
@@ -380,7 +380,7 @@ const clRecords = async () => {
   const want = new Set(window.__cl.todoIds || []);
   return (await idbAll()).filter((x) => want.has(x.id));
 };
-// 打包：gzip → base64，切成 240,000 字一段（遠端工具單次輸出上限約 262KB）。輸出是 list，claude_sync.py plan 直接吃。
+// 打包：gzip → base64，切成 240,000 字一段（遠端工具單次輸出上限約 262KB）。輸出是 list，chat_sync.py plan 直接吃。
 window.__clPackAll = async () => {
   const all = await clRecords();
   const json = JSON.stringify(all);

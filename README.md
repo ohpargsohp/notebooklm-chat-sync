@@ -4,7 +4,7 @@
 
 **Turn your Claude, ChatGPT, Gemini, and Antigravity chats into one searchable NotebookLM knowledge base — sorted by topic, synced incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.4.3-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v5.0.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -46,7 +46,7 @@ On first run, the agent checks your host (`doctor`), asks before installing miss
 | **Codex · Cursor · Gemini CLI** | `npx skills add ohpargsohp/notebooklm-chat-sync` and pick your agent |
 
 Manual tool setup (if you prefer installing yourself):
-- `nlm`: run `python <skill>/scripts/claude_sync.py setup-nlm --apply --clean-old` in a normal PowerShell / terminal, then `nlm login` *(on Windows, this places `nlm` and Python 3.12 outside `AppData` so Claude Desktop MSIX and Antigravity share one copy cleanly)*
+- `nlm`: run `python <skill>/scripts/chat_sync.py setup-nlm --apply --clean-old` in a normal PowerShell / terminal, then `nlm login` *(on Windows, this places `nlm` and Python 3.12 outside `AppData` so Claude Desktop MSIX and Antigravity share one copy cleanly)*
 - `openpyxl`: `python -m pip install --user openpyxl`
 
 **Updating:** reinstall the skill the same way, then tell your agent *"Check that the sync scripts are up to date"*. Your ledger and settings are preserved. Full guide: [`INSTALL.md`](skills/notebooklm-chat-sync/INSTALL.md).
@@ -71,7 +71,7 @@ Manual tool setup (if you prefer installing yourself):
 </picture>
 
 1. **Fetch or export** — Self-testing browser scripts read only new/changed web chats under your own sign-in (Claude / ChatGPT also support official export zips; Antigravity reads local transcripts directly with no browser).
-2. **Clean, plan &amp; approve** — `claude_sync.py` normalizes all 4 sources into one format, strips markup, diffs against your ledger, and builds `review.xlsx` for your approval.
+2. **Clean, plan &amp; approve** — `chat_sync.py` normalizes all 4 sources into one format, strips markup, diffs against your ledger, and builds `review.xlsx` for your approval.
 3. **Upload, verify &amp; sync state** — Uploads 3 chats as a canary first, then the rest; verifies counts, deletes old copies only after your explicit `--yes`, and optionally pushes the updated ledger to your Private Git Repo (`state-push`).
 
 Adapts automatically to **Claude Desktop** ([`platform-claude.md`](skills/notebooklm-chat-sync/references/platform-claude.md)) and **local agents** ([`platform-local.md`](skills/notebooklm-chat-sync/references/platform-local.md)), with cross-agent host rules isolated in [`host-env.md`](skills/notebooklm-chat-sync/references/host-env.md) (loaded only when `doctor` flags an issue).
@@ -89,17 +89,17 @@ Google Antigravity works as **both a desktop sync agent and a 4th conversation s
 | Multi-PC mode | Best for | What each computer runs | Ledger &amp; guardrails |
 | :--- | :--- | :--- | :--- |
 | **Mode A · Backup-only PC** | Work / travel PC backs up Antigravity chats; primary PC handles NotebookLM | Secondary PC: `antigravity_sync.py export <repo> --git-push` (no ledger, no `nlm`) · Primary PC: `import --git-pull` + normal sync | Single ledger on primary PC; zero divergence risk |
-| **Mode B · Any-PC direct sync** | Two separate Antigravity PCs syncing to the **same** NotebookLM directly | Any PC: `claude_sync.py state-pull` (1 s) → normal sync → `claude_sync.py state-push` (take turns, never concurrently) | Shared `state/uploaded_ledger.json` + sanitized `state/policy.json` (machine paths/port stay in local `local_config.json`), auto-backup + conflict guard |
+| **Mode B · Any-PC direct sync** | Two separate Antigravity PCs syncing to the **same** NotebookLM directly | Any PC: `chat_sync.py state-pull` (1 s) → normal sync → `chat_sync.py state-push` (take turns, never concurrently) | Shared `state/uploaded_ledger.json` + sanitized `state/policy.json` (machine paths/port stay in local `local_config.json`), auto-backup + conflict guard |
 
 ```bash
 # Mode A — Secondary PC backup only (no ledger, no nlm needed):
 python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
 
 # Mode B — Direct NotebookLM sync on any PC (seed once on primary PC with state-push):
-python claude_sync.py state-pull D:/Data/Antigravity-Backup   # 1 s on a new PC (skips 40-min rebuild-ledger)
+python chat_sync.py state-pull D:/Data/Antigravity-Backup   # 1 s on a new PC (skips 40-min rebuild-ledger)
 python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
 # ... run normal lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
-python claude_sync.py state-push                              # stops automatically if remote diverged
+python chat_sync.py state-push                              # stops automatically if remote diverged
 ```
 
 Once linked, `doctor` detects `shared_state_repo` automatically and reminds your agent to `state-pull` before and `state-push` after every sync. Details: [`sources.md`](skills/notebooklm-chat-sync/references/sources.md) · [`host-env.md`](skills/notebooklm-chat-sync/references/host-env.md).
@@ -119,7 +119,7 @@ Requires a **desktop agent that runs commands on your computer** (web chat and c
 **Sharing `nlm` across Windows agents (Claude Desktop MSIX + Antigravity):** Windows MSIX silently redirects `%APPDATA%` writes inside Claude Desktop, causing `canonicalize` errors or stale shadow copies on future upgrades. Close Claude Desktop once and run in a normal PowerShell:
 
 ```powershell
-python <root>/sync/claude_sync.py setup-nlm --apply --clean-old
+python <root>/sync/chat_sync.py setup-nlm --apply --clean-old
 ```
 
 This persists `UV_TOOL_DIR=~/.local/uv-tools` and `UV_PYTHON_INSTALL_DIR=~/.local/uv-python` outside `AppData`, keeps your Google login intact, and removes stale shadows (`doctor` also catches duplicates via `warn_nlm_duplicate_msix`). Real-account use so far is on **Windows**; CI runs on **Windows, macOS, and Linux** on every change ([`testing.md`](skills/notebooklm-chat-sync/references/testing.md)).
@@ -138,7 +138,7 @@ This persists `UV_TOOL_DIR=~/.local/uv-tools` and `UV_PYTHON_INSTALL_DIR=~/.loca
 | Multi-PC backup &amp; state *(optional)* | Clean Antigravity Markdown (`chats/`), plus ledger &amp; sanitized policy (`state/` in Mode B) | Your own **Private** Git Repo (never public) |
 | Local config &amp; single-PC state | Nothing (`local_config.json` never leaves your PC) | Your computer |
 
-Mark sensitive chats `SKIP` in `review.xlsx` (or run fetching via a local agent to keep raw exports off Claude's cloud). For vulnerability reporting, release provenance attestations, and CycloneDX + Excel SBOMs (`claude_sync.py sbom`), see [`SECURITY.md`](SECURITY.md).
+Mark sensitive chats `SKIP` in `review.xlsx` (or run fetching via a local agent to keep raw exports off Claude's cloud). For vulnerability reporting, release provenance attestations, and CycloneDX + Excel SBOMs (`chat_sync.py sbom`), see [`SECURITY.md`](SECURITY.md).
 
 ## Limitations
 
@@ -159,7 +159,7 @@ Mark sensitive chats `SKIP` in `review.xlsx` (or run fetching via a local agent 
 skills/notebooklm-chat-sync/
 ├── SKILL.md, INSTALL.md          agent workflow and install guide (+ -TW versions)
 ├── references/                   platform guides, host-env, sources, checks, site-changed, testing
-└── scripts/                      claude_sync.py, host_env.py, sbom_local.py, source converters, *_snippet.js, xlsx builder
+└── scripts/                      chat_sync.py, host_env.py, sbom_local.py, source converters, *_snippet.js, xlsx builder
 assets/                           bilingual EN/zh-TW demos (GIF/MP4), light/dark architecture SVGs & social preview (assets/src/)
 tests/                            cross-platform test suite with tests/fake_nlm
 ```

@@ -8,7 +8,7 @@ A Traditional Chinese version of this guide is in `INSTALL-TW.md`.
 - A desktop AI agent that **can run commands on your computer**: Claude desktop or Claude Code, Google Antigravity, ChatGPT desktop's Work (local mode), Codex, and so on.
   Web apps, plain chat and agents that run in the cloud **will not work**: the upload tool and your Google sign-in live on your computer.
 - Python 3.10 or newer (if it is missing, the agent will ask before installing it).
-- nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it). **Windows with multiple agents (e.g. Claude Desktop + Antigravity)**: run `python <skill>/scripts/claude_sync.py setup-nlm --apply --clean-old` in a normal PowerShell window (after closing Claude Desktop) so `nlm` and its Python 3.12 live outside `AppData` (`~/.local/uv-tools` & `~/.local/uv-python`) and are shared cleanly by every AI app without MSIX shadow conflicts.
+- nlm (`notebooklm-mcp-cli`): a third-party command-line tool for NotebookLM that uses your own Google sign-in (the agent will ask before installing it). **Windows with multiple agents (e.g. Claude Desktop + Antigravity)**: run `python <skill>/scripts/chat_sync.py setup-nlm --apply --clean-old` in a normal PowerShell window (after closing Claude Desktop) so `nlm` and its Python 3.12 live outside `AppData` (`~/.local/uv-tools` & `~/.local/uv-python`) and are shared cleanly by every AI app without MSIX shadow conflicts.
 - openpyxl (a Python package, for the review spreadsheet). The agent checks for it and asks before installing: `python -m pip install --user openpyxl`.
 - Chrome or Edge, signed in to claude.ai / chatgpt.com / gemini.google.com (not needed if you only sync local Antigravity transcripts).
 
@@ -54,5 +54,5 @@ Tell the agent: "sync my ChatGPT chats to NotebookLM" (or Claude, or Gemini). It
 - When a site changes, the script may stop working. It runs a self-test first and stops if anything fails, so it never uploads broken data.
 
 ## Where things are stored
-- Data goes to `D:/Data/Claude` by default (Windows, on the first non-system drive) or `~/Data/Claude` (macOS / Linux). Change it with the environment variable `CLAUDE_SYNC_ROOT`.
+- Data goes to `D:/Data/Claude` by default (Windows, on the first non-system drive) or `~/Data/Claude` (macOS / Linux). Change it with the environment variable `CHAT_SYNC_ROOT` (or legacy `CLAUDE_SYNC_ROOT`).
 - Your settings (shared or separate notebooks, categories, notebook-name prefixes) are in `<data folder>/sync/policy.json`.

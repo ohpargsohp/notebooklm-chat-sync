@@ -1,18 +1,18 @@
-"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.6
+"""ChatGPT conversations -> NotebookLM.  Reuses chat_sync.py (same ledger, plan, upload, delete).  VERSION 1.7
   import <zip|folder|json> [--root DIR]  official export (conversations.json / conversations-NNN.json)
                                          or the output of chatgpt_snippet.js
                                          -> <root>/exports/chatgpt_YYYYMMDD.json  (same shape as the Claude export)
   known                                  ChatGPT ids already in the ledger -> paste into chatgpt_snippet.js KNOWN
   stats <exports/chatgpt_*.json>         counts: total / empty / by project / by month / longest
-Then the normal flow:  python claude_sync.py plan <chatgpt_YYYYMMDD.json>  ->  upload  ->  pending / delete-pending
+Then the normal flow:  python chat_sync.py plan <chatgpt_YYYYMMDD.json>  ->  upload  ->  pending / delete-pending
 Ledger ids are "gpt-<uuid>" so they never collide with Claude ids.
 """
 import json, os, re, sys, zipfile, datetime, glob, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import claude_sync as cs
+import chat_sync as cs
 
-VERSION = "1.6"
-T, head = cs.T, cs.head   # the words written into sources, in the user's language (claude_sync.lang)
+VERSION = "1.7"
+T, head = cs.T, cs.head   # the words written into sources, in the user's language (chat_sync.lang)
 PREFIX = "gpt-"
 CONV_FILE_RE = re.compile(r"(^|[\\/])conversations(-\d+)?\.json$")
 SKIP_TYPES = {"thoughts", "reasoning_recap", "user_editable_context", "model_editable_context",
@@ -84,8 +84,8 @@ def msg_text(m):
     if not out and isinstance(c.get("text"), str): out.append(c["text"])
     return "\n".join(x for x in out if x.strip())
 
-# GenUI tags and inline marks are cleaned by claude_sync.clean_markup (shared with gemini_sync.py)
-from claude_sync import clean_genui, clean_marks, clean_markup
+# GenUI tags and inline marks are cleaned by chat_sync.clean_markup (shared with gemini_sync.py)
+from chat_sync import clean_genui, clean_marks, clean_markup
 
 def canvas_text(m):
     """ChatGPT Canvas: the document lives in an assistant message sent to canmore.*"""
@@ -134,11 +134,11 @@ def do_import(src, root):
     if os.path.exists(dst): dst = dst[:-5] + datetime.datetime.now().strftime("_%H%M%S.json")
     cs.dj(conv, dst)
     print("IMPORTED", len(conv), "conversations | empty", sum(1 for x in conv if x["msgs"] == 0), "->", dst)
-    print("NEXT  python claude_sync.py plan", dst)
+    print("NEXT  python chat_sync.py plan", dst)
 
 def known():
     if not cs.ROOT or not os.path.exists(cs.paths(cs.ROOT)["ledger"]):
-        sys.exit("STOP: no ledger found. Run: python claude_sync.py doctor")
+        sys.exit("STOP: no ledger found. Run: python chat_sync.py doctor")
     g = {}
     for e in cs.lj(cs.paths(cs.ROOT)["ledger"])["conversations"]:
         if e["id"].startswith(PREFIX) and e["status"] != "failed":

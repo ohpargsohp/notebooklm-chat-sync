@@ -18,13 +18,13 @@ Windows 版 Claude 桌面版是 MSIX 封裝程式，它透過電腦橋接啟動�
 - **兩邊都裝過**：Claude 的 `LocalCache` 留著一份舊影子；因 MSIX 容器優先疊加 `LocalCache`，之後在 Antigravity 升級 `nlm` 時，Claude 仍可能被舊影子遮住（`doctor` 會報 `warn_nlm_duplicate_msix`）。
 
 ### 一次根治：單一指令（`setup-nlm`）
-先跑 `python claude_sync.py setup-nlm` 看乾跑計畫（自動檢查 `appdata_redirected`、目前 `nlm` 指向、MSIX 影子副本與 `notebooklm-mcp.exe` 鎖檔行程）。
+先跑 `python chat_sync.py setup-nlm` 看乾跑計畫（自動檢查 `appdata_redirected`、目前 `nlm` 指向、MSIX 影子副本與 `notebooklm-mcp.exe` 鎖檔行程）。
 
 確認後執行安裝／遷移（2027-01-02 Windows 實測通過）：
 1. **先完全關閉 Claude Desktop**（以及任何正在跑 `notebooklm-mcp.exe` 的 Agent，否則 Windows 會鎖住 `~/.local/bin/notebooklm-mcp.exe` 報 `os error 32`）。
 2. 開啟**一般 PowerShell 視窗**（開始功能表 → PowerShell，切勿在 Claude 內部執行），跑這一行：
    ```powershell
-   python <root>/sync/claude_sync.py setup-nlm --apply --clean-old
+   python <root>/sync/chat_sync.py setup-nlm --apply --clean-old
    ```
    它會自動完成所有細節：
    - 寫入永久使用者環境變數 `UV_TOOL_DIR=%USERPROFILE%\.local\uv-tools` 與 `UV_PYTHON_INSTALL_DIR=%USERPROFILE%\.local\uv-python`（兩個都要設，只設第一個會讓 `pyvenv.cfg` 仍指回 `%APPDATA%\uv\python`）。
@@ -41,9 +41,9 @@ Windows 版 Claude 桌面版是 MSIX 封裝程式，它透過電腦橋接啟動�
 | 模式 | 適用情境 | 副機執行 | 主機／任一台執行 |
 |---|---|---|---|
 | **模式 A · 純備份副機** | 副機只備份本機 Antigravity 對話，回主機統一上傳 | `antigravity_sync.py export <repo> --git-push`（免帳本、免 `nlm`） | `antigravity_sync.py import <repo> --git-pull` 接續同步 |
-| **模式 B · 雙機直傳** | 兩台以上電腦各自直接同步到同一個 NotebookLM（輪流跑） | `claude_sync.py state-pull <repo>`（1 秒，免等 40 分鐘重建）→ 正常同步 → `claude_sync.py state-push` | 相同（`doctor` 會從 `local_config.json` 自動偵測 `shared_state_repo`） |
+| **模式 B · 雙機直傳** | 兩台以上電腦各自直接同步到同一個 NotebookLM（輪流跑） | `chat_sync.py state-pull <repo>`（1 秒，免等 40 分鐘重建）→ 正常同步 → `chat_sync.py state-push` | 相同（`doctor` 會從 `local_config.json` 自動偵測 `shared_state_repo`） |
 
 `state-pull` 與 `state-push` 在遠端分岔或本機有未推變更時都會自動停止防覆蓋，且各台電腦的 `storage_root`、`sync_chrome_port`、`shared_state_repo` 只留在本機。`doctor` 也會離線比對本機帳本與本機 Repo clone：若本機有未推變更會報 `warn_state_unpushed`，若本機 clone 已有新版帳本會報 `fix_state_pull`。
 
 ## 共用瀏覽器同步設定檔
-同一個 `<root>/chrome-sync-profile` 一次只能被一個 Chrome 開啟。啟動前用 `python claude_sync.py sync-chrome --status` 檢查，抓完後用 `sync-chrome --stop` 關閉 `--hold`。
+同一個 `<root>/chrome-sync-profile` 一次只能被一個 Chrome 開啟。啟動前用 `python chat_sync.py sync-chrome --status` 檢查，抓完後用 `sync-chrome --stop` 關閉 `--hold`。

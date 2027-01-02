@@ -1,11 +1,11 @@
 # 各來源怎麼抓（瀏覽器腳本細節）
 
 讀這份的時機：要抓某個來源的對話時（自我檢查失敗與網頁改版重查 SOP 已獨立到 `references/site-changed-TW.md`）。
-腳本一律用 `python claude_sync.py snippet <claude|chatgpt|gemini> [--auto-download]` 產生（已經填好 `KNOWN`、包好 `{ }`），不要手動貼 `KNOWN`。
+腳本一律用 `python chat_sync.py snippet <claude|chatgpt|gemini> [--auto-download]` 產生（已經填好 `KNOWN`、包好 `{ }`），不要手動貼 `KNOWN`。
 跑完的資料怎麼送到電腦，看你所在平台的 `platform-*.md`：Claude 雲端用分段回傳（不加 `--auto-download`）；其他平台加 `--auto-download`，跑完自己下載，再 `find-download`。
 
 ### Claude（claude.ai）
-- `python claude_sync.py snippet claude [--auto-download]`，在已登入的 claude.ai 頁面執行產生的 `claude_snippet_ready.js`。帳號 ID 會自動偵測，只抓 NEW + CHANGED。
+- `python chat_sync.py snippet claude [--auto-download]`，在已登入的 claude.ai 頁面執行產生的 `claude_snippet_ready.js`。帳號 ID 會自動偵測，只抓 NEW + CHANGED。
 - v2.0 起和 Gemini 同一套做法：
   - 先自我檢查，7 項（第 6 項專案清單只是警告，不擋）。
   - 背景執行，輪詢 `window.__cl` 的 `status`、`done`、`todo.length`、`failed`。舊版是同步跑完才回傳，篇數一多就會撞到 javascript 工具 45 秒的上限。
@@ -23,12 +23,12 @@
 - **瀏覽器路線會被限流**（實測 2026-12-08，551 篇）：
   - 一開始大約可以連讀 80–90 篇，之後一直回 429。休息 40 分鐘後，每輪大約再讀 48 篇。
   - 551 篇總共花了約 7 小時。少量增量（幾十篇）用瀏覽器很方便；幾百篇就等官方匯出比較快。
-- **平常增量用瀏覽器**：`python claude_sync.py snippet chatgpt [--auto-download]`，在已登入的 chatgpt.com 執行；能讀頁面狀態時輪詢 `window.__gpt` 的 `status`、`done`、`todo.length`、`failed`、`cooldowns`。
+- **平常增量用瀏覽器**：`python chat_sync.py snippet chatgpt [--auto-download]`，在已登入的 chatgpt.com 執行；能讀頁面狀態時輪詢 `window.__gpt` 的 `status`、`done`、`todo.length`、`failed`、`cooldowns`。
   - 先自我檢查，6 項（第 5 項專案清單只是警告）。實測 2026-12-08 真實帳號通過。
   - **v1.2 自動休息**：連續 5 篇被 429 擋，就休息 40 分鐘再續抓，被擋掉的會補抓；最多休息 8 次，還不行就停在 `paused-429`（已抓的都存好了，重送同一段就會接續）。參數在 `CFG` 的 `PACE_MS`、`STREAK`、`COOLDOWN_MS`、`MAX_COOLDOWNS`。要中途停：`window.__gpt.stop = true`。不要自己縮短間隔。
   - **v1.2 邊抓邊瘦身**：每篇只留轉換會用到的欄位（目前分支、角色、收件者、內容文字、附件檔名），轉換會丟掉的訊息只留空殼。實測 223 篇 138MB → 8.8MB；用 4 篇真資料和合成資料比對，轉出來逐字相同。瘦身規則和 `chatgpt_sync.py` 的 `convert()` 必須一致，改一邊就要改另一邊，並重做比對（鐵則 14）。存在新的 IndexedDB `gptSync2`。
   - 抓完後：Claude 雲端用 `__gptPackAll()` + `__gptChunk(i)` 分段回傳，成功後 `__gptMarkPacked(tag)`；能下載的瀏覽器用 `window.__gptDownload()` 或 `--auto-download`（限流暫停 `paused-429` 時也會先把已抓的下載下來）。兩種輸出都給 `chatgpt_sync.py import`。
-- **回答裡的網頁標記**（實測 2026-12-08；清理程式在 `claude_sync.py` 的 `clean_markup()`，ChatGPT 和 Gemini 共用）：
+- **回答裡的網頁標記**（實測 2026-12-08；清理程式在 `chat_sync.py` 的 `clean_markup()`，ChatGPT 和 Gemini 共用）：
   - GenUI 排版標籤：`<box>`、`<row>`、`<grid>`、`<card>`、`<Cite/>`、`<Entity/>`、`<AsyncImage/>`、`<CodeBlock>`、`<table-row>`，加上模板語法 `{#each …}…{/each}`、`{@body const …}`。551 篇裡有 69 篇。規則：留文字和資料、表格轉成 markdown、`CodeBlock` 轉成 ``` 程式碼區塊、圖片換成「【圖片（未匯入）】」、引用和按鈕拿掉。
   - 看不見的引用符號：私用區字元 U+E200–U+E206 包住的 `cite`、`filecite`、`memcite`、`genui`、`entity`、`url`、`image_group`、`product`… 551 篇裡有 94 篇。規則：引用拿掉；`entity` 留名稱；`url` 變成 `[名稱](網址)`；ChatGPT 反問使用者的選項題（`genui` 的 `ask_user_input`）保留成「【ChatGPT 提問】…（選項：…）」。另有舊格式已經變成 `�cite turn0search1`，也會拿掉。
   - 程式碼區塊（```）裡面一律不動，只拿掉混進去的引用位置符號。只有「程式碼以外」出現標記的回答才會被清；程式碼裡的 `<svg><text …>` 不算。
@@ -46,7 +46,7 @@
   - 回合由新到舊。`t[2][0][0]` 是使用者文字，`t[3][3]` 是畫面上那個回答，`t[4]` 是時間，`c[30]` 是 Canvas 全文。
 - 步驟：
   1. 在已登入的瀏覽器開 `https://gemini.google.com/app`。
-  2. `python claude_sync.py snippet gemini [--auto-download]`，執行產生的腳本。腳本會**先自動跑自我檢查**（見下面），不過就停（`--auto-download` 時也不會下載）。
+  2. `python chat_sync.py snippet gemini [--auto-download]`，執行產生的腳本。腳本會**先自動跑自我檢查**（見下面），不過就停（`--auto-download` 時也不會下載）。
   3. 輪詢 `window.__gem` 的 `status`、`done`、`todo.length`、`failed`。實測 746 篇約 20 分鐘，兩條 worker、0 次 429。
      - `status` 是 `error: …` → 一律停下來，不往下打包、不上傳。看 `window.__gem.selftest`，並讀 `references/site-changed-TW.md`。
      - `status` 是 `done`，但 `failed` 超過 1/5 時，腳本會改標成 error，也要停。
@@ -71,8 +71,8 @@
 - **多台電腦同步流程（使用 Private Git Repo，切勿推送對話或帳本到公開 Repo）：**
   - **模式 A（副機只備份、主機統一上傳 NotebookLM — 最單純、零分岔風險）：**
     1. 在**副機**（不需 ledger 也不必裝 `nlm`）：`python antigravity_sync.py export <私人備份repo目錄> --git-push`，只針對有變動的對話寫出 `<repo>/chats/<uuid>.md`（每篇 UUID 唯一＝零合併衝突）並推送到 Private Git Repo。
-    2. 在**主同步電腦**：跑 `antigravity_sync.py export <repo> --git-push`，再跑 `python antigravity_sync.py import <私人備份repo目錄> --git-pull` 拉回所有電腦的 `.md` 轉成標準 JSON，接著照常執行 `claude_sync.py` 共用流程（`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending`／`delete-pending --yes`）。
+    2. 在**主同步電腦**：跑 `antigravity_sync.py export <repo> --git-push`，再跑 `python antigravity_sync.py import <私人備份repo目錄> --git-pull` 拉回所有電腦的 `.md` 轉成標準 JSON，接著照常執行 `chat_sync.py` 共用流程（`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending`／`delete-pending --yes`）。
   - **模式 B（任意一台電腦都能直接上傳 NotebookLM — 透過私有 Git Repo 共用帳本，輪流同步、不可同時跑）：**
-    1. 在**主機**（首次啟用）：`python claude_sync.py state-push <私人備份repo目錄>`，把 `state/uploaded_ledger.json`、去本機路徑化後的 `state/policy.json`（排除 `storage_root` 與 `sync_chrome_port`）與 `state/state_meta.json` 推入私有 Repo，並把 repo 路徑記在本機 `<root>/sync/local_config.json`。
-    2. 在**其他電腦**（免等 40 分鐘 `rebuild-ledger`）：clone 私有 Repo 後執行 `python claude_sync.py state-pull <私人備份repo目錄> --root <root_proposed>`，1 秒拉回共用帳本與分類規則。
-    3. **之後任何一台電腦每次同步**（不限 Antigravity，Claude／ChatGPT／Gemini 也適用）：開始前先跑 `python claude_sync.py state-pull`，上傳／`assign`／刪舊版完成後跑 `python claude_sync.py state-push`。若偵測到遠端已被別台更新或本機有未推變更，兩支指令都會自動停下防覆蓋。
+    1. 在**主機**（首次啟用）：`python chat_sync.py state-push <私人備份repo目錄>`，把 `state/uploaded_ledger.json`、去本機路徑化後的 `state/policy.json`（排除 `storage_root` 與 `sync_chrome_port`）與 `state/state_meta.json` 推入私有 Repo，並把 repo 路徑記在本機 `<root>/sync/local_config.json`。
+    2. 在**其他電腦**（免等 40 分鐘 `rebuild-ledger`）：clone 私有 Repo 後執行 `python chat_sync.py state-pull <私人備份repo目錄> --root <root_proposed>`，1 秒拉回共用帳本與分類規則。
+    3. **之後任何一台電腦每次同步**（不限 Antigravity，Claude／ChatGPT／Gemini 也適用）：開始前先跑 `python chat_sync.py state-pull`，上傳／`assign`／刪舊版完成後跑 `python chat_sync.py state-push`。若偵測到遠端已被別台更新或本機有未推變更，兩支指令都會自動停下防覆蓋。

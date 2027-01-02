@@ -198,7 +198,7 @@ def build(t, c):
 
     # ── Zone B: the user's computer ─────────────────────────────────────────────────────
     zone(404, 92, 396, 436, c["z_pc"], t["green"])
-    text(786, 121, "claude_sync.py + nlm", size=11.5, color=t["faint"], anchor="end", mono=True)
+    text(786, 121, "chat_sync.py + nlm", size=11.5, color=t["faint"], anchor="end", mono=True)
     card(418, 136, 368, 94, 1, c["c1_t"], [c["c1_l1"], c["c1_l2"]], t["blue"])
     card(418, 244, 368, 94, 2, c["c2_t"], [c["c2_l1"], c["c2_l2"]], t["amber"])
     card(418, 352, 368, 94, 3, c["c3_t"], [c["c3_l1"], c["c3_l2"]], t["teal"])

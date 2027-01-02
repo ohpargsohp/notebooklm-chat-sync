@@ -173,7 +173,7 @@ def write_sbom_xlsx(sbom, out_path, bundled_files=()):
 
 def main(version):
     version = version.strip().lstrip("v")
-    core = read(SKILL + "/scripts/claude_sync.py")
+    core = read(SKILL + "/scripts/chat_sync.py")
     have = re.search(r'^SKILL_VERSION = "([\d.]+)"', core, re.M).group(1)
     if version != have: sys.exit(f"STOP: you typed {version}, but the files say {have}")
     min_nlm = re.search(r'^MIN_NLM_VERSION = "([\d.]+)"', core, re.M).group(1)

@@ -31,8 +31,8 @@ class Case(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def run_(self, script, *args, fail="", ok=True, where=None, **env):
-        e = dict(os.environ, NLM_EXE=FAKE, FAKE_NLM_DB=self.db, FAKE_NLM_FAIL=fail, CLAUDE_SYNC_RETRY_WAIT="0",
-                 CLAUDE_SYNC_ROOT=self.root, PYTHONDONTWRITEBYTECODE="1", **env)
+        e = {**os.environ, "NLM_EXE": FAKE, "FAKE_NLM_DB": self.db, "FAKE_NLM_FAIL": fail, "CHAT_SYNC_RETRY_WAIT": "0",
+             "CHAT_SYNC_ROOT": self.root, "PYTHONDONTWRITEBYTECODE": "1", **env}
         p = subprocess.run([sys.executable, os.path.join(where or os.path.join(self.root, "sync"), script), *args],
                            capture_output=True, text=True, encoding="utf-8", env=e, timeout=180)
         out = p.stdout + p.stderr
@@ -40,8 +40,8 @@ class Case(unittest.TestCase):
         if ok is not None: self.assertEqual(p.returncode == 0, ok, out)
         return out
 
-    def init(self, *a, **k): return self.run_("claude_sync.py", "init", "--root", self.root, "--lang", self.LANG, *a, where=SCRIPTS, **k)
-    def sync(self, *a, **k): return self.run_("claude_sync.py", *a, **k)
+    def init(self, *a, **k): return self.run_("chat_sync.py", "init", "--root", self.root, "--lang", self.LANG, *a, where=SCRIPTS, **k)
+    def sync(self, *a, **k): return self.run_("chat_sync.py", *a, **k)
     def ledger(self): return {e["id"]: e for e in load(os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json"))["conversations"]}
     def notebooks(self): return {v["title"]: v["sources"] for v in load(self.db).values()}
 
@@ -65,7 +65,7 @@ class Case(unittest.TestCase):
         dump({"data": [{"id": f"c_{i:016x}", "title": f"Gem {i}", "ts": [1765000000 + i, 0], "turns": [{"user": f"q{i}", "reply": f"a{i}", "time": 1765000000}]} for i in range(n)]}, p)
         return p
     def imported(self, source):
-        script, args = {"claude": ("claude_sync.py", ("import-official", self.claude_zip())), "chatgpt": ("chatgpt_sync.py", ("import", self.chatgpt_zip())),
+        script, args = {"claude": ("chat_sync.py", ("import-official", self.claude_zip())), "chatgpt": ("chatgpt_sync.py", ("import", self.chatgpt_zip())),
                         "gemini": ("gemini_sync.py", ("import", self.gemini_json()))}[source]
         return re.search(r"^NEXT .* plan (.+\.json)$", self.run_(script, *args), re.M).group(1)
     def assigned(self, export, notebook="AI｜Programming & tech"):
@@ -101,16 +101,16 @@ class NewUser(Case):
         self.assertIn('"state": "done"', st); self.assertEqual(len(self.ledger()), 4)
 
     def test_doctor(self):
-        d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
+        d = json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS))
         self.assertEqual((d["nlm_version"], d["installed_scripts"]["state"]), ("0.21.5", "missing")); self.assertIn("init", d["fix_scripts"])
-        self.init(); d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
+        self.init(); d = json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS))
         self.assertEqual((d["installed_scripts"]["state"], d["ledger_entries"], d["language"]), ("same", 0, "en")); self.assertNotIn("fix_scripts", d); self.assertNotIn("warn_nlm_outdated", d)
-        old_nlm = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS, FAKE_NLM_VERSION="0.16.9"))
+        old_nlm = json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS, FAKE_NLM_VERSION="0.16.9"))
         self.assertIn("warn_nlm_outdated", old_nlm); self.assertIn("0.16.9", old_nlm["warn_nlm_outdated"]); self.assertIn("--upgrade", old_nlm["warn_nlm_outdated"])
         if os.name != "nt":
             os.chmod(self.root, 0o755); self.assertIn("warn_root_permissions", json.loads(self.sync("doctor")))
             os.chmod(self.root, 0o700); self.assertNotIn("warn_root_permissions", json.loads(self.sync("doctor")))
-        self.assertIn("fix_auth", json.loads(self.run_("claude_sync.py", "doctor", fail="auth")))
+        self.assertIn("fix_auth", json.loads(self.run_("chat_sync.py", "doctor", fail="auth")))
 
     def test_not_signed_in_never_creates_an_empty_ledger(self):
         self.assertIn("no ledger was created", self.init(fail="auth"))
@@ -120,20 +120,41 @@ class Updates(Case):
     def test_a_change_in_only_a_browser_script_is_noticed(self):
         self.init(); p = os.path.join(self.root, "sync", "gemini_snippet.js"); s = read(p)
         with open(p, "w", encoding="utf-8", newline="\r\n") as fh: fh.write(s)                      # Windows line endings alone are no difference
-        doc = lambda: json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))
+        doc = lambda: json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS))
         self.assertEqual(doc()["installed_scripts"]["state"], "same")
         with open(p, "a", encoding="utf-8") as fh: fh.write("// old version\n")
         d = doc(); self.assertEqual((d["installed_scripts"]["state"], d["installed_scripts"]["different"]), ("outdated", ["gemini_snippet.js"]))
         self.assertIn("COPIED", self.init()); self.assertEqual(doc()["installed_scripts"]["state"], "same")
 
     def test_an_old_skill_copy_cannot_downgrade(self):
-        self.init(); p = os.path.join(self.root, "sync", "claude_sync.py")
+        self.init(); p = os.path.join(self.root, "sync", "chat_sync.py")
         with open(p, encoding="utf-8") as fh: s = fh.read()
         newer = re.sub(r'^SKILL_VERSION = "[^"]+"', 'SKILL_VERSION = "99.0.0"', s, flags=re.M)
         with open(p, "w", encoding="utf-8") as fh: fh.write(newer)
         self.assertIn("KEPT the scripts", self.init()); self.assertIn("99.0.0", read(p))
-        self.assertIn("newer than this skill", json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS))["warn_scripts"])
+        self.assertIn("newer than this skill", json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS))["warn_scripts"])
         self.assertIn("COPIED", self.init("--force")); self.assertNotIn("99.0.0", read(p))
+
+    def test_claude_sync_alias_and_v4_upgrade(self):
+        # 1. Backward-compatible claude_sync.py shim works identically to chat_sync.py
+        self.init()
+        d_new = json.loads(self.run_("chat_sync.py", "doctor"))
+        d_old = json.loads(self.run_("claude_sync.py", "doctor"))
+        self.assertEqual((d_old["skill_version"], d_old["script_version"]), (d_new["skill_version"], d_new["script_version"]))
+        # 2. Both CHAT_SYNC_ROOT and legacy CLAUDE_SYNC_ROOT resolve the data root
+        d_env_new = json.loads(self.run_("chat_sync.py", "doctor", CHAT_SYNC_ROOT=self.root, CLAUDE_SYNC_ROOT=""))
+        d_env_old = json.loads(self.run_("chat_sync.py", "doctor", CHAT_SYNC_ROOT="", CLAUDE_SYNC_ROOT=self.root))
+        self.assertEqual(os.path.normcase(d_env_new["root"]), os.path.normcase(self.root))
+        self.assertEqual(os.path.normcase(d_env_old["root"]), os.path.normcase(self.root))
+        # 3. Upgrading from a v4.4.3 sync folder (only claude_sync.py, no chat_sync.py yet) detects outdated and upgrades cleanly
+        sync_dir = os.path.join(self.root, "sync")
+        os.remove(os.path.join(sync_dir, "chat_sync.py"))
+        with open(os.path.join(sync_dir, "claude_sync.py"), "w", encoding="utf-8") as fh:
+            fh.write('SKILL_VERSION = "4.4.3"\nVERSION = "2.19.0"\n')
+        d_up = json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS))
+        self.assertEqual((d_up["installed_scripts"]["state"], d_up["installed_scripts"]["installed"]), ("outdated", "4.4.3"))
+        self.assertIn("COPIED", self.init())
+        self.assertEqual(json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS))["installed_scripts"]["state"], "same")
 
 
 class Failures(Case):
@@ -310,7 +331,7 @@ class Leftovers(Case):
 class OneWriter(Case):
     def start(self, *a, slow="0.3"):
         e = dict(os.environ, NLM_EXE=FAKE, FAKE_NLM_DB=self.db, FAKE_NLM_SLOW=slow, CLAUDE_SYNC_ROOT=self.root, CLAUDE_SYNC_RETRY_WAIT="0")
-        p = subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "claude_sync.py"), *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=e)
+        p = subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "chat_sync.py"), *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=e)
         lk = os.path.join(self.root, "scratch", "ledger.lock")
         for _ in range(200):
             if os.path.exists(lk) and f"process {p.pid}," in read(lk): return p
@@ -355,7 +376,7 @@ class Arguments(Case):
 class Release(Case):
     def test_this_version_can_be_released(self):
         sys.path.insert(0, os.path.join(REPO, ".github")); import release; sys.path.pop(0)
-        v = re.search(r'^SKILL_VERSION = "([\d.]+)"', read(os.path.join(SCRIPTS, "claude_sync.py")), re.M).group(1)
+        v = re.search(r'^SKILL_VERSION = "([\d.]+)"', read(os.path.join(SCRIPTS, "chat_sync.py")), re.M).group(1)
         title, notes = release.section(v, read(os.path.join(REPO, "CHANGELOG.md"))); self.assertTrue(title.startswith(f"v{v} — ")); self.assertIn("### Update", notes)
         with self.assertRaises(SystemExit): release.section("0.0.1", read(os.path.join(REPO, "CHANGELOG.md")))
         text = "## v2.0 — B\nnew\n## v1.0 — A\nold\n"; self.assertEqual((release.section("2.0", text), release.section("1.0", text)), (("v2.0 — B", "new\n"), ("v1.0 — A", "old\n")))
@@ -411,7 +432,7 @@ class HoldChrome(Case):
         with socket.socket() as s: s.bind(("127.0.0.1", 0)); self.port = str(s.getsockname()[1])
     def status(self): return json.loads(self.sync("sync-chrome", "--status", "--port", self.port))["running"]
     def hold(self, *a):
-        p = subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "claude_sync.py"), "sync-chrome", "--hold", "--port", self.port, "--chrome", CHROME, *a],
+        p = subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "chat_sync.py"), "sync-chrome", "--hold", "--port", self.port, "--chrome", CHROME, *a],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, CLAUDE_SYNC_ROOT=self.root))
         self.addCleanup(lambda: p.poll() is None and p.kill())
         for _ in range(60):
@@ -428,7 +449,7 @@ class HoldChrome(Case):
         self.assertIn("do not wait for it to end", out); self.assertNotIn("check_survival", out)
 
     def test_the_time_is_up(self):
-        self.ended(subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "claude_sync.py"), "sync-chrome", "--hold", "--minutes", "0", "--port", self.port, "--chrome", CHROME],
+        self.ended(subprocess.Popen([sys.executable, os.path.join(self.root, "sync", "chat_sync.py"), "sync-chrome", "--hold", "--minutes", "0", "--port", self.port, "--chrome", CHROME],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, CLAUDE_SYNC_ROOT=self.root)), "the time is up")
 
     @unittest.skipIf(os.name == "nt", "Windows ends a program without telling it; there the agent closes the Chrome itself")
@@ -582,24 +603,24 @@ class Antigravity(Case):
         self.git(repo_b, "config", "user.name", "B"); self.git(repo_b, "config", "user.email", "b@example.com")
         root_b = os.path.join(self.tmp, "root_b")
         # Before pulling, doctor on root_b reports both Mode A and Mode B guidance
-        doc_new = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        doc_new = json.loads(self.run_("chat_sync.py", "doctor", "--root", root_b))
         self.assertEqual(doc_new["ledger_entries"], 0); self.assertIn("Mode A", doc_new["fix_root"]); self.assertIn("state-pull", doc_new["fix_root"])
-        out_pull = self.run_("claude_sync.py", "state-pull", repo_b, "--root", root_b)
+        out_pull = self.run_("chat_sync.py", "state-pull", repo_b, "--root", root_b)
         self.assertIn("STATE-PULL OK 4 entries", out_pull)
         self.assertEqual(load(os.path.join(root_b, "sync", "policy.json"))["storage_root"], root_b)
-        doc_b = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        doc_b = json.loads(self.run_("chat_sync.py", "doctor", "--root", root_b))
         self.assertEqual(os.path.normcase(doc_b["shared_state_repo"]), os.path.normcase(os.path.abspath(repo_b)))
         # PC B modifies its ledger (adds a 5th entry) -> doctor warns warn_state_unpushed before push
         led_b_p = os.path.join(root_b, "claude-chats-all", "uploaded_ledger.json")
         led_b = load(led_b_p)
         led_b["conversations"].append({"id": "agy-new-from-b", "name": "From B", "status": "skipped_user", "snapshot_at": "2027-01-02T12:00:00Z"})
         dump(led_b, led_b_p)
-        doc_b_dirty = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        doc_b_dirty = json.loads(self.run_("chat_sync.py", "doctor", "--root", root_b))
         self.assertIn("warn_state_unpushed", doc_b_dirty)
         self.assertNotIn("fix_state_pull", doc_b_dirty)
-        out_push_b = self.run_("claude_sync.py", "state-push", "--root", root_b, "--host", "PC-B")
+        out_push_b = self.run_("chat_sync.py", "state-push", "--root", root_b, "--host", "PC-B")
         self.assertIn("STATE-PUSH OK 5 entries", out_push_b)
-        doc_b_clean = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        doc_b_clean = json.loads(self.run_("chat_sync.py", "doctor", "--root", root_b))
         self.assertNotIn("warn_state_unpushed", doc_b_clean)
         # If PC A's local clone pulls PC B's commit (e.g. via antigravity_sync import --git-pull) without state-pull,
         # doctor detects offline drift and emits fix_state_pull
@@ -642,7 +663,7 @@ class Antigravity(Case):
             fake_local = os.path.join(self.tmp, "fake_local")
             shadow = os.path.join(fake_local, "Packages", "Claude_testpkg", "LocalCache", "Roaming", "uv", "tools", "notebooklm-mcp-cli", "Lib", "site-packages", "notebooklm_mcp_cli-0.16.9.dist-info")
             os.makedirs(shadow, exist_ok=True)
-            doc = json.loads(self.run_("claude_sync.py", "doctor", LOCALAPPDATA=fake_local))
+            doc = json.loads(self.run_("chat_sync.py", "doctor", LOCALAPPDATA=fake_local))
             self.assertIn("warn_nlm_duplicate_msix", doc)
             self.assertIn("setup-nlm --apply --clean-old", doc["warn_nlm_duplicate_msix"])
 
@@ -681,7 +702,7 @@ class DataFolder(Case):
     def test_an_explicit_folder_without_a_ledger_is_not_replaced_by_another_one(self):
         other = os.path.join(self.tmp, "home"); led = os.path.join(other, "Data", "Claude", "claude-chats-all"); os.makedirs(led)
         dump({"conversations": []}, os.path.join(led, "uploaded_ledger.json"))
-        d = json.loads(self.run_("claude_sync.py", "doctor", where=SCRIPTS, HOME=other, USERPROFILE=other)); self.assertIsNone(d["root"]); self.assertEqual(d["root_proposed"], self.root)
+        d = json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS, HOME=other, USERPROFILE=other)); self.assertIsNone(d["root"]); self.assertEqual(d["root_proposed"], self.root)
 
 
 class Languages(Case):
@@ -723,7 +744,7 @@ class Snippets(Case):
                 if s == "gemini": self.assertEqual(info["known_conversations"], 4); self.assertIn("c_0000000000000003", js)
 
     def test_a_reformatted_script_stops_instead_of_using_the_defaults(self):
-        self.init(); p = os.path.join(self.root, "sync", "export_snippet.js"); s = read(p)
+        self.init(); p = os.path.join(self.root, "sync", "claude_snippet.js"); s = read(p)
         for old, new in (("const LANG = 'zh-TW';", 'const LANG = "zh-TW";'), ("const AUTO_DOWNLOAD = false;", "const AUTO_DOWNLOAD=false;"), ("const KNOWN = {", "const KNOWN =\n  {")):
             self.assertIn(old, s)
             with open(p, "w", encoding="utf-8") as fh: fh.write(s.replace(old, new))
@@ -742,7 +763,7 @@ class Snippets(Case):
 class Package(unittest.TestCase):
     def test_versions_agree(self):
         self.assertTrue(os.path.exists(os.path.join(REPO, "SECURITY.md")))
-        v = re.search(r'^SKILL_VERSION = "([^"]+)"', read(os.path.join(SCRIPTS, "claude_sync.py")), re.M).group(1)
+        v = re.search(r'^SKILL_VERSION = "([^"]+)"', read(os.path.join(SCRIPTS, "chat_sync.py")), re.M).group(1)
         self.assertEqual(v, load(os.path.join(REPO, ".claude-plugin", "plugin.json"))["version"])
         for f in ("SKILL.md", "SKILL-TW.md"):
             t = read(os.path.join(SKILL, f)); self.assertIn(f'version: "{v}"', t); self.assertIn(f"v{v}", t.split("\n# ", 1)[1][:120])

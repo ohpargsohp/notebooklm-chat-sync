@@ -1,13 +1,13 @@
 # How each source is fetched (browser script details)
 
 When to read this: when fetching chats from a source (self-test failures and site-change re-survey live in `references/site-changed.md`).
-Always generate the script with `python claude_sync.py snippet <claude|chatgpt|gemini> [--auto-download]` (it fills in `KNOWN` and wraps the code in `{ }`); never paste `KNOWN` by hand.
+Always generate the script with `python chat_sync.py snippet <claude|chatgpt|gemini> [--auto-download]` (it fills in `KNOWN` and wraps the code in `{ }`); never paste `KNOWN` by hand.
 How the result gets to the computer depends on your platform's `platform-*.md`: the Claude cloud uses chunked return (no `--auto-download`); other platforms add `--auto-download` so the script downloads its own result, then run `find-download`.
 
 Some strings below are written in Chinese because the scripts produce them exactly like that; an English gloss follows each one.
 
 ### Claude (claude.ai)
-- Run `python claude_sync.py snippet claude [--auto-download]` and execute the resulting `claude_snippet_ready.js` in a signed-in claude.ai page. The account ID is detected automatically; only NEW + CHANGED chats are fetched.
+- Run `python chat_sync.py snippet claude [--auto-download]` and execute the resulting `claude_snippet_ready.js` in a signed-in claude.ai page. The account ID is detected automatically; only NEW + CHANGED chats are fetched.
 - Since v2.0 it works the same way as Gemini:
   - A self-test of 7 checks runs first (check 6, the project list, only warns and does not block).
   - It runs in the background; poll `status`, `done`, `todo.length` and `failed` on `window.__cl`. Older versions ran synchronously and returned at the end, which hit the javascript tool's 45-second limit once there were many chats.
@@ -25,12 +25,12 @@ Some strings below are written in Chinese because the scripts produce them exact
 - **The browser route gets rate-limited** (tested 2026-12-08, 551 chats):
   - At first about 80–90 chats could be read in a row, then every request returned 429. After a 40-minute rest, each round read about 48 more.
   - The 551 chats took about 7 hours in total. The browser is convenient for small increments (a few dozen chats); for hundreds, waiting for the official export is faster.
-- **Use the browser for routine increments**: run `python claude_sync.py snippet chatgpt [--auto-download]` in a signed-in chatgpt.com page; if you can read page state, poll `status`, `done`, `todo.length`, `failed` and `cooldowns` on `window.__gpt`.
+- **Use the browser for routine increments**: run `python chat_sync.py snippet chatgpt [--auto-download]` in a signed-in chatgpt.com page; if you can read page state, poll `status`, `done`, `todo.length`, `failed` and `cooldowns` on `window.__gpt`.
   - A self-test of 6 checks runs first (check 5, the project list, only warns). Tested 2026-12-08: passed on a real account.
   - **v1.2 automatic rests**: after 5 consecutive 429 responses it rests 40 minutes and then continues, re-fetching the blocked chats; after at most 8 rests it stops at `paused-429` (everything fetched so far is saved; sending the same script again resumes). The settings are `PACE_MS`, `STREAK`, `COOLDOWN_MS` and `MAX_COOLDOWNS` in `CFG`. To stop midway: `window.__gpt.stop = true`. Do not shorten the intervals yourself.
   - **v1.2 slims data as it fetches**: each chat keeps only the fields the converter uses (current branch, role, recipient, content text, attachment names); messages the converter would drop are kept only as empty shells. Tested: 223 chats went from 138 MB to 8.8 MB, and conversions of 4 real chats plus synthetic data were identical character for character. The slimming rules must match `convert()` in `chatgpt_sync.py`: change one and you must change the other and redo the comparison (rule 14). Data is stored in a new IndexedDB, `gptSync2`.
   - When finished: in the Claude cloud use `__gptPackAll()` + `__gptChunk(i)` for chunked return, then `__gptMarkPacked(tag)` after success; in a browser that can download, use `window.__gptDownload()` or `--auto-download` (which also downloads what has been fetched when the run pauses at `paused-429`; since v1.5 only the chats of this run, not everything ever fetched). Both outputs go to `chatgpt_sync.py import`.
-- **Web markup inside replies** (tested 2026-12-08; the cleaner is `clean_markup()` in `claude_sync.py`, shared by ChatGPT and Gemini):
+- **Web markup inside replies** (tested 2026-12-08; the cleaner is `clean_markup()` in `chat_sync.py`, shared by ChatGPT and Gemini):
   - GenUI layout tags: `<box>`, `<row>`, `<grid>`, `<card>`, `<Cite/>`, `<Entity/>`, `<AsyncImage/>`, `<CodeBlock>`, `<table-row>`, plus template syntax `{#each …}…{/each}` and `{@body const …}`. Found in 69 of 551 chats. Rules: keep the text and data, turn tables into markdown, turn `CodeBlock` into ``` code blocks, replace images with 【圖片（未匯入）】 ("image, not imported"), and drop citations and buttons.
   - Invisible citation characters: `cite`, `filecite`, `memcite`, `genui`, `entity`, `url`, `image_group`, `product`… wrapped in private-use characters U+E200–U+E206. Found in 94 of 551 chats. Rules: drop citations; keep the name for `entity`; turn `url` into `[name](URL)`; keep ChatGPT's multiple-choice questions back to the user (`ask_user_input` in `genui`) as 【ChatGPT 提問】…（選項：…） ("ChatGPT asks … (options: …)"). An older format that has already degraded to `�cite turn0search1` is removed too.
   - Nothing inside code blocks (```) is touched, except stray citation-position characters. Only replies with markup *outside* code are cleaned; `<svg><text …>` inside code does not count.
@@ -48,7 +48,7 @@ Some strings below are written in Chinese because the scripts produce them exact
   - Turns come newest first. `t[2][0][0]` is the user's text, `t[3][3]` is the reply shown on screen, `t[4]` is the time, and `c[30]` holds the full Canvas text.
 - Steps:
   1. Open `https://gemini.google.com/app` in a signed-in browser.
-  2. Run `python claude_sync.py snippet gemini [--auto-download]` and execute the resulting script. It **runs the self-test first automatically** (see below) and stops if anything fails (with `--auto-download`, it then downloads nothing).
+  2. Run `python chat_sync.py snippet gemini [--auto-download]` and execute the resulting script. It **runs the self-test first automatically** (see below) and stops if anything fails (with `--auto-download`, it then downloads nothing).
   3. Poll `status`, `done`, `todo.length` and `failed` on `window.__gem`. Tested: 746 chats in about 20 minutes, two workers, zero 429s.
      - If `status` is `error: …` → always stop: do not pack and do not upload. Look at `window.__gem.selftest` and read `references/site-changed.md`.
      - If `status` is `done` but more than 1/5 of the chats failed, the script marks the run as an error instead; stop then too.
@@ -73,8 +73,8 @@ If any source stops with `status: "error: …"` (self-test failed, >1/5 failed, 
 - **Multi-PC workflows (Private Git Repo — NEVER push private chats or ledger to a public repo):**
   - **Mode A (Backup-only secondary PCs, Primary PC uploads — simplest, zero divergence risk):**
     1. On **secondary PCs** (no ledger and no `nlm` needed): `python antigravity_sync.py export <private_git_repo_dir> --git-push` writes `<repo>/chats/<uuid>.md` only when changed (unique UUIDs = zero merge conflicts) and pushes to your Private Git Repo.
-    2. On the **Primary PC**: `python antigravity_sync.py export <private_git_repo_dir> --git-push`, then `python antigravity_sync.py import <private_git_repo_dir> --git-pull` pulls all machines' `.md` files into `<root>/exports/antigravity/antigravity_YYYYMMDD.json` and continues the standard `claude_sync.py` workflow (`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending` / `delete-pending --yes`).
+    2. On the **Primary PC**: `python antigravity_sync.py export <private_git_repo_dir> --git-push`, then `python antigravity_sync.py import <private_git_repo_dir> --git-pull` pulls all machines' `.md` files into `<root>/exports/antigravity/antigravity_YYYYMMDD.json` and continues the standard `chat_sync.py` workflow (`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending` / `delete-pending --yes`).
   - **Mode B (Direct NotebookLM sync from ANY PC via shared ledger — take turns, never run concurrently):**
-    1. On the **Primary PC** (once, to seed shared state): `python claude_sync.py state-push <private_git_repo_dir>` saves `state/uploaded_ledger.json`, sanitized `state/policy.json` (strips machine-specific `storage_root` & `sync_chrome_port`), and `state/state_meta.json` into the Private Git Repo, and remembers `<private_git_repo_dir>` locally in `<root>/sync/local_config.json`.
-    2. On **any other PC** (no 40-min `rebuild-ledger` needed): clone the Private Git Repo and run `python claude_sync.py state-pull <private_git_repo_dir> --root <root_proposed>` to pull the shared ledger & policy in 1 second.
-    3. On **every sync run on any PC**: run `python claude_sync.py state-pull` before syncing (for Claude, ChatGPT, Gemini, or Antigravity) and `python claude_sync.py state-push` after `upload` / `assign` / `delete-pending`. Both commands stop before overwriting if remote diverged or local has unpushed changes.
+    1. On the **Primary PC** (once, to seed shared state): `python chat_sync.py state-push <private_git_repo_dir>` saves `state/uploaded_ledger.json`, sanitized `state/policy.json` (strips machine-specific `storage_root` & `sync_chrome_port`), and `state/state_meta.json` into the Private Git Repo, and remembers `<private_git_repo_dir>` locally in `<root>/sync/local_config.json`.
+    2. On **any other PC** (no 40-min `rebuild-ledger` needed): clone the Private Git Repo and run `python chat_sync.py state-pull <private_git_repo_dir> --root <root_proposed>` to pull the shared ledger & policy in 1 second.
+    3. On **every sync run on any PC**: run `python chat_sync.py state-pull` before syncing (for Claude, ChatGPT, Gemini, or Antigravity) and `python chat_sync.py state-push` after `upload` / `assign` / `delete-pending`. Both commands stop before overwriting if remote diverged or local has unpushed changes.

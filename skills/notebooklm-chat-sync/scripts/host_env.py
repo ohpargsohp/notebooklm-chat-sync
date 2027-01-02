@@ -1,11 +1,11 @@
-"""Shared cross-agent & multi-PC host environment layer (mirrors references/host-env.md).  VERSION 1.0
+"""Shared cross-agent & multi-PC host environment layer (mirrors references/host-env.md).  VERSION 1.1
 Owns: setup-nlm (Windows AppData-free UV install + MSIX shadow cleanup), sync-chrome (--hold / --mcp-config),
 and Mode B multi-PC shared state (state-pull / state-push / drift detection for doctor).
-Invoked through claude_sync.py so every CLI command stays unified.
+Invoked through chat_sync.py so every CLI command stays unified.
 """
 import csv, datetime, json, os, platform, re, shutil, subprocess, sys, time
 
-VERSION = "1.0"
+VERSION = "1.1"
 ENDED = []
 
 
@@ -343,8 +343,8 @@ def state_health(cs, root):
     if not repo: return {}
     out = {
         "shared_state_repo": repo,
-        "note_shared_state": ("Multi-PC shared ledger enabled: run `claude_sync.py state-pull` before syncing "
-                              "and `claude_sync.py state-push` after upload / assign / delete-pending."),
+        "note_shared_state": ("Multi-PC shared ledger enabled: run `chat_sync.py state-pull` before syncing "
+                              "and `chat_sync.py state-push` after upload / assign / delete-pending."),
     }
     ledger_p = cs.paths(root)["ledger"]
     last_sha = cfg.get("last_synced_ledger_sha256")
@@ -355,14 +355,14 @@ def state_health(cs, root):
     if loc_sha and last_sha and loc_sha != last_sha:
         out["warn_state_unpushed"] = (
             "Local ledger has changes not pushed to shared_state_repo yet. "
-            "Run `python claude_sync.py state-push` so your other PC gets the latest entries."
+            "Run `python chat_sync.py state-push` so your other PC gets the latest entries."
         )
     if rem_sha and loc_sha and rem_sha != loc_sha and (not last_sha or rem_sha != last_sha):
         meta = cs.lj(rem_meta_p) if os.path.exists(rem_meta_p) else {}
         out["fix_state_pull"] = (
             f"Shared state in {os.path.join(repo, 'state')} is newer than this machine's last pull "
             f"(from {meta.get('host') or 'another PC'} @ {meta.get('updated_at') or 'unknown'}). "
-            "Run `python claude_sync.py state-pull` before plan/upload."
+            "Run `python chat_sync.py state-pull` before plan/upload."
         )
     return out
 
@@ -386,7 +386,7 @@ def state_pull(cs, files, root):
     rem_meta_p = os.path.join(st_dir, "state_meta.json")
     if not os.path.exists(rem_ledger):
         sys.exit(f"STOP: no shared ledger found at {rem_ledger}.\n"
-                 "  - Mode B (direct NotebookLM sync on multiple PCs): run `python claude_sync.py state-push <repo>` on your primary PC first.\n"
+                 "  - Mode B (direct NotebookLM sync on multiple PCs): run `python chat_sync.py state-push <repo>` on your primary PC first.\n"
                  "  - Mode A (backup-only PC for Antigravity chats): you do NOT need a ledger — just run `python antigravity_sync.py export <repo> --git-push`.")
     rem_L = cs.lj(rem_ledger)
     rem_sha = cs.file_sha256(rem_ledger)

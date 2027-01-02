@@ -1,4 +1,4 @@
-"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.6
+"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.7
 Runs wherever Python runs: the agent's workspace or the user's computer (any agent platform).
 usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide id1,id2] [--lang en|zh-TW]
        python3 build_review_xlsx.py --read <review.xlsx> <classification.json>      (1.4: --read may stand anywhere)
@@ -24,7 +24,7 @@ try:
     from openpyxl.worksheet.datavalidation import DataValidation
     from openpyxl.worksheet.table import Table, TableStyleInfo
 except ImportError:
-    sys.exit("STOP: this needs the Python package openpyxl. Ask the user, then run the command that `claude_sync.py doctor` gives as fix_openpyxl.")
+    sys.exit("STOP: this needs the Python package openpyxl. Ask the user, then run the command that `chat_sync.py doctor` gives as fix_openpyxl.")
 
 SKIP_WORDS = ("SKIP", "（建議不匯入）", "（不匯入）", "(skip)")
 WORDS = {

@@ -47,20 +47,20 @@ test('Claude: fetches only what is new, keeps the shown branch, writes both lang
     en: '# First\n- Project: no project\n- Last updated: 2026-12-01\n- Link: https://claude.ai/chat/' + U(1) + '\n\n## 🙋 User\n[Attachment: f.txt]\ninside\nquestion\n\n## 🤖 Claude\nanswer\n',
     'zh-TW': '# First\n- 專案：無專案\n- 最後更新：2026-12-01\n- 連結：https://claude.ai/chat/' + U(1) + '\n\n## 🙋 使用者\n【附件：f.txt】\ninside\nquestion\n\n## 🤖 Claude\nanswer\n' };
   for (const [lang, text] of Object.entries(expected)) {
-    const w = page(claudeSite, 'id'); vm.runInContext(script('export_snippet.js', s => s.replace("const LANG = 'zh-TW'", `const LANG = '${lang}'`)), w);
+    const w = page(claudeSite, 'id'); vm.runInContext(script('claude_snippet.js', s => s.replace("const LANG = 'zh-TW'", `const LANG = '${lang}'`)), w);
     const S = await finish(w, '__cl'); assert.strictEqual(S.status, 'done'); assert.strictEqual(w.indexedDB.rows.get(U(1)).text, text); assert.strictEqual(w.indexedDB.rows.size, 2);
   }
   const w = page(claudeSite, 'id');   // chat 1 was uploaded after its last change: only chat 2 is fetched
-  vm.runInContext(script('export_snippet.js', known('2026-12-01T12:00:00Z', '00000001')), w);
+  vm.runInContext(script('claude_snippet.js', known('2026-12-01T12:00:00Z', '00000001')), w);
   await finish(w, '__cl'); assert.deepStrictEqual([...w.indexedDB.rows.keys()], [U(2)]); assert.deepStrictEqual(progress(w.__cl), [1, 1, 0, 1, 0]);
   const again = page(claudeSite, 'id', w.indexedDB);   // run again without KNOWN: chat 2 is still saved in the browser, chat 1 is fetched now
-  vm.runInContext(script('export_snippet.js', autoDownload), again); await finish(again, '__cl'); assert.deepStrictEqual(progress(again.__cl), [2, 2, 1, 1, 0]);
+  vm.runInContext(script('claude_snippet.js', autoDownload), again); await finish(again, '__cl'); assert.deepStrictEqual(progress(again.__cl), [2, 2, 1, 1, 0]);
   assertShareable(again, '__cl', ['First', 'question', 'answer', U(1).slice(0, 8)]);
   assert.strictEqual((await downloaded(again)).length, 2); assert.strictEqual(again.__cl.downloadedChats, 2);
 });
 
 test('The report says what changed on a site without showing the content', async () => {
-  const run = async site => { const w = page(site, 'id'); vm.runInContext(script('export_snippet.js'), w); await finish(w, '__cl'); return w.__clReport(); };
+  const run = async site => { const w = page(site, 'id'); vm.runInContext(script('claude_snippet.js'), w); await finish(w, '__cl'); return w.__clReport(); };
   const list = f => url => url.includes('/chat_conversations?') ? f : claudeSite(url);
   assert.match(await run(list({ data: ['My secret'], total: 1 })), /not an array but an object with data, total/);
   let r = await run(list([{ uuid: 'My secret', name: 'x', updated_at: '2026-12-01T00:00:00Z' }])); assert.match(r, /not a UUID but text of 9 characters/); assert.ok(!r.includes('My secret'));
@@ -159,7 +159,7 @@ test('ChatGPT: does not download when chats cannot be read', async () => {
   assert.match((await finish(w, '__gpt')).status, /^error: the structure of 2 chats/); const r = assertShareable(w, '__gpt', ['Chat 1', 'Chat 2']); assert.strictEqual(r.counts.failed, 2); assert.strictEqual(Object.values(r.failures).reduce((a, b) => a + b), 2); await new Promise(r => setTimeout(r, 30)); assert.strictEqual(w.downloads.length, 0);
 });
 
-for (const [file, v, key] of [['export_snippet.js', '__cl', 'id'], ['chatgpt_snippet.js', '__gpt', 'conversation_id'], ['gemini_snippet.js', '__gem', 'id']]) {
+for (const [file, v, key] of [['claude_snippet.js', '__cl', 'id'], ['chatgpt_snippet.js', '__gpt', 'conversation_id'], ['gemini_snippet.js', '__gem', 'id']]) {
   test(`${file}: reports its version, stops when the site does not match, speaks English`, async () => {
     const version = fs.readFileSync(path.join(DIR, file), 'utf8').match(/^const VERSION = '([\d.]+)'/m)[1];
     const w = page(() => undefined, key); const started = vm.runInContext(script(file), w);

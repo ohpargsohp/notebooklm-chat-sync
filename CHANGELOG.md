@@ -2,6 +2,24 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v5.0.0 — Core CLI Renamed to `chat_sync.py` (Seamless `claude_sync.py` Alias) & `claude_snippet.js`
+
+Retires the historical `claude_sync.py` and `export_snippet.js` names so the multi-AI codebase matches its 4-source architecture (Claude, ChatGPT, Gemini, Antigravity) cleanly — with zero breaking migration for existing users.
+
+### Breaking-Free Rename & Improvements
+- **Core CLI renamed to `chat_sync.py` (`3.0.0`):** all docs, READMEs, `AGENTS.md`, `llms.txt`, helper modules (`host_env.py` `1.1`, `sbom_local.py` `1.1`), converters (`chatgpt_sync.py` `1.7`, `gemini_sync.py` `1.6`, `antigravity_sync.py` `1.1`), `build_review_xlsx.py` (`1.7`), architecture SVGs, and Antigravity demos now use `chat_sync.py`.
+- **Transparent backward compatibility:**
+  - `claude_sync.py` (`3.0.0`) remains as a lightweight shim delegating all CLI commands and Python imports to `chat_sync.py`, so existing commands, launchers, and cross-PC setups continue working untouched.
+  - Supports `CHAT_SYNC_ROOT` and `CHAT_SYNC_RETRY_WAIT` while falling back to legacy `CLAUDE_SYNC_ROOT` / `CLAUDE_SYNC_RETRY_WAIT` and existing `Data/Claude` data roots automatically.
+  - Upgrade/downgrade detection (`scripts_state`) seamlessly handles upgrades from v4.x (`claude_sync.py` only) to v5.0.0 and blocks accidental downgrades from older skill copies.
+- **Claude browser snippet renamed to `claude_snippet.js` (`2.7`):** matches `chatgpt_snippet.js` (`1.8`) and `gemini_snippet.js` (`2.10`).
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your existing data folder, ledger, and settings are preserved automatically. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.4.3 — Modular Host/SBOM Split, Mode B Drift Detection & Faster CI
 
 Extracts the shared host environment and local SBOM generator into dedicated leaf modules (`host_env.py`, `sbom_local.py`), adds offline multi-PC Mode B ledger drift detection to `doctor`, hardens `setup-nlm --clean-old`, trims redundant historical logs from `platform-local.md`, adds contributor guides (`AGENTS.md`, `llms.txt`), and optimizes the CI matrix to prevent macOS runner queue timeouts.

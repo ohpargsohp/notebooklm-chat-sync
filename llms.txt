@@ -6,7 +6,7 @@
 - [README (English)](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/README.md): Quick start, architecture, Antigravity & multi-PC sync, supported environments, and privacy model.
 - [README (Traditional Chinese)](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/README-TW.md): Full Traditional Chinese documentation.
 - [Install Guide](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/INSTALL.md): Human setup instructions for Antigravity, Claude Desktop, Claude Code, ChatGPT Work (local), Codex, Cursor, and Gemini CLI.
-- [Security & Provenance](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/SECURITY.md): Vulnerability reporting, build provenance attestations, and SBOM verification (`claude_sync.py sbom`).
+- [Security & Provenance](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/SECURITY.md): Vulnerability reporting, build provenance attestations, and SBOM verification (`chat_sync.py sbom`).
 
 ## Agent Skill Workflow
 - [SKILL.md](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/SKILL.md): Primary agent workflow, ground rules, environment checks (`doctor`), and script inventory.

@@ -1,19 +1,19 @@
-"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses claude_sync.py (ledger, plan, upload, delete).  VERSION 1.5
+"""Gemini (gemini.google.com) conversations -> NotebookLM.  Reuses chat_sync.py (ledger, plan, upload, delete).  VERSION 1.6
   import <json|folder> [--root DIR]   output of gemini_snippet.js (a list, or {"data":[...]} batches; a folder merges
                                       every gemini_part_*.json / gemini_sync_*.json in it)
                                       -> <root>/exports/gemini/gemini_YYYYMMDD.json  (same shape as the Claude export)
   known                               Gemini ids already in the ledger -> paste into gemini_snippet.js KNOWN
   stats <exports/gemini/gemini_*.json>
-Then:  python claude_sync.py plan <gemini_YYYYMMDD.json>  ->  classify  ->  upload  ->  pending / delete-pending
+Then:  python chat_sync.py plan <gemini_YYYYMMDD.json>  ->  classify  ->  upload  ->  pending / delete-pending
 Ledger ids are "gem-c_<16 hex>"; the source header link is https://gemini.google.com/app/<16 hex>.
 """
 import json, os, re, sys, glob, datetime, collections, html
 from html.parser import HTMLParser
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import claude_sync as cs
+import chat_sync as cs
 
-VERSION = "1.5"
-T, head = cs.T, cs.head   # the words written into sources, in the user's language (claude_sync.lang)
+VERSION = "1.6"
+T, head = cs.T, cs.head   # the words written into sources, in the user's language (chat_sync.lang)
 PREFIX = "gem-"
 CHIP_RE = re.compile(r"https?://googleusercontent\.com/immersive_entry_chip/\d+")
 OTHER_PH_RE = re.compile(r"https?://googleusercontent\.com/[a-z_]+/\d+")
@@ -179,11 +179,11 @@ def do_import(src, root):
     if os.path.exists(dst): dst = dst[:-5] + datetime.datetime.now().strftime("_%H%M%S.json")
     cs.dj(conv, dst)
     print("IMPORTED", len(conv), "conversations | empty", sum(1 for x in conv if x["msgs"] == 0), "->", dst)
-    print("NEXT  python claude_sync.py plan", dst)
+    print("NEXT  python chat_sync.py plan", dst)
 
 def known():
     if not cs.ROOT or not os.path.exists(cs.paths(cs.ROOT)["ledger"]):
-        sys.exit("STOP: no ledger found. Run: python claude_sync.py doctor")
+        sys.exit("STOP: no ledger found. Run: python chat_sync.py doctor")
     g = {}
     for e in cs.lj(cs.paths(cs.ROOT)["ledger"])["conversations"]:
         if e["id"].startswith(PREFIX) and e["status"] != "failed":
