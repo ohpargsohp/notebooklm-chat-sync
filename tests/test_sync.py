@@ -363,6 +363,18 @@ class Release(Case):
         sbom = release.build_sbom(v, "0" * 64)
         self.assertEqual((sbom["bomFormat"], sbom["specVersion"], sbom["metadata"]["component"]["version"]), ("CycloneDX", "1.5", v))
         self.assertEqual({c["name"] for c in sbom["components"]}, {"openpyxl", "notebooklm-mcp-cli", "chrome-devtools-mcp"})
+        from openpyxl import load_workbook
+        sbom_xlsx = os.path.join(self.tmp, "sbom.xlsx")
+        release.write_sbom_xlsx(sbom, sbom_xlsx, bundled_files=[("notebooklm-chat-sync/SKILL.md", "MD", 1234, "a" * 64)])
+        wb = load_workbook(sbom_xlsx)
+        try:
+            self.assertEqual(wb.sheetnames, ["Overview", "Components", "Bundled Files"])
+            self.assertEqual(wb["Overview"]["B2"].value, "notebooklm-chat-sync")
+            self.assertEqual(wb["Overview"]["B3"].value, v)
+            self.assertEqual(wb["Components"].max_row, 4)
+            self.assertEqual(wb["Bundled Files"]["A2"].value, "notebooklm-chat-sync/SKILL.md")
+        finally:
+            wb.close()
 
 
 class OldJobs(Case):
