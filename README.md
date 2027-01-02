@@ -4,7 +4,7 @@
 
 **Your Claude, ChatGPT, Gemini and Antigravity history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
-[![Release](https://img.shields.io/badge/release-v4.4.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.4.1-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -54,19 +54,22 @@ Manual tool setup (if you prefer installing yourself):
 </details>
 
 <details>
-<summary><b>Multi-PC Antigravity backup (Private Git Repo)</b></summary>
+<summary><b>Multi-PC workflow: Mode A (backup-only) &amp; Mode B (shared ledger via Private Git Repo)</b></summary>
 
-Antigravity stores conversations locally on each computer (`~/.gemini/antigravity/brain/`). To merge chats from two or more machines without ledger conflicts, back up clean Markdown files to a **Private** Git repo (one file per conversation UUID = zero merge conflicts):
+Use a **Private** Git repo to keep multiple computers in sync with zero merge conflicts (one `<uuid>.md` file per Antigravity chat, plus an optional `state/` folder for a shared NotebookLM ledger):
 
 ```bash
-# On every PC (exports only changed top-level chats, skips subagents, strips system tags)
+# Mode A — Backup-only secondary PC (no ledger, no nlm needed):
 python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
 
-# On your primary sync PC (pulls all PCs' chats into standard JSON for claude_sync.py)
+# Mode B — Sync directly to NotebookLM from ANY PC (take turns, never concurrently):
+python claude_sync.py state-pull D:/Data/Antigravity-Backup   # pulls shared ledger & policy in 1s
 python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
+# ... run normal lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
+python claude_sync.py state-push                              # pushes updated ledger (stops on divergence)
 ```
 
-Then run the normal sync (`lint` → `plan` → `review.xlsx` → `assign` → `upload`). See [`sources.md`](skills/notebooklm-chat-sync/references/sources.md) for details.
+Once linked, `doctor` detects `shared_state_repo` automatically and reminds your agent to `state-pull` before and `state-push` after every sync. See [`sources.md`](skills/notebooklm-chat-sync/references/sources.md) for details.
 
 </details>
 
@@ -127,7 +130,7 @@ Mark sensitive chats `SKIP` in `review.xlsx` (or run fetching via a local agent 
 - Syncs text and the currently shown branch only; images and attachments keep file names.
 - Uses each site's internal web API; site changes are caught by the self-test before upload. [Report issues](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose) with the privacy-safe report (no titles, text or IDs).
 - NotebookLM caps accounts at ~100 notebooks; the skill warns and stops creating new ones at 95.
-- Sync from one computer at a time; copy `<root>` or run `rebuild-ledger` when switching machines.
+- Do not run NotebookLM uploads from two computers concurrently; use Mode A (backup-only secondary PCs) or Mode B (`state-pull` / `state-push` through your Private Git Repo, taking turns). Without a shared repo, copy `<root>` or run `rebuild-ledger` when switching machines.
 - **Terms of service:** Fetching reads your own signed-in chats through each site's web interface, and uploads use the unofficial `nlm` CLI. Check each provider's terms of service and use this only on your own accounts.
 
 ## Docs &amp; development

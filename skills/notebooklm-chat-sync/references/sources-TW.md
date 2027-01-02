@@ -68,7 +68,11 @@
 - 不需要開瀏覽器抓取：Antigravity 本機就把對話存在 `~/.gemini/antigravity/brain/<uuid>/.system_generated/logs/transcript.jsonl`，標題與中繼資料在 `conversation_summaries.db`（以唯讀模式開啟，並透過 `parent_conversation_id == ""` 與 `nesting_depth == 0` 自動過濾掉子代理對話）。
 - 清單 ID 是 `agy-<uuid>`，來源標題開頭「【Antigravity】」，連結為 `antigravity://conversation/<uuid>`（`rebuild-ledger` 與 `leftovers` 皆支援）。
 - 只保留 `USER_INPUT`（附件僅留檔名、不洩漏本機完整路徑）與有回覆文字的 `PLANNER_RESPONSE`，自動濾掉思考過程與工具呼叫 log；被截斷的長內容會自動從 `transcript_full.jsonl` 補回。
-- **多台電腦同步流程（使用 Private Git Repo，切勿推送到公開 Repo）：**
-  1. 在**每一台電腦**（PC A、PC B…）執行：`python antigravity_sync.py export <私人備份repo目錄> --git-push`，只針對有變動的對話寫出 `<repo>/chats/<uuid>.md`（每篇 UUID 唯一，零合併衝突）並推送到 Private Git Repo。
-  2. 在**主同步電腦**（唯一寫入 `uploaded_ledger.json` 並上傳 NotebookLM 的機器）執行：`python antigravity_sync.py import <私人備份repo目錄> --git-pull`，拉回各台電腦的 `.md` 轉成 `<root>/exports/antigravity/antigravity_YYYYMMDD.json`。
-  3. 接著照現有 `claude_sync.py` 共用流程（`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending`／`delete-pending --yes`）即可。
+- **多台電腦同步流程（使用 Private Git Repo，切勿推送對話或帳本到公開 Repo）：**
+  - **模式 A（副機只備份、主機統一上傳 NotebookLM — 最單純、零分岔風險）：**
+    1. 在**副機**（不需 ledger 也不必裝 `nlm`）：`python antigravity_sync.py export <私人備份repo目錄> --git-push`，只針對有變動的對話寫出 `<repo>/chats/<uuid>.md`（每篇 UUID 唯一＝零合併衝突）並推送到 Private Git Repo。
+    2. 在**主同步電腦**：跑 `antigravity_sync.py export <repo> --git-push`，再跑 `python antigravity_sync.py import <私人備份repo目錄> --git-pull` 拉回所有電腦的 `.md` 轉成標準 JSON，接著照常執行 `claude_sync.py` 共用流程（`lint` → `plan` → `review.xlsx` → `assign` → `upload` → `pending`／`delete-pending --yes`）。
+  - **模式 B（任意一台電腦都能直接上傳 NotebookLM — 透過私有 Git Repo 共用帳本，輪流同步、不可同時跑）：**
+    1. 在**主機**（首次啟用）：`python claude_sync.py state-push <私人備份repo目錄>`，把 `state/uploaded_ledger.json`、去本機路徑化後的 `state/policy.json`（排除 `storage_root` 與 `sync_chrome_port`）與 `state/state_meta.json` 推入私有 Repo，並把 repo 路徑記在本機 `<root>/sync/local_config.json`。
+    2. 在**其他電腦**（免等 40 分鐘 `rebuild-ledger`）：clone 私有 Repo 後執行 `python claude_sync.py state-pull <私人備份repo目錄> --root <root_proposed>`，1 秒拉回共用帳本與分類規則。
+    3. **之後任何一台電腦每次同步**（不限 Antigravity，Claude／ChatGPT／Gemini 也適用）：開始前先跑 `python claude_sync.py state-pull`，上傳／`assign`／刪舊版完成後跑 `python claude_sync.py state-push`。若偵測到遠端已被別台更新或本機有未推變更，兩支指令都會自動停下防覆蓋。

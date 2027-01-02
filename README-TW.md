@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 與 Antigravity 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
 
-[![Release](https://img.shields.io/badge/release-v4.4.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v4.4.1-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
@@ -54,19 +54,22 @@
 </details>
 
 <details>
-<summary><b>多台電腦 Antigravity 備份（Private Git Repo）</b></summary>
+<summary><b>多台電腦同步：模式 A（純備份副機）與模式 B（透過 Private Git Repo 共用帳本）</b></summary>
 
-Antigravity 對話存在各台電腦本機（`~/.gemini/antigravity/brain/`）。想把兩台以上電腦的對話匯流到同一個 NotebookLM 知識庫且不讓帳本分岔，可用自己的**私有（Private）Git Repo** 中繼乾淨 Markdown（每篇獨立 UUID 檔名＝零合併衝突）：
+用自己的**私有（Private）Git Repo** 就能讓多台電腦零衝突同步（每篇 Antigravity 對話獨立 `<uuid>.md`，並可選配 `state/` 同步共用 NotebookLM 帳本）：
 
 ```bash
-# 在每台電腦執行（只匯出有變動的頂層對話、排除子代理、剝離系統標記）
+# 模式 A — 副機只做對話備份（不需 ledger、不必裝 nlm）：
 python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
 
-# 在主同步電腦執行（拉取所有電腦的對話轉成 claude_sync.py 標準 JSON）
+# 模式 B — 任何一台電腦都能直接上傳 NotebookLM（輪流同步、勿同時跑）：
+python claude_sync.py state-pull D:/Data/Antigravity-Backup   # 1 秒拉回共用帳本與分類規則
 python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
+# ... 照常執行 lint -> plan -> review.xlsx -> assign -> upload -> delete-pending ...
+python claude_sync.py state-push                              # 推回更新後帳本（遠端分岔會自動擋下）
 ```
 
-接著照常跑 `lint` → `plan` → `review.xlsx` → `assign` → `upload`。詳見 [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md)。
+綁定一次後，`doctor` 會自動偵測 `shared_state_repo`，提醒 agent 每次同步前先 `state-pull`、完成後 `state-push`。詳見 [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md)。
 
 </details>
 
@@ -127,7 +130,7 @@ python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
 - 只同步文字與目前顯示的分支；圖片與附件只保留檔名。
 - 抓取使用各網站內部網頁 API，改版時自我檢查會在上傳前攔截；遇問題歡迎附上無個資報告至 [Issues 回報](https://github.com/ohpargsohp/notebooklm-chat-sync/issues/new/choose)。
 - NotebookLM 單一帳號約上限 100 本筆記本，達 95 本時會警告並停止新增。
-- 一次僅在一台電腦同步；換機請複製整個 `<root>` 資料夾或執行 `rebuild-ledger`。
+- 兩台電腦切勿同時上傳 NotebookLM；多機環境請用模式 A（副機只備份）或模式 B（透過私有 Git Repo 輪流 `state-pull`／`state-push`）。無共用 Repo 換機時，請複製 `<root>` 或執行 `rebuild-ledger`。
 - **服務條款提醒：** 抓取是透過各網站的網頁介面讀取你自己的對話，上傳則透過非官方的 `nlm` 工具。使用前請自行留意各平台的服務條款，並只用於你自己的帳號。
 
 ## 文件與開發

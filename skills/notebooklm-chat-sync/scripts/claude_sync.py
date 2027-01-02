@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.16.0
+"""Claude / ChatGPT / Gemini / Antigravity -> NotebookLM incremental sync (ledger based).  VERSION 2.17.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -21,6 +21,10 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
   sbom [--out DIR]                                (2.15) generate a local CycloneDX 1.5 SBOM (sbom-local.cdx.json) and human-readable
                                                    Excel workbook (sbom-local.xlsx) of this machine's installed nlm, openpyxl, MCP and scripts
   init [--root DIR] [--lang en|zh-TW] [--force]    first setup, or copy newer scripts over (never older ones unless --force)
+  state-pull [git_repo] [--root DIR] [--force] [--no-git]
+                                                   (2.17) Mode B multi-PC sync: pull shared ledger & policy from your Private Git Repo (remembers repo locally)
+  state-push [git_repo] [--root DIR] [--host NAME] [--force] [--no-git]
+                                                   (2.17) Mode B multi-PC sync: push updated ledger & sanitized policy to your Private Git Repo (stops on divergence)
   rebuild-ledger [--root DIR] [--force] [--allow-unreadable]
                                                    stops, keeping the old ledger, if any notebook or source cannot be read;
                                                    removed duplicates, empty and skipped chats are carried over from the old ledger
@@ -50,8 +54,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale, uuid
-VERSION = "2.16.0"
-SKILL_VERSION = "4.4.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.17.0"
+SKILL_VERSION = "4.4.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 MIN_NLM_VERSION = "0.21.5"
 CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
@@ -425,14 +429,25 @@ def doctor():
         elif st["state"] == "newer":
             r["warn_scripts"] = (f"the scripts in {sync} ({st['installed']}) are newer than this skill folder ({st['skill']}): update the "
                                  "skill in this agent; keep using the installed scripts and do not run init --force")
+    has_ledger = bool(ROOT and os.path.exists(paths(ROOT)["ledger"]))
     if ROOT:
-        r["ledger_entries"] = len(lj(paths(ROOT)["ledger"])["conversations"]) if os.path.exists(paths(ROOT)["ledger"]) else 0
+        r["ledger_entries"] = len(lj(paths(ROOT)["ledger"])["conversations"]) if has_ledger else 0
+        cfg = _read_local_cfg(ROOT)
+        if cfg.get("shared_state_repo"):
+            r["shared_state_repo"] = cfg["shared_state_repo"]
+            r["note_shared_state"] = ("Multi-PC shared ledger enabled: run `claude_sync.py state-pull` before syncing "
+                                      "and `claude_sync.py state-push` after upload / assign / delete-pending.")
         perm_warn = root_permissions_warning(ROOT)
         if perm_warn: r["warn_root_permissions"] = perm_warn
     else:
         r["root_proposed"] = default_new_root()
-        r["fix_root"] = ("no ledger found on this machine. If NotebookLM already has synced notebooks: "
-                         "python claude_sync.py rebuild-ledger --root <root_proposed>. Otherwise: init --root <root_proposed> --lang <en or zh-TW: the user's language>.")
+    if not has_ledger:
+        r["fix_root"] = ("no ledger found on this machine. Multi-PC options: "
+                         "(Mode A, backup-only PC for Antigravity) no ledger needed — run `antigravity_sync.py export <git_repo> --git-push`; "
+                         "(Mode B, direct NotebookLM sync on this PC too) pull shared ledger & policy from your Private Git Repo: "
+                         "`python claude_sync.py state-pull <git_repo> --root <root_proposed>`. "
+                         "Single-PC: if NotebookLM already has synced notebooks run `rebuild-ledger --root <root_proposed>`; "
+                         "otherwise run `init --root <root_proposed> --lang <en or zh-TW>`.")
     if os.path.isdir(os.path.join(ROOT or default_new_root(), "scratch", "bg")):
         r["bg_running"] = [j["name"] for j in jobs() if j["state"] in ("running", "starting")]
         week = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -743,7 +758,7 @@ def dupes(path, others):
 
 # ---------- background jobs, keep-awake, hashing: the OS-specific parts live only here (2.7) ----------
 HERE = os.path.dirname(os.path.abspath(__file__))
-WRITERS = {"unskip", "upload", "delete-pending", "remove-dupes", "rebuild-ledger", "assign", "init", "leftovers"}   # commands that write the ledger / assign file
+WRITERS = {"unskip", "upload", "delete-pending", "remove-dupes", "rebuild-ledger", "assign", "init", "leftovers", "state-pull", "state-push"}   # commands that write the ledger / assign file
 
 _LOCK = []   # keeps the file open: the lock lasts as long as this process
 def lock(root, cmd):
@@ -1668,11 +1683,161 @@ def pending(cmd, L, ledger):
     n = sum(len(e.get("orphan_sources", [])) for e in L["conversations"])
     if n: print(f"NOTE: failed uploads may have left {n} sources behind. Run leftovers: it checks NotebookLM and lists them.")
 
+def _local_cfg_path(root):
+    return os.path.join(paths(root)["sync"], "local_config.json")
+
+def _read_local_cfg(root):
+    p = _local_cfg_path(root)
+    try: return lj(p) if os.path.exists(p) else {}
+    except Exception: return {}
+
+def _write_local_cfg(root, cfg):
+    p = _local_cfg_path(root); os.makedirs(os.path.dirname(p), exist_ok=True)
+    dj(cfg, p, indent=1)
+
+def _run_git(repo, *args):
+    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+def _resolve_state_repo(files, root):
+    repo = files[0] if files else _read_local_cfg(root).get("shared_state_repo")
+    if not repo:
+        sys.exit("STOP: give the path to your Private Git Repo (e.g. state-pull D:/Data/Antigravity-Backup). "
+                 "Once linked, later state-pull / state-push commands remember it automatically.")
+    return os.path.abspath(repo)
+
+def state_pull(files, root):
+    """2.17: Mode B multi-PC sync — pull shared uploaded_ledger.json & policy.json from a Private Git Repo."""
+    repo = _resolve_state_repo(files, root)
+    use_git = "--no-git" not in sys.argv
+    if use_git:
+        if not os.path.isdir(os.path.join(repo, ".git")):
+            sys.exit(f"STOP: {repo} is not a git repository. Clone your Private Git Repo first.")
+        rc, remotes = _run_git(repo, "remote")
+        rc_u, _ = _run_git(repo, "rev-parse", "--verify", "@{u}") if (rc == 0 and remotes.strip()) else (1, "")
+        if rc_u == 0:
+            rc, out = _run_git(repo, "pull", "--rebase", "--autostash")
+            if rc != 0: sys.exit(f"STOP: git pull --rebase failed:\n{out.strip()}")
+            print("GIT PULL OK")
+    st_dir = os.path.join(repo, "state")
+    rem_ledger = os.path.join(st_dir, "uploaded_ledger.json")
+    rem_policy = os.path.join(st_dir, "policy.json")
+    rem_meta_p = os.path.join(st_dir, "state_meta.json")
+    if not os.path.exists(rem_ledger):
+        sys.exit(f"STOP: no shared ledger found at {rem_ledger}.\n"
+                 "  - Mode B (direct NotebookLM sync on multiple PCs): run `python claude_sync.py state-push <repo>` on your primary PC first.\n"
+                 "  - Mode A (backup-only PC for Antigravity chats): you do NOT need a ledger — just run `python antigravity_sync.py export <repo> --git-push`.")
+    rem_L = lj(rem_ledger)
+    rem_sha = file_sha256(rem_ledger)
+    meta = lj(rem_meta_p) if os.path.exists(rem_meta_p) else {}
+    P = paths(root)
+    for k in ("exports", "scratch", "sync", "md"): os.makedirs(P[k], exist_ok=True)
+    os.makedirs(os.path.dirname(P["ledger"]), exist_ok=True)
+    cfg = _read_local_cfg(root)
+    if os.path.exists(P["ledger"]):
+        loc_sha = file_sha256(P["ledger"])
+        if loc_sha != rem_sha:
+            if "--force" not in sys.argv:
+                last_sha = cfg.get("last_synced_ledger_sha256")
+                if last_sha and loc_sha != last_sha:
+                    sys.exit("STOP: local ledger has unpushed changes since your last sync. "
+                             "Run `state-push` first, or pass --force to overwrite local with remote. Nothing was changed.")
+                if not last_sha:
+                    loc_L = lj(P["ledger"])
+                    if len(loc_L.get("conversations", [])) > len(rem_L.get("conversations", [])) or (loc_L.get("updated_at", "") > rem_L.get("updated_at", "")):
+                        sys.exit("STOP: existing local ledger looks newer or larger than remote state. "
+                                 "Run `state-push` first, or pass --force to overwrite local with remote. Nothing was changed.")
+            bak = P["ledger"][:-5] + datetime.datetime.now().strftime(".bak_before_pull_%Y%m%d_%H%M%S.json")
+            shutil.copy2(P["ledger"], bak)
+            print("BACKUP local ledger ->", bak)
+    # Copy skill scripts to <root>/sync if missing (never downgrade newer installed scripts)
+    me = os.path.abspath(__file__); src_dir = os.path.dirname(me)
+    if os.path.normcase(src_dir) != os.path.normcase(os.path.abspath(P["sync"])):
+        st = scripts_state(src_dir, P["sync"])
+        if st["state"] in ("missing", "outdated"):
+            for f in scripts_of(src_dir): shutil.copy2(os.path.join(src_dir, f), os.path.join(P["sync"], f))
+            print("COPIED scripts ->", P["sync"])
+    tmp = P["ledger"] + ".tmp"
+    shutil.copy2(rem_ledger, tmp); os.replace(tmp, P["ledger"])
+    if os.path.exists(rem_policy):
+        pol_p = os.path.join(P["sync"], "policy.json")
+        loc_pol = lj(pol_p) if os.path.exists(pol_p) else {}
+        merged = dict(lj(rem_policy))
+        merged["storage_root"] = loc_pol.get("storage_root") or root
+        if "sync_chrome_port" in loc_pol: merged["sync_chrome_port"] = loc_pol["sync_chrome_port"]
+        dj(merged, pol_p, indent=1)
+    cfg.update({"shared_state_repo": repo, "last_synced_state_at": meta.get("updated_at") or now(),
+                "last_synced_host": meta.get("host") or "", "last_synced_ledger_sha256": rem_sha})
+    _write_local_cfg(root, cfg)
+    n = len(rem_L.get("conversations", []))
+    print(f"STATE-PULL OK {n} entries (from {meta.get('host') or 'unknown'} @ {meta.get('updated_at') or rem_L.get('updated_at', '')}) -> {root}")
+
+def state_push(files, root):
+    """2.17: Mode B multi-PC sync — push local uploaded_ledger.json & sanitized policy.json to a Private Git Repo."""
+    P = paths(root)
+    if not os.path.exists(P["ledger"]):
+        sys.exit(f"STOP: no local ledger found at {P['ledger']}. Nothing to push.")
+    repo = _resolve_state_repo(files, root)
+    use_git = "--no-git" not in sys.argv
+    has_remote, rc_u, remotes = False, 1, ""
+    if use_git:
+        if not os.path.isdir(os.path.join(repo, ".git")):
+            sys.exit(f"STOP: {repo} is not a git repository. Initialize or clone your Private Git Repo first.")
+        rc, remotes = _run_git(repo, "remote")
+        has_remote = rc == 0 and bool(remotes.strip())
+        rc_u, _ = _run_git(repo, "rev-parse", "--verify", "@{u}") if has_remote else (1, "")
+        if has_remote and rc_u == 0:
+            rc, out = _run_git(repo, "pull", "--rebase", "--autostash")
+            if rc != 0: sys.exit(f"STOP: git pull --rebase failed:\n{out.strip()}")
+    st_dir = os.path.join(repo, "state"); os.makedirs(st_dir, exist_ok=True)
+    rem_ledger = os.path.join(st_dir, "uploaded_ledger.json")
+    rem_policy = os.path.join(st_dir, "policy.json")
+    rem_meta_p = os.path.join(st_dir, "state_meta.json")
+    loc_sha = file_sha256(P["ledger"])
+    cfg = _read_local_cfg(root)
+    if os.path.exists(rem_ledger) and "--force" not in sys.argv:
+        rem_sha = file_sha256(rem_ledger)
+        last_sha = cfg.get("last_synced_ledger_sha256")
+        if rem_sha != loc_sha and rem_sha != last_sha:
+            meta = lj(rem_meta_p) if os.path.exists(rem_meta_p) else {}
+            sys.exit(f"STOP: remote ledger in {st_dir} was updated by {meta.get('host') or 'another PC'} "
+                     f"at {meta.get('updated_at') or 'unknown'} since your last state-pull. "
+                     "Run `state-pull` first (or reconcile), or pass --force if you intentionally want to overwrite remote.")
+    L = lj(P["ledger"]); n = len(L.get("conversations", []))
+    tmp = rem_ledger + ".tmp"; shutil.copy2(P["ledger"], tmp); os.replace(tmp, rem_ledger)
+    pol_p = os.path.join(P["sync"], "policy.json")
+    if os.path.exists(pol_p):
+        pol = dict(lj(pol_p))
+        for k in ("storage_root", "sync_chrome_port"): pol.pop(k, None)   # machine-specific: never leak across PCs
+        dj(pol, rem_policy, indent=1)
+    host = arg("--host") or platform.node() or "unknown"; ts = now()
+    dj({"host": host, "updated_at": ts, "entries": n, "ledger_sha256": loc_sha}, rem_meta_p, indent=1)
+    if use_git:
+        _run_git(repo, "add", "state")
+        rc, st = _run_git(repo, "status", "--porcelain", "--", "state")
+        if not st.strip():
+            print("GIT: state unchanged")
+        else:
+            rc, out = _run_git(repo, "commit", "-m", f"state({host}): update ledger ({n} entries)")
+            if rc != 0: sys.exit(f"STOP: git commit failed:\n{out.strip()}")
+            print(f"GIT COMMIT OK ({n} entries)")
+        if has_remote:
+            push_args = ("push",) if rc_u == 0 else ("push", "-u", remotes.strip().splitlines()[0], "HEAD")
+            rc, out = _run_git(repo, *push_args)
+            if rc != 0: sys.exit(f"STOP: git push failed:\n{out.strip()}")
+            print("GIT PUSH OK")
+    cfg.update({"shared_state_repo": repo, "last_synced_state_at": ts,
+                "last_synced_host": host, "last_synced_ledger_sha256": loc_sha})
+    _write_local_cfg(root, cfg)
+    print(f"STATE-PUSH OK {n} entries -> {st_dir} (host={host})")
+
 COMMANDS = {   # name: (min files, max files, {option: type, None = switch}); bg and nlm pass their arguments on
     "snippet": (1, 1, {"--auto-download": None, "--selftest-only": None, "--as-function": None}),
     "sync-chrome": (0, 0, {"--port": int, "--chrome": str, "--launcher-only": None, "--mcp-config": None, "--status": None, "--stop": None,
                            "--hold": None, "--minutes": int}),
     "find-download": (1, 1, {"--dir": str, "--since-min": float}), "doctor": (0, 0, {}), "sbom": (0, 0, {"--out": str}), "init": (0, 0, {"--force": None}),
+    "state-pull": (0, 1, {"--force": None, "--no-git": None}),
+    "state-push": (0, 1, {"--force": None, "--no-git": None, "--host": str}),
     "rebuild-ledger": (0, 0, {"--force": None, "--allow-unreadable": None}), "known": (0, 0, {}), "import-official": (1, 1, {}),
     "bg-status": (0, 1, {"--lines": int}), "bg-stop": (1, 1, {}), "sha256": (1, None, {}),
     "lint": (1, 1, {"--max-ratio": float}), "dupes": (2, None, {}), "plan": (1, 1, {}),
@@ -1700,10 +1865,12 @@ def main():
     if cmd == "sbom": return sbom_cmd()
     if cmd == "dupes": return dupes(files[0], files[1:])
     if cmd == "lint": return lint(sys.argv[2], float(arg("--max-ratio") or 0.02))
-    if cmd in ("init", "rebuild-ledger", "import-official"):
+    if cmd in ("init", "state-pull", "state-push", "rebuild-ledger", "import-official"):
         root = arg("--root") or ROOT or default_new_root()
         if cmd in WRITERS: lock(root, cmd)
         if cmd == "init": return init(root)
+        if cmd == "state-pull": return state_pull(files, root)
+        if cmd == "state-push": return state_push(files, root)
         if not NLM and cmd != "import-official": sys.exit("STOP: nlm not found. Run doctor for the fix.")
         if cmd == "rebuild-ledger": return rebuild(root, "--force" in sys.argv)
         return import_official(sys.argv[2], root)

@@ -1,12 +1,12 @@
 ---
 name: "notebooklm-chat-sync"
-description: 把 Claude、ChatGPT、Gemini 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
+description: 把 Claude、ChatGPT、Gemini 與 Antigravity 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、支援多機 Private Git Repo 備份與共用帳本、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini / Antigravity chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini／Antigravity 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "4.4.0"
+  version: "4.4.1"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v4.4.0，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v4.4.1，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini 與本機 Antigravity 對話，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -25,12 +25,12 @@ metadata:
 
 ## 快速流程（已設定好的電腦）
 在已經有帳本與 `policy.json` 的電腦跑日常增量同步時，照這 6 步（第一次設定、遇到錯誤或網站改版，照下方第 0 步與對應參考檔處理）：
-1. **檢查**：`python <skill 路徑>/scripts/claude_sync.py doctor` — 處理任何 `fix_*`／`warn_*`，之後的指令都在 `<root>/sync/` 執行。
-2. **抓取**：`python claude_sync.py snippet <claude|chatgpt|gemini> --auto-download [--as-function]` → 在已登入頁面執行（見 `platform-*.md`；遇 `error: …` 立刻停並讀 `references/site-changed-TW.md`）→ `find-download <來源>`。
-3. **轉換與規劃**：`chatgpt_sync.py import`／`gemini_sync.py import`／`antigravity_sync.py import`（Claude 跳過）→ `lint <json>` → `plan <json>`（同步多來源時加跑 `dupes`）。
+1. **檢查**：`python <skill 路徑>/scripts/claude_sync.py doctor` — 處理任何 `fix_*`／`warn_*`，之後的指令都在 `<root>/sync/` 執行。若 `doctor` 回報有 `shared_state_repo`（多機模式 B），先跑 `python claude_sync.py state-pull`！
+2. **抓取**：`python claude_sync.py snippet <claude|chatgpt|gemini> --auto-download [--as-function]` → 在已登入頁面執行（見 `platform-*.md`；遇 `error: …` 立刻停並讀 `references/site-changed-TW.md`）→ `find-download <來源>`。Antigravity：`antigravity_sync.py export <私有repo> --git-push`（副機若走模式 A 到這步就結束）。
+3. **轉換與規劃**：`chatgpt_sync.py import`／`gemini_sync.py import`／`antigravity_sync.py import <私有repo> --git-pull`（Claude 跳過）→ `lint <json>` → `plan <json>`（同步多來源時加跑 `dupes`）。
 4. **分類與確認**：分類 NEW 對話（`references/classification-TW.md`）→ `nlm notebook list --json --out nb_list.json` → `build_review_xlsx.py` → 等使用者確認 → `build_review_xlsx.py --read` → `assign <assign.json> classification.json`。
 5. **上傳**：先 `upload <json> <assign.json> --limit 3` → 用 `nlm source content` 抽看 3 篇 → 全量上傳（`bg upload` 或依 `platform-*.md` 分批前景跑）。
-6. **清理與驗收**：`pending` → 問使用者 → `delete-pending --yes`（若有失敗重試過，另跑 `leftovers` → 問 → `leftovers --yes`）→ 核對來源數並回報。
+6. **清理與驗收**：`pending` → 問使用者 → `delete-pending --yes`（若有失敗重試過，另跑 `leftovers` → 問 → `leftovers --yes`）→ 核對來源數並回報。若啟用 `shared_state_repo`（模式 B），最後跑 `python claude_sync.py state-push` 把最新帳本推回私有 Repo。
 
 ## 鐵則
 1. **資料不放系統碟**。Windows 預設用第一個非系統碟的 `X:/Data/Claude`；只有一個碟或 macOS／Linux 用 `~/Data/Claude`。可用環境變數 `CLAUDE_SYNC_ROOT` 或 `--root` 指定。暫存一律放 `<root>/scratch`。
@@ -74,7 +74,7 @@ metadata:
 | d | 總檢查 | `python claude_sync.py doctor` → JSON：作業系統、`python_cmd`、套件管理工具、版本、nlm（以及能不能啟動）、登入、筆記本數、資料位置、資料夾權限、清單筆數、筆記本開頭、背景工作 | 照 `fix_*` 欄位處理。若在共用電腦上出現 `warn_root_permissions`，提醒使用者收緊資料夾權限。`bg_died` 有東西 → 上次背景工作被中斷（睡眠、重開機、App 關掉），重跑同一行就會續傳 |
 | e | nlm（notebooklm-mcp-cli） | doctor 的 `nlm` 是 null、`nlm_starts` 是 false，或出現 `warn_nlm_outdated` | `nlm` 是 null → 問過後照 doctor 的 `fix_nlm` 裝。如果 `appdata_redirected` 有值（Windows、Claude 桌面版），不要自己裝：`fix_nlm` 會說請使用者在一般的 PowerShell 視窗執行那行指令（見 `platform-claude-TW.md`）。一定要 `--python 3.12`（實測：預設挑到 3.10 會裝失敗）。`nlm_starts` 是 false → 有裝但在這裡跑不起來：把 `nlm_error`／`nlm_cause` 給使用者看，照 `fix_nlm` 處理；不要為此用 `--force` 重裝，也不要更新登入（實測：Windows 上通常是透過 Claude 桌面版裝的，見 `platform-claude-TW.md`）。出現 `warn_nlm_outdated` → `nlm` 版本低於 0.21.5：提醒使用者，問過後照 `warn_nlm_outdated` 的指令升級 |
 | f | NotebookLM 登入 | doctor 的 `nlm_auth_ok` | false → 先跑 `python claude_sync.py nlm auth refresh`（用已存的 Google 登入自動更新，實測可用）。再 `python claude_sync.py nlm login --check`。還失敗才 `python claude_sync.py bg nlm login`，請使用者自己在跳出來的瀏覽器登入。cookie 約 2–4 週過期 |
-| g | 上傳清單 | doctor 的 `root`、`ledger_entries` | `root` 是 null：以前同步過（doctor 的 `sync_notebooks` 有東西）→ `python claude_sync.py bg rebuild-ledger --root <root_proposed>`（幾十本筆記本約 40 分鐘）；完全沒有 → `init --root <root_proposed> --lang <en 或 zh-TW>`（使用者的語言，決定分類、確認表和來源標籤；其他語言用 `en`），它只在 NotebookLM 確定沒有同步筆記本時才建空清單（鐵則 6）。使用者的同步筆記本用了自己的開頭時，先把開頭加進 `policy.json` 的 `owned_notebook_prefixes` 再重建。`rebuild-ledger` 停在 UNREADABLE 時什麼都沒存：晚點再跑一次；使用者看過清單後，才可以加 `--allow-unreadable`。以前刪掉的重複對話，會從舊清單或最新的備份帶過來；如果它警告找不到，下次上傳前先跑 `dupes` |
+| g | 上傳清單與多機模式 | doctor 的 `root`、`ledger_entries`、`shared_state_repo` | **`root` 是 null（這台沒有帳本）**：先問使用者這台是不是**第二台電腦**且已有私有 Git Repo！**模式 A（僅備份 Antigravity 對話的副機）**：不需要帳本也不必跑 `rebuild-ledger`，直接跑 `python antigravity_sync.py export <私有repo> --git-push`，統一回主電腦進 NotebookLM（副機連 `nlm` 都不用裝）。**模式 B（這台也要能直接上傳 NotebookLM）**：clone 私有 Git Repo 後跑 `python claude_sync.py state-pull <私有repo> --root <root_proposed>`（1 秒拉回共用帳本與 `policy.json`，免等 40 分鐘重建，且會把路徑記在本機 `local_config.json`；之後每次同步前先 `state-pull`、結束後 `state-push`）。**單機／無私有 Repo**：以前同步過（`sync_notebooks` 有東西）→ `python claude_sync.py bg rebuild-ledger --root <root_proposed>`（約 40 分鐘）；完全沒有 → `init --root <root_proposed> --lang <en 或 zh-TW>`（只在 NotebookLM 確定無同步筆記本時建空清單，鐵則 6）。若筆記本用了自訂開頭，先把開頭加進 `policy.json` 再重建；`rebuild-ledger` 停在 UNREADABLE 時什麼都不存。**已設定 `shared_state_repo`**：每次同步前一律先 `state-pull`，結束後 `state-push` |
 | h | 來源網站登入 | 腳本的自我檢查第 1 項會驗 | 沒過 → 請使用者在那個瀏覽器登入 |
 | i | 筆記本容量 | doctor 的 `notebooks`；到 95 本會出現 `warn_notebook_cap` | 實測到 100 本時建立會回 `RESOURCE_EXHAUSTED`。`assign --create` 超過 95 本會自己停。要新增前先問使用者要合併哪些，不要自己刪 |
 | j | 平台專屬的準備 | 看你的 `platform-*.md` | 例如 Claude 雲端要拿到 `<root>` 的資料夾存取權 |
@@ -120,14 +120,14 @@ metadata:
 ## 已知限制
 - 只同步文字和目前顯示的分支。圖片、附件只留檔名。
 - 腳本用的是各網站自己的內部 API，網站改版可能失效；自我檢查會擋下來，處理方式見 `references/site-changed-TW.md`。
-- 兩台電腦不要同時跑，清單會分岔。換電腦時，複製整個 `<root>` 資料夾或重建清單。
+- 兩台電腦不要**同時**上傳 NotebookLM，帳本會分岔。多機環境可選 **模式 A**（副機只跑 `antigravity_sync.py export <私有repo> --git-push`，主機統一上傳）或 **模式 B**（透過私有 Git Repo 的 `state/` 共用帳本，每次同步前先 `claude_sync.py state-pull`、結束後 `state-push`，輪流同步；若偵測到遠端分岔或本機未推變更都會自動擋下）。若無共用 Repo，換機請複製整個 `<root>` 或重建清單。
 - 重建清單的快照時間用來源開頭「最後更新」日期的 23:59:59Z，同一天之後又更新的可能漏接（推論，機率低）。
 - 測試狀態（哪些平台、哪些功能實測過）見 `references/testing.md`。
 
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `claude_sync.py` | 2.16.0 | 核心（所有來源共用）：doctor（含 `warn_nlm_outdated` 與 `warn_root_permissions`）、**sbom**（掃描本機實際安裝的 `nlm`、`openpyxl`、MCP 與腳本，輸出 `sbom-local.cdx.json` 與四分頁 `sbom-local.xlsx`）、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出鎖定 `chrome-devtools-mcp@1.17.0` 的 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending（只刪使用者看過的那份清單）、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
+| `claude_sync.py` | 2.17.0 | 核心（所有來源共用）：doctor（含 `warn_nlm_outdated`、`warn_root_permissions` 與 `shared_state_repo`）、**state-pull／state-push**（模式 B 多機共用帳本與去路徑化 `policy.json` 透過私有 Git Repo 同步，內建防分岔與防覆蓋保護）、**sbom**（掃描本機實際安裝的 `nlm`、`openpyxl`、MCP 與腳本，輸出 `sbom-local.cdx.json` 與四分頁 `sbom-local.xlsx`）、init、rebuild-ledger、**snippet**（產生填好的瀏覽器腳本；`--as-function` 給 Chrome DevTools MCP 用）、**sync-chrome**（給 Chrome DevTools MCP 用的同步專用 Chrome；預設用 `--hold`，讓 Chrome 跟指令同時開、同時關；`--mcp-config` 印出鎖定 `chrome-devtools-mcp@1.17.0` 的 MCP 設定；`--launcher-only` 是雙擊啟動的備案；`--status` 只查看）、**find-download**（從下載資料夾接檔）、lint、dupes、remove-dupes、plan、assign、**skips／unskip**（使用者決定不匯入的對話）、upload、pending、delete-pending（只刪使用者看過的那份清單）、**leftovers**（找出上傳失敗留下的多餘來源）、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official |
 | `chatgpt_sync.py` | 1.6 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
 | `gemini_sync.py` | 1.5 | Gemini 瀏覽器資料 → 標準格式 |
 | `antigravity_sync.py` | 1.0 | Antigravity 本機對話紀錄 → 乾淨 Markdown（`export --git-push` 支援多機 Private Git Repo 匯流）→ 標準格式（`import --git-pull`） |

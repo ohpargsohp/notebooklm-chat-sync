@@ -2,6 +2,24 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v4.4.1 — Multi-PC Shared Ledger Sync (Mode A & Mode B) & 4-Source Visuals
+
+Handles both multi-PC workflows directly inside the skill (`SKILL.md`, `doctor`, and `claude_sync.py`), cleans Antigravity system wrapper tags, and brings all README visuals up to date with all 4 AI sources.
+
+### New
+- **Multi-PC Mode A & Mode B built into `claude_sync.py` (`2.17.0`) and `SKILL.md`:**
+  - **Mode A (backup-only secondary PC):** secondary machines run `antigravity_sync.py export <private_git_repo> --git-push` with zero ledger and zero `nlm` required; the primary PC imports and uploads everything.
+  - **Mode B (direct NotebookLM sync from any PC):** new `claude_sync.py state-pull [git_repo]` and `claude_sync.py state-push [git_repo]` commands sync `state/uploaded_ledger.json` and sanitized `state/policy.json` (preserving each PC's local `storage_root` and `sync_chrome_port`) through your Private Git Repo, with automatic backups, remote-divergence guard on push, and unpushed-changes guard on pull.
+  - **`doctor` multi-PC awareness:** detects linked `shared_state_repo` (via local-only `local_config.json`) and surfaces Mode A + Mode B options in `fix_root` when a new computer has no local ledger yet.
+- **Antigravity transcript cleanup (`antigravity_sync.py`):** strips `<USER_REQUEST>`, `<ADDITIONAL_METADATA>`, and `<USER_SETTINGS_CHANGE>` system wrapper tags from `USER_INPUT` turns.
+- **4-source docs & visuals:** updated `README.md`, `README-TW.md`, `architecture.svg` / `architecture-dark.svg`, `demo.gif`, `demo.mp4`, and `social-preview.png` for Claude, ChatGPT, Gemini, and Antigravity.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are kept. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.4.0 — Antigravity Local Sync & Multi-PC Private Git Repo Workflow
 
 Adds Google Antigravity as a 4th supported conversation source — reading local transcripts directly (no browser needed) and supporting multi-PC backup via a Private Git Repo before syncing into NotebookLM.

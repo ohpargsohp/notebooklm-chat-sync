@@ -563,6 +563,55 @@ class Antigravity(Case):
         self.assertEqual(set(self.ledger()), {f"agy-{u1}", f"agy-{u2}"})
         self.assertIn("'UNCHANGED': 2", self.sync("plan", exp))
 
+    def test_multi_pc_shared_state_pull_push_and_conflict_guards(self):
+        # PC A initializes, uploads 4 Gemini chats, and pushes shared state to a bare Private Git Repo
+        self.init(); self.uploaded("gemini")
+        p_pol = os.path.join(self.root, "sync", "policy.json")
+        pol = load(p_pol); pol["sync_chrome_port"] = 9333; dump(pol, p_pol)
+        bare = os.path.join(self.tmp, "state_remote.git"); os.makedirs(bare); self.git(bare, "init", "--bare", "-b", "main")
+        repo_a = os.path.join(self.tmp, "repo_a"); repo_b = os.path.join(self.tmp, "repo_b")
+        subprocess.run(["git", "clone", bare, repo_a], check=True, capture_output=True)
+        self.git(repo_a, "config", "user.name", "A"); self.git(repo_a, "config", "user.email", "a@example.com")
+        out_push = self.sync("state-push", repo_a, "--host", "PC-A")
+        self.assertIn("STATE-PUSH OK 4 entries", out_push); self.assertIn("GIT PUSH OK", out_push)
+        # Sanitized shared policy must not leak PC A's storage_root or sync_chrome_port
+        shared_pol = load(os.path.join(repo_a, "state", "policy.json"))
+        self.assertNotIn("storage_root", shared_pol); self.assertNotIn("sync_chrome_port", shared_pol)
+        # Brand-new PC B (no ledger yet) clones repo and pulls shared state in 1 step
+        subprocess.run(["git", "clone", bare, repo_b], check=True, capture_output=True)
+        self.git(repo_b, "config", "user.name", "B"); self.git(repo_b, "config", "user.email", "b@example.com")
+        root_b = os.path.join(self.tmp, "root_b")
+        # Before pulling, doctor on root_b reports both Mode A and Mode B guidance
+        doc_new = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        self.assertEqual(doc_new["ledger_entries"], 0); self.assertIn("Mode A", doc_new["fix_root"]); self.assertIn("state-pull", doc_new["fix_root"])
+        out_pull = self.run_("claude_sync.py", "state-pull", repo_b, "--root", root_b)
+        self.assertIn("STATE-PULL OK 4 entries", out_pull)
+        self.assertEqual(load(os.path.join(root_b, "sync", "policy.json"))["storage_root"], root_b)
+        doc_b = json.loads(self.run_("claude_sync.py", "doctor", "--root", root_b))
+        self.assertEqual(os.path.normcase(doc_b["shared_state_repo"]), os.path.normcase(os.path.abspath(repo_b)))
+        # PC B modifies its ledger (adds a 5th entry) and pushes using remembered repo (no positional arg!)
+        led_b_p = os.path.join(root_b, "claude-chats-all", "uploaded_ledger.json")
+        led_b = load(led_b_p)
+        led_b["conversations"].append({"id": "agy-new-from-b", "name": "From B", "status": "skipped_user", "snapshot_at": "2027-01-02T12:00:00Z"})
+        dump(led_b, led_b_p)
+        out_push_b = self.run_("claude_sync.py", "state-push", "--root", root_b, "--host", "PC-B")
+        self.assertIn("STATE-PUSH OK 5 entries", out_push_b)
+        # PC A makes an unpushed local change and tries to push WITHOUT pulling -> divergence guard MUST STOP
+        led_a_p = os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json")
+        led_a = load(led_a_p)
+        led_a["conversations"].append({"id": "agy-local-a", "name": "From A", "status": "skipped_user", "snapshot_at": "2027-01-02T12:05:00Z"})
+        dump(led_a, led_a_p)
+        err_div = self.sync("state-push", ok=False)
+        self.assertIn("STOP: remote ledger", err_div)
+        # PC A tries to state-pull while having unpushed local changes -> clobber guard MUST STOP
+        err_clob = self.sync("state-pull", ok=False)
+        self.assertIn("STOP: local ledger has unpushed changes", err_clob)
+        # With --force, PC A pulls PC B's state cleanly and backs up its local ledger first
+        out_pull_a = self.sync("state-pull", "--force")
+        self.assertIn("BACKUP local ledger", out_pull_a); self.assertIn("STATE-PULL OK 5 entries", out_pull_a)
+        self.assertIn("agy-new-from-b", self.ledger())
+        self.assertEqual(load(p_pol)["sync_chrome_port"], 9333)   # PC A's local port preserved!
+
 
 class CollectChunks(Case):
     def test_help_and_reassembly_with_tag_and_padding(self):
