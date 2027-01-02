@@ -12,7 +12,7 @@
 
 [English](README.md) · **繁體中文**
 
-<img src="assets/demo.gif" width="860" alt="四幕示範（範例資料）：1. 一句話跨 Claude、ChatGPT、Gemini 與本機 Antigravity 自我檢查並增量抓取（略過未變動對話）；2. 清除網頁排版與系統標記雜訊、lint 檢查並抓出跨 AI 重複；3. 在 review.xlsx 調整分類、標記 SKIP 並核准；4. 驗證後上傳到 NotebookLM 主題筆記本，經明確同意才刪舊版">
+<img src="assets/demo-tw.gif" width="860" alt="三段式繁中示範（範例資料）：1. 一句話跨 Claude、ChatGPT、Gemini 與本機 Antigravity 增量抓取；2. 自動清理網頁與系統標記並通過 lint，你在 review.xlsx 核准分類或標記 SKIP；3. 安全上傳到 NotebookLM 主題筆記本、經確認才刪舊版，並同步雙機共用帳本">
 
 <sub>示範用的是範例資料 · [快速開始](#快速開始) · [運作方式](#運作方式) · [Antigravity 與多機架構](#antigravity-現況與多機架構) · [支援環境](#支援環境) · [隱私與安全](#隱私與安全) · [完整安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
 
@@ -66,8 +66,8 @@
 ## 運作方式
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
-  <img src="assets/architecture.svg" width="960" alt="架構圖：在登入瀏覽器增量抓取 Claude、ChatGPT、Gemini，或直接讀取本機 Antigravity 對話與私有 Git Repo，於本機轉換清理並比對帳本，經 review.xlsx 核准後透過 nlm 安全上傳至 Google NotebookLM。">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-tw-dark.svg">
+  <img src="assets/architecture-tw.svg" width="960" alt="繁中架構圖：在登入瀏覽器增量抓取 Claude、ChatGPT、Gemini，或直讀本機 Antigravity 紀錄，搭配私有 Git Repo 模式 A／B 雙機同步，經 review.xlsx 核准後透過 nlm 安全上傳至 Google NotebookLM。">
 </picture>
 
 1. **抓取**：自我檢查瀏覽器腳本在你自己的登入狀態下只抓新增與變動網頁對話（Claude／ChatGPT 也支援官方匯出 zip；Antigravity 直接讀取本機紀錄，並支援用私有 Git Repo 匯流多台電腦）。
@@ -77,6 +77,8 @@
 會自動配合 **Claude 桌面版**（[`platform-claude-TW.md`](skills/notebooklm-chat-sync/references/platform-claude-TW.md)）與**本機 agent**（[`platform-local-TW.md`](skills/notebooklm-chat-sync/references/platform-local-TW.md)）運作。
 
 ## Antigravity 現況與多機架構
+
+<img src="assets/demo-antigravity-tw.gif" width="860" alt="Antigravity 多機 3 秒示範：電腦 A 與電腦 B 免開瀏覽器直讀本機 brain/ 紀錄，透過你的私有 Git Repo 以模式 A（chats/<uuid>.md 零衝突）與模式 B（state-pull／state-push 共用帳本防分岔）同步至同一個 Google NotebookLM">
 
 Google Antigravity 同時是**執行同步的桌面 agent**，也是**第 4 個對話來源**，運作方式與網頁版 AI 不同：
 
@@ -152,7 +154,7 @@ skills/notebooklm-chat-sync/
 ├── SKILL.md, INSTALL.md          agent 流程與人類安裝指南（皆含 -TW 中文版）
 ├── references/                   平台說明、來源筆記、品質檢查、測試紀錄
 └── scripts/                      claude_sync.py、ChatGPT／Gemini／Antigravity 轉換器、*_snippet.js、xlsx 工具
-assets/                           README demo.gif 與架構 SVG（產生腳本在 assets/src/）
+assets/                           中英文雙語示範動畫（GIF／MP4）、日夜間雙語架構 SVG 與 Social Preview（產生腳本在 assets/src/）
 tests/                            跨平台自動測試套件（含 tests/fake_nlm）
 ```
 
@@ -167,9 +169,9 @@ node --test tests/snippets.test.js
 用範例資料重畫圖片與示範動畫：
 
 ```bash
-python assets/src/architecture.py   # architecture.svg + architecture-dark.svg
-python assets/src/render_demo.py --mp4   # demo.gif + 1080p demo.mp4（Playwright + Pillow／ffmpeg）
-python assets/src/social_preview.py      # 1280x640 social-preview.png
+python assets/src/architecture.py        # 產出中英文日夜間 4 張架構 SVG
+python assets/src/render_demo.py --mp4   # 產出中英文主示範（GIF＋1080p MP4）與 Antigravity 3 秒示範（GIF）
+python assets/src/social_preview.py      # 產出 1280x640 social-preview.png
 ```
 
 </details>

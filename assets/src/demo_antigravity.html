@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 960px; height: 450px; background: #080d1a; overflow: hidden; }
+  body { font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", Inter, -apple-system, sans-serif; color: #eef2ff; -webkit-font-smoothing: antialiased; }
+  .stage {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(840px 380px at 20% 0%, rgba(124,58,237,.28) 0%, rgba(8,13,26,0) 65%),
+      radial-gradient(740px 360px at 85% 100%, rgba(20,184,166,.24) 0%, rgba(8,13,26,0) 62%),
+      #080d1a;
+  }
+  .win {
+    position: absolute; left: 20px; top: 16px; width: 920px; height: 418px;
+    border-radius: 16px; background: #0f162b; border: 1px solid #2b3868;
+    box-shadow: 0 20px 56px rgba(0,0,0,.55); overflow: hidden;
+  }
+  .bar {
+    height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 18px;
+    border-bottom: 1px solid #1f2b4d; background: #0b1122;
+  }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .brand { margin-left: 8px; font-size: 14px; font-weight: 800; color: #e9d5ff; }
+  .phases { margin-left: auto; display: flex; gap: 8px; }
+  .ph-pill {
+    font-size: 12px; font-weight: 700; padding: 4px 11px; border-radius: 999px;
+    color: #6b7aa6; background: #141d38; border: 1px solid #222f58;
+  }
+  .ph-pill.active { color: #ffffff; background: #4c1d95; border-color: #c084fc; }
+  .ph-pill.done { color: #86efac; background: #0f2d22; border-color: #1f6b4e; }
+
+  .body {
+    position: absolute; left: 22px; right: 22px; top: 56px; bottom: 48px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .title { font-size: 18.5px; font-weight: 800; color: #ffffff; white-space: nowrap; }
+  .sub { font-size: 12.5px; color: #94a3b8; white-space: nowrap; }
+
+  .diagram { position: relative; height: 274px; }
+  svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+
+  /* 3-column layout */
+  .col-left { position: absolute; left: 0; top: 8px; width: 264px; display: flex; flex-direction: column; gap: 14px; }
+  .col-mid  { position: absolute; left: 312px; top: 8px; width: 294px; height: 256px; }
+  .col-right { position: absolute; right: 0; top: 8px; width: 222px; height: 256px; }
+
+  .pc-card {
+    border-radius: 13px; background: #151c3a; border: 1.5px solid #3c2b6b;
+    padding: 13px 13px; height: 121px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .pc-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .pc-name { font-size: 14.5px; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .vdot { width: 10px; height: 10px; border-radius: 3px; background: #c084fc; flex-shrink: 0; }
+  .pc-tag { font-size: 10.5px; font-weight: 700; color: #e9d5ff; background: #2e1a47; border: 1px solid #7c3aed; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .pc-desc { font-size: 11.8px; color: #cbd5e1; line-height: 1.4; }
+  .pc-cmd { font-family: Consolas, monospace; font-size: 10.5px; color: #c4b5fd; background: #0c1226; padding: 5px 8px; border-radius: 6px; border: 1px solid #2b2454; white-space: nowrap; }
+
+  .git-box {
+    border-radius: 14px; background: #0e1d30; border: 1.5px dashed #2dd4bf;
+    padding: 12px 13px; height: 256px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .git-head { font-size: 12px; font-weight: 800; letter-spacing: .6px; color: #5eead4; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+  .priv-badge { font-size: 10.5px; color: #86efac; background: #0f2d22; border: 1px solid #1f6b4e; padding: 2px 7px; border-radius: 999px; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+  .git-slot {
+    border-radius: 10px; background: #12243b; border: 1.5px solid #224466; padding: 10px 11px;
+  }
+  .slot-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .slot-title { font-size: 13px; font-weight: 800; color: #ffffff; white-space: nowrap; }
+  .slot-st { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #1a2d47; color: #94a3b8; white-space: nowrap; }
+  .slot-code { font-family: Consolas, monospace; font-size: 10.8px; color: #99f6e4; margin-bottom: 3px; white-space: nowrap; }
+  .slot-desc { font-size: 11.2px; color: #94a3b8; line-height: 1.35; }
+
+  .nlm-box {
+    border-radius: 14px; background: #102438; border: 1.5px solid #22546e;
+    padding: 13px 13px; height: 256px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .nlm-head { font-size: 15px; font-weight: 800; color: #ffffff; }
+  .nlm-sub { font-size: 11.5px; color: #99f6e4; margin-top: 2px; }
+  .nb-mini {
+    border-radius: 9px; background: #0b1929; border: 1px solid #1f4761;
+    padding: 9px 11px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .nb-mini-nm { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+  .nb-mini-cnt { font-size: 19px; font-weight: 800; color: #5eead4; font-variant-numeric: tabular-nums; }
+  .nlm-ok {
+    text-align: center; font-size: 12px; font-weight: 800; padding: 7px 10px;
+    border-radius: 9px; background: #13283d; color: #94a3b8; border: 1px solid #224466;
+  }
+
+  .footer {
+    position: absolute; left: 22px; right: 22px; bottom: 12px; height: 32px;
+    border-radius: 8px; background: #0b1122; border: 1px solid #1f2b4d;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+    font-size: 12px; color: #94a3b8;
+  }
+  .footer b { color: #e2e8f0; }
+  .prog-wrap { width: 140px; height: 5px; border-radius: 3px; background: #1e294d; overflow: hidden; }
+  .prog-fill { height: 100%; background: linear-gradient(90deg, #c084fc, #2dd4bf); width: 0%; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="win">
+    <div class="bar">
+      <span class="dot" style="background:#ff5f57"></span>
+      <span class="dot" style="background:#febc2e"></span>
+      <span class="dot" style="background:#28c840"></span>
+      <span class="brand" id="brandTxt"></span>
+      <div class="phases">
+        <span class="ph-pill" id="pp1"></span>
+        <span class="ph-pill" id="pp2"></span>
+        <span class="ph-pill" id="pp3"></span>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="head">
+        <div class="title" id="hTitle"></div>
+        <div class="sub" id="hSub"></div>
+      </div>
+      <div class="diagram">
+        <svg class="wires" viewBox="0 0 876 274">
+          <!-- Static tracks -->
+          <path d="M264,68 L312,68" stroke="#3c2b6b" stroke-width="2.2" fill="none"/>
+          <path d="M264,200 L288,200 L288,88 L312,88" stroke="#3c2b6b" stroke-width="2" stroke-dasharray="4 3" fill="none"/>
+          <path d="M264,218 L312,218" stroke="#1f5c63" stroke-width="2.2" stroke-dasharray="4 3" fill="none"/>
+          <path d="M606,136 L654,136" stroke="#1f5c63" stroke-width="2.5" fill="none"/>
+          <!-- Moving packets -->
+          <circle id="pktA" r="5.5" fill="#c084fc" opacity="0"/>
+          <circle id="pktB" r="5.5" fill="#c084fc" opacity="0"/>
+          <circle id="pktS" r="5.5" fill="#2dd4bf" opacity="0"/>
+          <circle id="pktN" r="6" fill="#5eead4" opacity="0"/>
+        </svg>
+
+        <div class="col-left">
+          <div class="pc-card" id="pcA">
+            <div class="pc-top"><div class="pc-name"><span class="vdot"></span><span id="pcAn"></span></div><span class="pc-tag" id="pcAt"></span></div>
+            <div class="pc-desc" id="pcAd"></div>
+            <div class="pc-cmd">antigravity_sync.py export --git-push</div>
+          </div>
+          <div class="pc-card" id="pcB">
+            <div class="pc-top"><div class="pc-name"><span class="vdot"></span><span id="pcBn"></span></div><span class="pc-tag" id="pcBt"></span></div>
+            <div class="pc-desc" id="pcBd"></div>
+            <div class="pc-cmd" id="pcBc"></div>
+          </div>
+        </div>
+
+        <div class="col-mid">
+          <div class="git-box" id="gitBox">
+            <div class="git-head"><span id="gitH"></span><span class="priv-badge" id="privB"></span></div>
+            <div class="git-slot" id="slotA">
+              <div class="slot-top"><span class="slot-title" id="saT"></span><span class="slot-st" id="saS"></span></div>
+              <div class="slot-code">chats/&lt;uuid&gt;.md</div>
+              <div class="slot-desc" id="saD"></div>
+            </div>
+            <div class="git-slot" id="slotB">
+              <div class="slot-top"><span class="slot-title" id="sbT"></span><span class="slot-st" id="sbS"></span></div>
+              <div class="slot-code">state/uploaded_ledger.json + policy.json</div>
+              <div class="slot-desc" id="sbD"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-right">
+          <div class="nlm-box" id="nlmBox">
+            <div>
+              <div class="nlm-head">Google NotebookLM</div>
+              <div class="nlm-sub" id="nlmS"></div>
+            </div>
+            <div class="nb-mini"><span class="nb-mini-nm" id="nb1n"></span><span class="nb-mini-cnt" id="nb1c">13</span></div>
+            <div class="nb-mini"><span class="nb-mini-nm" id="nb2n"></span><span class="nb-mini-cnt" id="nb2c">7</span></div>
+            <div class="nlm-ok" id="nlmOk"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span id="footTxt"></span>
+      <div class="prog-wrap"><div class="prog-fill" id="progFill"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const LANG = new URLSearchParams(location.search).get('lang') === 'tw' ? 'tw' : 'en';
+const TOTAL = 4.5; // Crisp 4.5s loop, graspable in 3 seconds!
+
+const I18N = {
+  en: {
+    brand: 'Antigravity · Multi-PC Sync',
+    phases: ['Mode A · Chats', 'Mode B · Shared Ledger', 'Same NotebookLM'],
+    title: 'Two Antigravity PCs → One NotebookLM',
+    sub: 'Local transcripts (no browser) · subagents & tags stripped · 0 conflicts',
+    pcAn: 'PC A (Desktop)', pcAt: 'No browser', pcAd: 'Reads ~/.gemini/antigravity/brain/ directly',
+    pcBn: 'PC B (Laptop)',  pcBt: 'Mode A / B', pcAd2: 'Mode A: export only · Mode B: state-pull + sync',
+    pcBc: 'claude_sync.py state-pull / state-push',
+    gitH: 'Your Private Git Repo', privB: 'Private only',
+    saT: 'Mode A · Clean Chats', saS0: 'syncing', saS1: '0 conflicts ✓',
+    saD: '1 file per UUID · PC B needs no ledger or nlm',
+    sbT: 'Mode B · Shared State', sbS0: 'ready', sbS1: 'Conflict guard ✓',
+    sbD: 'Any PC pulls ledger in 1s · local paths stay local',
+    nlmS: 'Merged PC A + PC B · 0 dupes',
+    nb1n: 'Antigravity｜AI & Agents', nb2n: 'Antigravity｜Cloud & Infra',
+    ok0: 'Syncing new chats…', ok1: '✓ Cited RAG · 0 dupes',
+    f1: '<b>Mode A (Backup PC):</b> PC A &amp; PC B push clean chats/&lt;uuid&gt;.md — zero merge conflicts',
+    f2: '<b>Mode B (Any-PC sync):</b> state-pull gets the shared ledger in 1s · state-push guards against divergence',
+    f3: '<b>Result:</b> Both Antigravity machines stay synced to the exact same NotebookLM knowledge base',
+  },
+  tw: {
+    brand: 'Antigravity · 雙機多端同步',
+    phases: ['模式 A · 對話匯流', '模式 B · 共用帳本', '同一 NotebookLM'],
+    title: '兩台 Antigravity 電腦 → 同步到同一個 NotebookLM',
+    sub: '直讀本機免開瀏覽器 · 自動去子代理與系統標記 · 零衝突',
+    pcAn: '電腦 A（桌機）', pcAt: '免瀏覽器', pcAd: '直接讀取本機 brain/ 對話與 SQLite 清單',
+    pcBn: '電腦 B（筆電）', pcBt: '模式 A / B', pcAd2: '模式 A 只推對話 · 模式 B 1 秒拉帳本直傳',
+    pcBc: 'claude_sync.py state-pull / state-push',
+    gitH: '你的私有 Git Repo', privB: '限 Private',
+    saT: '模式 A · 乾淨對話備份', saS0: '同步中', saS1: '零衝突 ✓',
+    saD: '每篇獨立 UUID 檔名 · 副機免帳本免裝 nlm',
+    sbT: '模式 B · 共用帳本與規則', sbS0: '待命中', sbS1: '防分岔 ✓',
+    sbD: '新電腦 1 秒拉回帳本 · 本機路徑互不干擾',
+    nlmS: '自動匯流 A + B 兩台 · 0 重複',
+    nb1n: 'Antigravity｜AI 與工具', nb2n: 'Antigravity｜雲端維運',
+    ok0: '增量上傳同步中…', ok1: '✓ 跨機 RAG 就緒 · 0 重複',
+    f1: '<b>模式 A（純備份副機）：</b>桌機與筆電各自推送 chats/&lt;uuid&gt;.md，UUID 獨立零衝突',
+    f2: '<b>模式 B（雙機直接上傳）：</b>同步前 1 秒 state-pull、傳完 state-push，遠端變動自動攔截防覆蓋',
+    f3: '<b>結果：</b>兩台獨立 Antigravity 電腦無縫共用同一個 NotebookLM 知識庫',
+  },
+};
+
+const L = I18N[LANG];
+const $ = id => document.getElementById(id);
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const ease = x => 1 - Math.pow(1 - clamp(x), 3);
+const lin = (t, s, e) => clamp((t - s) / (e - s));
+
+$('brandTxt').textContent = L.brand;
+L.phases.forEach((p, i) => $('pp' + (i + 1)).textContent = p);
+$('hTitle').textContent = L.title; $('hSub').textContent = L.sub;
+$('pcAn').textContent = L.pcAn; $('pcAt').textContent = L.pcAt; $('pcAd').textContent = L.pcAd;
+$('pcBn').textContent = L.pcBn; $('pcBt').textContent = L.pcBt; $('pcBd').textContent = L.pcAd2; $('pcBc').textContent = L.pcBc;
+$('gitH').textContent = L.gitH; $('privB').textContent = L.privB;
+$('saT').textContent = L.saT; $('saD').textContent = L.saD;
+$('sbT').textContent = L.sbT; $('sbD').textContent = L.sbD;
+$('nlmS').textContent = L.nlmS; $('nb1n').textContent = L.nb1n; $('nb2n').textContent = L.nb2n;
+
+function setPkt(id, x, y, op) {
+  const el = $(id); el.setAttribute('cx', x); el.setAttribute('cy', y); el.setAttribute('opacity', op);
+}
+
+window.render = function(t) {
+  $('progFill').style.width = (clamp(t / TOTAL) * 100).toFixed(1) + '%';
+  const ph = t < 1.5 ? 1 : t < 3.0 ? 2 : 3;
+  for (let i = 1; i <= 3; i++) {
+    $('pp' + i).className = 'ph-pill' + (i === ph ? ' active' : (i < ph ? ' done' : ''));
+  }
+
+  // Phase 1 (0 - 1.5s): chats flow from PC A & PC B -> Mode A slot
+  const p1 = ease(lin(t, 0.1, 1.25));
+  if (t < 1.5) {
+    setPkt('pktA', 264 + 48 * p1, 68, p1 > 0 && p1 < 1 ? 1 : 0);
+    const bx = p1 < 0.2 ? 264 + 24 * (p1 / 0.2) : p1 < 0.8 ? 288 : 288 + 24 * ((p1 - 0.8) / 0.2);
+    const by = p1 < 0.2 ? 200 : p1 < 0.8 ? 200 - 112 * ((p1 - 0.2) / 0.6) : 88;
+    setPkt('pktB', bx, by, p1 > 0 && p1 < 1 ? 1 : 0);
+  } else {
+    setPkt('pktA', 0, 0, 0); setPkt('pktB', 0, 0, 0);
+  }
+  const aDone = t >= 1.15;
+  $('slotA').style.borderColor = aDone ? '#c084fc' : '#224466';
+  $('saS').textContent = aDone ? L.saS1 : L.saS0;
+  $('saS').style.background = aDone ? '#0f2d22' : '#1a2d47';
+  $('saS').style.color = aDone ? '#86efac' : '#94a3b8';
+
+  // Phase 2 (1.5 - 3.0s): shared state flows bidirectionally between Mode B slot & PC B
+  const p2 = lin(t, 1.55, 2.75);
+  if (t >= 1.5 && t < 3.0) {
+    const sx = p2 < 0.5 ? 312 - 48 * ease(p2 * 2) : 264 + 48 * ease((p2 - 0.5) * 2);
+    setPkt('pktS', sx, 218, p2 > 0 && p2 < 1 ? 1 : 0);
+  } else {
+    setPkt('pktS', 0, 0, 0);
+  }
+  const bDone = t >= 2.6;
+  $('slotB').style.borderColor = bDone ? '#2dd4bf' : (ph === 2 ? '#5eead4' : '#224466');
+  $('sbS').textContent = bDone ? L.sbS1 : L.sbS0;
+  $('sbS').style.background = bDone ? '#0f2d22' : '#1a2d47';
+  $('sbS').style.color = bDone ? '#86efac' : '#94a3b8';
+
+  // Phase 3 (3.0 - 4.5s): flow into shared NotebookLM
+  const p3 = ease(lin(t, 3.05, 3.9));
+  setPkt('pktN', 606 + 48 * p3, 136, (t >= 3.0 && p3 > 0 && p3 < 1) ? 1 : 0);
+  const cProg = ease(lin(t, 3.2, 4.1));
+  $('nb1c').textContent = 13 + Math.round(4 * cProg);
+  $('nb2c').textContent = 7 + Math.round(3 * cProg);
+  const nDone = t >= 3.95;
+  $('nlmBox').style.borderColor = nDone ? '#2dd4bf' : '#22546e';
+  $('nlmOk').textContent = nDone ? L.ok1 : L.ok0;
+  $('nlmOk').style.background = nDone ? '#0f2d22' : '#13283d';
+  $('nlmOk').style.borderColor = nDone ? '#22804a' : '#224466';
+  $('nlmOk').style.color = nDone ? '#86efac' : '#94a3b8';
+
+  $('pcA').style.borderColor = ph === 1 ? '#c084fc' : '#3c2b6b';
+  $('pcB').style.borderColor = (ph === 1 || ph === 2) ? '#c084fc' : '#3c2b6b';
+  $('footTxt').innerHTML = ph === 1 ? L.f1 : (ph === 2 ? L.f2 : L.f3);
+};
+render(0);
+</script>
+</body>
+</html>

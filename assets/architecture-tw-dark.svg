@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 654" width="1000" height="654" role="img" aria-label="notebooklm-chat-sync architecture">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6e7681"/></marker><marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c084fc"/></marker><marker id="arrt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2dd4bf"/></marker></defs>
+<rect x="0.5" y="0.5" width="999" height="653" rx="16" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+<rect x="404" y="14" width="396" height="62" rx="12" fill="#161b22" stroke="#c084fc" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="420" y="35" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#c084fc" text-anchor="start" letter-spacing="0.8">AGENT 背後的 AI 服務</text>
+<text x="420" y="54" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#9198a1" text-anchor="start">只看標題與首句來建議主題分類，</text>
+<text x="420" y="69" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#9198a1" text-anchor="start">外加上傳後 3 篇抽查驗證</text>
+<rect x="16" y="92" width="224" height="436" rx="14" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+<rect x="16" y="109" width="3.5" height="15" rx="1.7" fill="#4493f8"/>
+<text x="30" y="121" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#9198a1" text-anchor="start" letter-spacing="0.8">你的瀏覽器</text>
+<text x="30" y="140" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#6e7681" text-anchor="start">使用你自己的帳號登入</text>
+<rect x="28" y="154" width="200" height="38" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<rect x="38" y="168" width="9" height="9" rx="2.5" fill="#f4a37a"/>
+<text x="53" y="178" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="start">Claude</text>
+<text x="218" y="178" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10.5" font-weight="400" fill="#6e7681" text-anchor="end">claude.ai</text>
+<rect x="28" y="202" width="200" height="38" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<rect x="38" y="216" width="9" height="9" rx="2.5" fill="#6ee7b7"/>
+<text x="53" y="226" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="start">ChatGPT</text>
+<text x="218" y="226" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10.5" font-weight="400" fill="#6e7681" text-anchor="end">chatgpt.com</text>
+<rect x="28" y="250" width="200" height="38" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<rect x="38" y="264" width="9" height="9" rx="2.5" fill="#93c5fd"/>
+<text x="53" y="274" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#e6edf3" text-anchor="start">Gemini</text>
+<text x="218" y="274" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10.5" font-weight="400" fill="#6e7681" text-anchor="end">gemini.google.com</text>
+<path d="M128,298 L128,312" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="28" y="314" width="200" height="200" rx="10" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<text x="40" y="340" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#e6edf3" text-anchor="start">增量抓取腳本</text>
+<circle cx="44" cy="364" r="2.5" fill="#4493f8"/>
+<text x="54" y="368" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">先自我檢查再抓</text>
+<circle cx="44" cy="394" r="2.5" fill="#4493f8"/>
+<text x="54" y="398" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">只抓新增與更新</text>
+<circle cx="44" cy="424" r="2.5" fill="#4493f8"/>
+<text x="54" y="428" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">邊抓邊存 IndexedDB</text>
+<circle cx="44" cy="454" r="2.5" fill="#4493f8"/>
+<text x="54" y="458" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">遇限流 429 自動休息</text>
+<circle cx="44" cy="484" r="2.5" fill="#4493f8"/>
+<text x="54" y="488" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">網站改版立刻停住</text>
+<text x="320" y="124" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#9198a1" text-anchor="middle" letter-spacing="0.8">資料匯入方式</text>
+<rect x="250" y="136" width="140" height="96" rx="10" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<text x="262" y="158" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start">Claude 桌面版</text>
+<rect x="262.0" y="166" width="112" height="20" rx="10" fill="#2d2410" stroke="#d29922" stroke-width="1"/>
+<text x="318" y="180" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#d29922" text-anchor="middle">經 Claude 雲端</text>
+<text x="262" y="204" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">分段回傳至本機</text>
+<text x="262" y="221" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">（雲端橋接）</text>
+<rect x="250" y="244" width="140" height="96" rx="10" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<text x="262" y="266" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#e6edf3" text-anchor="start">本機 Agent</text>
+<rect x="262.0" y="274" width="112" height="20" rx="10" fill="#12261a" stroke="#3fb950" stroke-width="1"/>
+<text x="318" y="288" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#3fb950" text-anchor="middle">全程留在本機</text>
+<text x="262" y="312" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">DevTools MCP</text>
+<text x="262" y="329" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">或貼到 Console</text>
+<rect x="250" y="352" width="140" height="56" rx="8" fill="#21262d" stroke="#3d444d" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="262" y="374" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="600" fill="#9198a1" text-anchor="start">官方匯出檔</text>
+<text x="262" y="394" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#6e7681" text-anchor="start">Claude · ChatGPT</text>
+<rect x="250" y="420" width="140" height="102" rx="10" fill="#0d1117" stroke="#c084fc" stroke-width="1.4"/>
+<rect x="261" y="432" width="9" height="9" rx="2.5" fill="#c084fc"/>
+<text x="276" y="442" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#e6edf3" text-anchor="start">Antigravity</text>
+<rect x="262.0" y="450" width="112" height="20" rx="10" fill="#2a1942" stroke="#c084fc" stroke-width="1"/>
+<text x="318" y="464" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#c084fc" text-anchor="middle">免開瀏覽器</text>
+<text x="262" y="488" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">直讀本機 brain/ DB</text>
+<text x="262" y="505" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#9198a1" text-anchor="start">chats/&lt;uuid&gt;.md</text>
+<path d="M228,380 C242,380 236,184 248,184" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M228,400 C242,400 236,292 248,292" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="404" y="92" width="396" height="436" rx="14" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+<rect x="404" y="109" width="3.5" height="15" rx="1.7" fill="#3fb950"/>
+<text x="418" y="121" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#9198a1" text-anchor="start" letter-spacing="0.8">你的電腦（核心引擎）</text>
+<text x="786" y="121" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#6e7681" text-anchor="end">claude_sync.py + nlm</text>
+<rect x="418" y="136" width="368" height="94" rx="10" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<circle cx="440" cy="161" r="11" fill="#4493f8"/>
+<text x="440" y="165.5" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#0d1117" text-anchor="middle">1</text>
+<text x="460" y="166" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#e6edf3" text-anchor="start">轉換與清理</text>
+<text x="460" y="190" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">4 家 AI 統一格式、剝離網頁與系統標記</text>
+<text x="460" y="209" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">內建 lint 擋髒資料、跨 AI 去重比對</text>
+<rect x="418" y="244" width="368" height="94" rx="10" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<circle cx="440" cy="269" r="11" fill="#d29922"/>
+<text x="440" y="273.5" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#0d1117" text-anchor="middle">2</text>
+<text x="460" y="274" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#e6edf3" text-anchor="start">比對與審核</text>
+<text x="460" y="298" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">比對帳本：只挑新增與續聊變動篇數</text>
+<text x="460" y="317" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">AI 建議分類，你在 review.xlsx 核准</text>
+<rect x="418" y="352" width="368" height="94" rx="10" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<circle cx="440" cy="377" r="11" fill="#2dd4bf"/>
+<text x="440" y="381.5" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#0d1117" text-anchor="middle">3</text>
+<text x="460" y="382" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#e6edf3" text-anchor="start">安全上傳換新</text>
+<text x="460" y="406" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">先試傳 3 篇抽查，通過再全量上傳</text>
+<text x="460" y="425" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#9198a1" text-anchor="start">核對來源數，經你 --yes 才刪舊版</text>
+<path d="M602,230 L602,242" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M602,338 L602,350" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="418" y="460" width="368" height="54" rx="8" fill="#21262d" stroke="#3d444d" stroke-width="1"/>
+<text x="432" y="481" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#6e7681" text-anchor="start" letter-spacing="0.8">本機狀態檔</text>
+<text x="432" y="500" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="10.8" font-weight="400" fill="#9198a1" text-anchor="start">uploaded_ledger.json · policy.json · local_config.json</text>
+<path d="M390,184 L398,184 M390,292 L398,292 M390,380 L398,380 M390,471 L398,471 M398,183 L398,471" fill="none" stroke="#6e7681" stroke-width="1.6"/>
+<path d="M398,183 L416,183" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M786,291 L793,291 L793,80" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="3 4" marker-end="url(#arrp)"/>
+<rect x="814" y="92" width="170" height="436" rx="14" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+<rect x="814" y="109" width="3.5" height="15" rx="1.7" fill="#2dd4bf"/>
+<text x="828" y="121" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#9198a1" text-anchor="start" letter-spacing="0.8">你的 NOTEBOOKLM</text>
+<rect x="826" y="136" width="146" height="44" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<text x="838" y="153" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#6e7681" text-anchor="start">主題｜</text>
+<text x="838" y="170" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#e6edf3" text-anchor="start">程式與雲端架構</text>
+<rect x="826" y="190" width="146" height="44" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<text x="838" y="207" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#6e7681" text-anchor="start">主題｜</text>
+<text x="838" y="224" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#e6edf3" text-anchor="start">AI 與 Agent 工具</text>
+<rect x="826" y="244" width="146" height="44" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<text x="838" y="261" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#6e7681" text-anchor="start">主題｜</text>
+<text x="838" y="278" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#e6edf3" text-anchor="start">工作與專案</text>
+<rect x="826" y="298" width="146" height="44" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+<text x="838" y="315" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#6e7681" text-anchor="start">主題｜</text>
+<text x="838" y="332" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#e6edf3" text-anchor="start">投資與生活 3C</text>
+<text x="899" y="372" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#6e7681" text-anchor="middle">可自訂共用或分開</text>
+<text x="899" y="389" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#6e7681" text-anchor="middle">跨 AI 搜尋與引用</text>
+<path d="M786,410 L824,410" fill="none" stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="805" y="402" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#9198a1" text-anchor="middle">nlm</text>
+<path d="M966,404 L966,487 L788,487" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<text x="892" y="442" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="middle">帳本遺失？</text>
+<text x="892" y="459" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="middle">rebuild-ledger</text>
+<rect x="16" y="544" width="784" height="66" rx="12" fill="#161b22" stroke="#2dd4bf" stroke-width="1" stroke-dasharray="5 4"/>
+<rect x="16" y="558" width="3.5" height="38" rx="1.7" fill="#2dd4bf"/>
+<text x="30" y="566" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#2dd4bf" text-anchor="start" letter-spacing="0.8">選用多機同步 · 你自己的私有 GIT REPO</text>
+<text x="30" y="588" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#e6edf3" text-anchor="start">模式 A（純備份副機）：</text>
+<text x="166" y="588" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">export --git-push（只推 chats/*.md，免帳本/nlm）</text>
+<text x="468" y="566" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#e6edf3" text-anchor="start">模式 B（雙機直傳）：</text>
+<text x="594" y="566" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.2" font-weight="700" fill="#2dd4bf" text-anchor="start">state-pull / state-push</text>
+<text x="468" y="588" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">共用 state/ 帳本與去路徑化規則（內建防分岔檢查）</text>
+<path d="M320,524 L320,542" fill="none" stroke="#c084fc" stroke-width="1.6" marker-start="url(#arrp)" marker-end="url(#arrp)"/>
+<path d="M602,516 L602,542" fill="none" stroke="#2dd4bf" stroke-width="1.6" stroke-dasharray="4 3" marker-start="url(#arrt)" marker-end="url(#arrt)"/>
+<line x1="24" y1="631" x2="50" y2="631" stroke="#6e7681" stroke-width="1.6"/>
+<text x="58" y="635" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">對話資料</text>
+<line x1="138" y1="631" x2="164" y2="631" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="3 4"/>
+<text x="172" y="635" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">僅標題與首句</text>
+<line x1="330" y1="631" x2="356" y2="631" stroke="#2dd4bf" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="364" y="635" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#9198a1" text-anchor="start">帳本重建／多機狀態</text>
+<text x="976" y="635" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="400" fill="#6e7681" text-anchor="end">4 大 AI 來源 · 無同步伺服器 · 刪除皆須明確同意</text>
+</svg>

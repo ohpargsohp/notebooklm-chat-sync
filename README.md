@@ -12,7 +12,7 @@
 
 **English** · [繁體中文](README-TW.md)
 
-<img src="assets/demo.gif" width="860" alt="Four-scene demo with sample data: 1. One prompt triggers a self-testing incremental fetch across Claude, ChatGPT, Gemini and local Antigravity (skipping unchanged chats); 2. Web-UI and system wrapper markup is cleaned, linted and checked for cross-AI duplicates; 3. You review, edit topics or mark SKIP in review.xlsx; 4. Verified upload to NotebookLM topic notebooks, deleting old copies only after your explicit confirmation">
+<img src="assets/demo.gif" width="860" alt="Three-beat demo with sample data: 1. One prompt fetches only new and updated chats across Claude, ChatGPT, Gemini and local Antigravity; 2. Dirty web and system tags are cleaned and linted, and you approve or edit topics in review.xlsx; 3. Verified upload to NotebookLM topic notebooks, safe --yes deletion, and multi-PC shared ledger sync">
 
 <sub>Demo with sample data · [Quick start](#quick-start) · [How it works](#how-it-works) · [Antigravity &amp; multi-PC](#antigravity-and-multi-pc-sync) · [Supported environments](#supported-environments) · [Privacy](#privacy-and-safety) · [Install guide](skills/notebooklm-chat-sync/INSTALL.md)</sub>
 
@@ -77,6 +77,8 @@ Manual tool setup (if you prefer installing yourself):
 Adapts automatically to **Claude Desktop** ([`platform-claude.md`](skills/notebooklm-chat-sync/references/platform-claude.md)) and **local agents** ([`platform-local.md`](skills/notebooklm-chat-sync/references/platform-local.md)).
 
 ## Antigravity and multi-PC sync
+
+<img src="assets/demo-antigravity.gif" width="860" alt="Three-second Antigravity multi-PC demo: PC A and PC B read local brain/ transcripts with no browser, push conflict-free chats/<uuid>.md (Mode A) and shared state/ ledger + sanitized policy via state-pull / state-push (Mode B) through your Private Git Repo, and sync cleanly to the same Google NotebookLM">
 
 Google Antigravity works as **both a sync agent and a 4th conversation source**, with a different pipeline from browser-based AIs:
 
@@ -152,7 +154,7 @@ skills/notebooklm-chat-sync/
 ├── SKILL.md, INSTALL.md          agent workflow and install guide (+ -TW versions)
 ├── references/                   platform guides, source notes, checks, test status
 └── scripts/                      claude_sync.py, chatgpt/gemini/antigravity converters, *_snippet.js, xlsx builder
-assets/                           README demo.gif & architecture SVGs (generators in assets/src/)
+assets/                           bilingual EN/zh-TW demos (GIF/MP4), light/dark architecture SVGs & social preview (generators in assets/src/)
 tests/                            cross-platform test suite with tests/fake_nlm
 ```
 
@@ -167,8 +169,8 @@ node --test tests/snippets.test.js
 Regenerate visuals from sample data:
 
 ```bash
-python assets/src/architecture.py   # architecture.svg + architecture-dark.svg
-python assets/src/render_demo.py --mp4   # demo.gif + 1080p demo.mp4 (Playwright + Pillow / ffmpeg)
+python assets/src/architecture.py        # EN & zh-TW architecture SVGs (light + dark)
+python assets/src/render_demo.py --mp4   # EN & zh-TW hero demos (GIF + 1080p MP4) + Antigravity 3s demos (GIF)
 python assets/src/social_preview.py      # 1280x640 social-preview.png
 ```
 

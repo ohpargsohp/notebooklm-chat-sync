@@ -4,163 +4,135 @@
 <meta charset="utf-8">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 960px; height: 540px; background: #090e1c; overflow: hidden; }
-  body { font-family: "Segoe UI", Inter, -apple-system, Helvetica, Arial, sans-serif; color: #eef2ff; -webkit-font-smoothing: antialiased; }
+  html, body { width: 960px; height: 540px; background: #080d1a; overflow: hidden; }
+  body { font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", Inter, -apple-system, sans-serif; color: #eef2ff; -webkit-font-smoothing: antialiased; }
   .stage {
     position: absolute; inset: 0;
     background:
-      radial-gradient(900px 420px at 50% -15%, #1d2b64 0%, rgba(9,14,28,0) 65%),
-      radial-gradient(600px 320px at 85% 110%, #0f3640 0%, rgba(9,14,28,0) 60%),
-      #090e1c;
+      radial-gradient(920px 440px at 50% -15%, #1d2b64 0%, rgba(8,13,26,0) 65%),
+      radial-gradient(640px 340px at 88% 110%, #0f3640 0%, rgba(8,13,26,0) 60%),
+      #080d1a;
   }
   .win {
-    position: absolute; left: 22px; top: 18px; width: 916px; height: 504px;
-    border-radius: 16px; background: #0f162b; border: 1px solid #26335c;
+    position: absolute; left: 20px; top: 16px; width: 920px; height: 508px;
+    border-radius: 16px; background: #0f162b; border: 1px solid #263566;
     box-shadow: 0 24px 64px rgba(0,0,0,.55); overflow: hidden;
   }
-  /* Title bar + 4-step indicator */
+  /* Header bar + 3-beat pills */
   .bar {
     height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 18px;
-    border-bottom: 1px solid #1f2b4d; background: #0c1224;
+    border-bottom: 1px solid #1f2b4d; background: #0b1122;
   }
   .dot { width: 11px; height: 11px; border-radius: 50%; }
-  .brand { margin-left: 10px; font-size: 14px; font-weight: 600; color: #c7d2fe; letter-spacing: .2px; }
+  .brand { margin-left: 8px; font-size: 14px; font-weight: 700; color: #c7d2fe; }
   .steps { margin-left: auto; display: flex; gap: 8px; }
   .step-pill {
-    font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px;
     color: #6b7aa6; background: #141d38; border: 1px solid #222f58;
   }
   .step-pill.active { color: #ffffff; background: #263b7a; border-color: #60a5fa; }
-  .step-pill.done { color: #86efac; background: #102a22; border-color: #1f6b4e; }
+  .step-pill.done { color: #86efac; background: #0f2d22; border-color: #1f6b4e; }
 
-  /* Scene container */
-  .scene {
-    position: absolute; left: 24px; right: 24px; top: 62px; bottom: 58px;
-    opacity: 0; pointer-events: none;
-  }
-  .scene-head {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px;
-  }
-  .scene-title { font-size: 20px; font-weight: 700; color: #f8fafc; letter-spacing: -.2px; white-space: nowrap; }
+  .scene { position: absolute; left: 24px; right: 24px; top: 62px; bottom: 56px; opacity: 0; pointer-events: none; }
+  .scene-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .scene-title { font-size: 20.5px; font-weight: 800; color: #ffffff; letter-spacing: -.2px; white-space: nowrap; }
   .scene-sub { font-size: 13px; color: #94a3b8; white-space: nowrap; }
 
-  /* Prompt box */
+  /* Scene 1: 4 AI cards */
   .prompt {
-    height: 46px; border-radius: 11px; background: #0a1022; border: 1px solid #2c3c6e;
-    display: flex; align-items: center; padding: 0 16px; font-size: 16px; margin-bottom: 16px;
+    height: 48px; border-radius: 12px; background: #090f20; border: 1px solid #304582;
+    display: flex; align-items: center; padding: 0 16px; font-size: 16.5px; font-weight: 600; margin-bottom: 16px;
   }
   .prompt .you {
-    color: #93c5fd; font-weight: 700; margin-right: 12px; font-size: 12px;
-    text-transform: uppercase; letter-spacing: 1px; background: #172554;
-    padding: 4px 8px; border-radius: 6px;
+    color: #93c5fd; font-weight: 800; margin-right: 12px; font-size: 12px;
+    text-transform: uppercase; letter-spacing: .8px; background: #172554;
+    padding: 4px 9px; border-radius: 6px; flex-shrink: 0;
   }
-  .caret { display: inline-block; width: 2px; height: 18px; background: #93c5fd; margin-left: 3px; }
-
-  /* Scene 1: 4 source cards */
-  .src-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+  .caret { display: inline-block; width: 2px; height: 19px; background: #93c5fd; margin-left: 3px; }
+  .src-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .src-card {
-    border-radius: 13px; background: #131c38; border: 1px solid #263566;
-    padding: 14px 13px; height: 222px; display: flex; flex-direction: column; justify-content: space-between;
+    border-radius: 14px; background: #131c38; border: 1.5px solid #263566;
+    padding: 16px 14px; height: 224px; display: flex; flex-direction: column; justify-content: space-between;
   }
   .src-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .src-name { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
-  .chip { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .src-name { font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .chip { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
   .badge-ok {
     font-size: 10.5px; font-weight: 700; color: #86efac; background: #0f2d22;
     border: 1px solid #1e6b4c; padding: 2px 7px; border-radius: 999px; white-space: nowrap;
   }
-  .src-skip { font-size: 12px; color: #8da0c7; margin-top: 8px; }
-  .src-delta { font-size: 14.5px; font-weight: 700; color: #f8fafc; margin-top: 10px; }
-  .src-note { font-size: 11.5px; color: #93c5fd; margin-top: 5px; }
-  .track { height: 7px; border-radius: 4px; background: #1e294d; overflow: hidden; margin-top: 12px; }
+  .src-big { font-size: 24px; font-weight: 800; color: #ffffff; margin-top: 12px; letter-spacing: -.3px; }
+  .src-skip { font-size: 12.5px; color: #8da0c7; margin-top: 4px; }
+  .src-note { font-size: 12px; font-weight: 600; color: #93c5fd; margin-top: 8px; }
+  .track { height: 7px; border-radius: 4px; background: #1e294d; overflow: hidden; margin-top: 10px; }
   .fill { height: 100%; border-radius: 4px; width: 0%; }
 
-  /* Scene 2: Clean & Dedup */
-  .clean-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; height: 300px; }
+  /* Scene 2: Clean + Excel Review side-by-side */
+  .s2-grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; height: 304px; }
   .panel {
-    border-radius: 13px; background: #131c38; border: 1px solid #263566; padding: 16px;
+    border-radius: 14px; background: #131c38; border: 1px solid #263566; padding: 15px;
     display: flex; flex-direction: column; justify-content: space-between;
   }
-  .panel h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #93c5fd; margin-bottom: 10px; }
+  .panel-h { font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; color: #93c5fd; margin-bottom: 8px; }
   .code-box {
-    border-radius: 10px; padding: 12px 14px; font-family: Consolas, "Courier New", monospace;
-    font-size: 13px; line-height: 1.5; border: 1px solid;
+    border-radius: 10px; padding: 11px 12px; font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.5; border: 1px solid;
   }
-  .code-dirty { background: #261421; border-color: #6b2442; color: #fda4af; }
+  .code-dirty { background: #261421; border-color: #7c2d4a; color: #fda4af; }
   .code-clean { background: #0d2621; border-color: #1f6b4e; color: #a7f3d0; }
-  .code-label { font-family: "Segoe UI", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; margin-bottom: 5px; opacity: .9; }
-  .check-item {
-    border-radius: 10px; background: #0e152c; border: 1px solid #22305c;
-    padding: 12px 14px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 11px;
+  .code-lbl { font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; font-size: 11px; font-weight: 800; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .5px; }
+  .s2-arrow { text-align: center; color: #60a5fa; font-size: 14px; font-weight: 800; margin: 2px 0; }
+  .mini-checks { display: flex; gap: 8px; margin-top: 6px; }
+  .mchk {
+    flex: 1; text-align: center; font-size: 11.5px; font-weight: 700; color: #86efac;
+    background: #0f2d22; border: 1px solid #1f6b4e; padding: 5px 6px; border-radius: 8px;
   }
-  .check-icon {
-    width: 24px; height: 24px; border-radius: 7px; background: #0f2d22; border: 1px solid #22804a;
-    color: #4ade80; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .check-title { font-size: 14px; font-weight: 700; color: #f1f5f9; }
-  .check-desc { font-size: 12px; color: #94a3b8; margin-top: 2px; }
 
-  /* Scene 3: Review spreadsheet */
-  .sheet {
-    border-radius: 13px; background: #121a34; border: 1px solid #28386b; overflow: hidden;
-  }
-  .sheet-head, .sheet-row {
-    display: grid; grid-template-columns: 88px 235px 175px 140px 1fr;
-    align-items: center; padding: 0 16px;
-  }
-  .sheet-head {
-    height: 38px; background: #182347; border-bottom: 1px solid #2b3c70;
-    font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: #93c5fd;
-  }
-  .sheet-row { height: 50px; border-bottom: 1px solid #1d294d; font-size: 14px; }
-  .sheet-row:last-child { border-bottom: none; }
-  .src-pill { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; display: inline-block; }
-  .topic-tag { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; display: inline-block; }
-  .edit-cell {
-    font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 7px;
-    border: 1px solid transparent; display: inline-block;
-  }
+  .sheet-wrap { display: flex; flex-direction: column; justify-content: space-between; }
+  .sheet { border-radius: 14px; background: #121a34; border: 1px solid #28386b; overflow: hidden; }
+  .sh-h, .sh-r { display: grid; grid-template-columns: 92px 1fr 122px 104px; align-items: center; padding: 0 14px; gap: 6px; }
+  .sh-h { height: 36px; background: #182347; border-bottom: 1px solid #2b3c70; font-size: 11.5px; font-weight: 800; color: #93c5fd; text-transform: uppercase; }
+  .sh-r { height: 50px; border-bottom: 1px solid #1d294d; font-size: 13.5px; font-weight: 600; }
+  .sh-r:last-child { border-bottom: none; }
+  .src-pill { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 6px; display: inline-block; white-space: nowrap; }
+  .topic-tag { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; display: inline-block; white-space: nowrap; }
+  .edit-cell { font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 7px; border: 1px solid transparent; display: inline-block; white-space: nowrap; }
   .approve-bar {
-    margin-top: 14px; height: 46px; border-radius: 11px; display: flex; align-items: center;
-    justify-content: space-between; padding: 0 18px; font-size: 15px; font-weight: 700;
-    border: 1px solid #2c3c6e; background: #141e3d; color: #cbd5e1;
+    height: 46px; border-radius: 11px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; font-size: 14.5px; font-weight: 700; border: 1px solid #2c3c6e; background: #141e3d; color: #cbd5e1;
   }
-  .approve-btn {
-    padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 700;
-  }
+  .approve-btn { padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 800; }
 
-  /* Scene 4: NotebookLM & Safe delete */
+  /* Scene 3: NotebookLM + Safe Replace + Multi-PC */
   .nb-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
   .nb-card {
-    border-radius: 13px; background: #112238; border: 1px solid #224666;
-    padding: 16px; height: 152px; display: flex; flex-direction: column; justify-content: space-between;
-    position: relative;
+    border-radius: 14px; background: #102338; border: 1.5px solid #224666;
+    padding: 16px; height: 146px; display: flex; flex-direction: column; justify-content: space-between;
   }
-  .nb-name { font-size: 16px; font-weight: 700; color: #f8fafc; }
-  .nb-meta { font-size: 12px; color: #8fb8d6; margin-top: 4px; }
+  .nb-name { font-size: 16.5px; font-weight: 800; color: #ffffff; }
+  .nb-meta { font-size: 12.5px; color: #8fb8d6; margin-top: 4px; }
   .nb-num-row { display: flex; align-items: baseline; justify-content: space-between; }
-  .nb-cnt { font-size: 34px; font-weight: 800; color: #5eead4; font-variant-numeric: tabular-nums; }
-  .nb-delta { font-size: 13px; font-weight: 700; color: #4ade80; background: #0f2d22; padding: 4px 9px; border-radius: 999px; border: 1px solid #1f6b4e; }
-  .safe-box {
-    border-radius: 13px; background: #131c38; border: 1px solid #2a3a6b; padding: 16px 18px;
-    display: flex; align-items: center; justify-content: space-between; height: 112px;
+  .nb-cnt { font-size: 36px; font-weight: 800; color: #5eead4; font-variant-numeric: tabular-nums; }
+  .nb-delta { font-size: 13px; font-weight: 800; color: #4ade80; background: #0f2d22; padding: 4px 10px; border-radius: 999px; border: 1px solid #1f6b4e; }
+  .bottom-two { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; height: 132px; }
+  .safe-card {
+    border-radius: 14px; background: #131c38; border: 1.5px solid #2a3a6b; padding: 15px 16px;
+    display: flex; flex-direction: column; justify-content: space-between;
   }
-  .safe-left h4 { font-size: 16px; font-weight: 700; color: #f8fafc; margin-bottom: 5px; }
-  .safe-left p { font-size: 13px; color: #94a3b8; line-height: 1.45; }
-  .safe-status {
-    padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 700; white-space: nowrap;
-  }
+  .safe-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .safe-title { font-size: 15.5px; font-weight: 800; color: #ffffff; }
+  .safe-pill { padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+  .safe-desc { font-size: 12.5px; color: #94a3b8; line-height: 1.48; }
 
-  /* Persistent footer bar */
   .footer {
     position: absolute; left: 24px; right: 24px; bottom: 14px; height: 34px;
     border-radius: 9px; background: #0b1122; border: 1px solid #1f2b4d;
     display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
-    font-size: 12px; color: #94a3b8;
+    font-size: 12.5px; color: #94a3b8;
   }
   .footer b { color: #e2e8f0; }
   .prog-wrap { width: 170px; height: 5px; border-radius: 3px; background: #1e294d; overflow: hidden; }
-  .prog-fill { height: 100%; background: linear-gradient(90deg, #60a5fa, #5eead4); width: 0%; }
+  .prog-fill { height: 100%; background: linear-gradient(90deg, #60a5fa, #c084fc, #5eead4); width: 0%; }
 </style>
 </head>
 <body>
@@ -172,376 +144,383 @@
       <span class="dot" style="background:#28c840"></span>
       <span class="brand">notebooklm-chat-sync</span>
       <div class="steps">
-        <span class="step-pill" id="sp1">1 Fetch</span>
-        <span class="step-pill" id="sp2">2 Clean &amp; Dedup</span>
-        <span class="step-pill" id="sp3">3 You Approve</span>
-        <span class="step-pill" id="sp4">4 Safe Sync</span>
+        <span class="step-pill" id="sp1"></span>
+        <span class="step-pill" id="sp2"></span>
+        <span class="step-pill" id="sp3"></span>
       </div>
     </div>
 
-    <!-- SCENE 1: Fetch -->
+    <!-- BEAT 1: Fetch 4 AIs -->
     <div class="scene" id="sc1">
       <div class="scene-head">
-        <div class="scene-title">One prompt, four AIs — incremental only</div>
-        <div class="scene-sub">Self-tests web sites &amp; reads local Antigravity transcripts</div>
+        <div class="scene-title" id="s1t"></div>
+        <div class="scene-sub" id="s1s"></div>
       </div>
       <div class="prompt">
-        <span class="you">You</span>
+        <span class="you" id="youLbl"></span>
         <span id="typed"></span><span class="caret" id="caret"></span>
       </div>
       <div class="src-grid">
         <div class="src-card" id="c0">
           <div>
-            <div class="src-top">
-              <div class="src-name"><span class="chip" style="background:#f4a37a"></span>Claude</div>
-              <span class="badge-ok" id="b0">Self-test ✓</span>
-            </div>
-            <div class="src-skip">284 unchanged skipped</div>
-            <div class="src-delta" id="d0">+4 new · 1 updated</div>
-            <div class="src-note">Active branch only</div>
+            <div class="src-top"><div class="src-name"><span class="chip" style="background:#f4a37a"></span>Claude</div><span class="badge-ok" id="b0"></span></div>
+            <div class="src-big" id="d0"></div>
+            <div class="src-skip" id="k0"></div>
+            <div class="src-note" id="n0"></div>
           </div>
           <div class="track"><div class="fill" id="f0" style="background:#f4a37a"></div></div>
         </div>
         <div class="src-card" id="c1">
           <div>
-            <div class="src-top">
-              <div class="src-name"><span class="chip" style="background:#6ee7b7"></span>ChatGPT</div>
-              <span class="badge-ok" id="b1">Self-test ✓</span>
-            </div>
-            <div class="src-skip">551 unchanged skipped</div>
-            <div class="src-delta" id="d1">+6 new · 1 updated</div>
-            <div class="src-note">Auto back-off on 429</div>
+            <div class="src-top"><div class="src-name"><span class="chip" style="background:#6ee7b7"></span>ChatGPT</div><span class="badge-ok" id="b1"></span></div>
+            <div class="src-big" id="d1"></div>
+            <div class="src-skip" id="k1"></div>
+            <div class="src-note" id="n1"></div>
           </div>
           <div class="track"><div class="fill" id="f1" style="background:#6ee7b7"></div></div>
         </div>
         <div class="src-card" id="c2">
           <div>
-            <div class="src-top">
-              <div class="src-name"><span class="chip" style="background:#93c5fd"></span>Gemini</div>
-              <span class="badge-ok" id="b2">Self-test ✓</span>
-            </div>
-            <div class="src-skip">746 unchanged skipped</div>
-            <div class="src-delta" id="d2">+5 new · 1 updated</div>
-            <div class="src-note">Includes Canvas drafts</div>
+            <div class="src-top"><div class="src-name"><span class="chip" style="background:#93c5fd"></span>Gemini</div><span class="badge-ok" id="b2"></span></div>
+            <div class="src-big" id="d2"></div>
+            <div class="src-skip" id="k2"></div>
+            <div class="src-note" id="n2"></div>
           </div>
           <div class="track"><div class="fill" id="f2" style="background:#93c5fd"></div></div>
         </div>
         <div class="src-card" id="c3">
           <div>
-            <div class="src-top">
-              <div class="src-name"><span class="chip" style="background:#c084fc"></span>Antigravity</div>
-              <span class="badge-ok" id="b3">Local DB ✓</span>
-            </div>
-            <div class="src-skip">44 local · Private Git</div>
-            <div class="src-delta" id="d3">+3 new · 1 updated</div>
-            <div class="src-note">Multi-PC · no browser</div>
+            <div class="src-top"><div class="src-name"><span class="chip" style="background:#c084fc"></span>Antigravity</div><span class="badge-ok" id="b3"></span></div>
+            <div class="src-big" id="d3"></div>
+            <div class="src-skip" id="k3"></div>
+            <div class="src-note" id="n3"></div>
           </div>
           <div class="track"><div class="fill" id="f3" style="background:#c084fc"></div></div>
         </div>
       </div>
     </div>
 
-    <!-- SCENE 2: Clean & Dedup -->
+    <!-- BEAT 2: Clean + Approve in Excel -->
     <div class="scene" id="sc2">
       <div class="scene-head">
-        <div class="scene-title">Clean Markdown in, zero duplicates out</div>
-        <div class="scene-sub">Built-in linter blocks dirty uploads before anything reaches NotebookLM</div>
+        <div class="scene-title" id="s2t"></div>
+        <div class="scene-sub" id="s2s"></div>
       </div>
-      <div class="clean-grid">
+      <div class="s2-grid">
         <div class="panel">
-          <h4>Markup &amp; Canvas cleanup</h4>
-          <div class="code-box code-dirty" id="dirtyBox">
-            <div class="code-label">Raw web reply (broken in NotebookLM)</div>
-            &lt;box&gt;&lt;EntityCard title="K8s Ingress"/&gt;<br>
-            &lt;Cite id="t2"/&gt; Configure TLS with cert-manager...<br>
-            &lt;FollowUp label="Next step"/&gt;&lt;/box&gt;
+          <div>
+            <div class="panel-h" id="clHead"></div>
+            <div class="code-box code-dirty" id="dirtyBox">
+              <div class="code-lbl" id="dirtyLbl"></div>
+              &lt;box&gt;&lt;Cite id="t2"/&gt;<br>
+              &lt;USER_SETTINGS_CHANGE&gt;…<br>
+              Configure K8s TLS…&lt;/box&gt;
+            </div>
+            <div class="s2-arrow" id="clArr"></div>
+            <div class="code-box code-clean" id="cleanBox">
+              <div class="code-lbl" id="cleanLbl"></div>
+              **K8s TLS Ingress**<br>
+              Configure K8s TLS…<br>
+              [Canvas: ingress.yaml]
+            </div>
           </div>
-          <div style="text-align:center;color:#60a5fa;font-size:16px;font-weight:700;margin:4px 0">↓ cleaned &amp; linted (code blocks untouched)</div>
-          <div class="code-box code-clean" id="cleanBox">
-            <div class="code-label">Standard source · Lint 0% noise ✓</div>
-            **K8s Ingress**<br>
-            Configure TLS with cert-manager...<br>
-            [Canvas: ingress-tls.yaml — latest draft kept]
+          <div class="mini-checks">
+            <div class="mchk" id="mc0"></div>
+            <div class="mchk" id="mc1"></div>
           </div>
         </div>
-        <div class="panel" style="justify-content:flex-start">
-          <h4>Pre-upload guardrails</h4>
-          <div class="check-item" id="ck0">
-            <div class="check-icon">✓</div>
-            <div>
-              <div class="check-title">Markup linter passed (0 / 22 flagged)</div>
-              <div class="check-desc">Strips &lt;box&gt;, &lt;Cite/&gt; &amp; agent system wrapper tags</div>
+        <div class="sheet-wrap">
+          <div class="sheet">
+            <div class="sh-h"><span id="th0"></span><span id="th1"></span><span id="th2"></span><span id="th3"></span></div>
+            <div class="sh-r" id="sr0">
+              <span><span class="src-pill" style="background:#3b241c;color:#f4a37a">Claude</span></span>
+              <span id="rt0"></span>
+              <span><span class="topic-tag" style="background:#1e3a8a;color:#bfdbfe" id="tp0"></span></span>
+              <span><span class="edit-cell" style="color:#64748b">—</span></span>
+            </div>
+            <div class="sh-r" id="sr1">
+              <span><span class="src-pill" style="background:#2e1a47;color:#d8b4fe">Antigravity</span></span>
+              <span id="rt1"></span>
+              <span><span class="topic-tag" style="background:#3b1d5e;color:#e9d5ff" id="tp1"></span></span>
+              <span><span class="edit-cell" style="color:#64748b">—</span></span>
+            </div>
+            <div class="sh-r" id="sr2">
+              <span><span class="src-pill" style="background:#192a54;color:#93c5fd">Gemini</span></span>
+              <span id="rt2"></span>
+              <span><span class="topic-tag" style="background:#14532d;color:#bbf7d0" id="tp2"></span></span>
+              <span><span class="edit-cell" id="ed2" style="color:#64748b">—</span></span>
+            </div>
+            <div class="sh-r" id="sr3">
+              <span><span class="src-pill" style="background:#123429;color:#6ee7b7">ChatGPT</span></span>
+              <span id="rt3"></span>
+              <span><span class="topic-tag" style="background:#5c2d0c;color:#fde68a" id="tp3"></span></span>
+              <span><span class="edit-cell" id="ed3" style="color:#64748b">—</span></span>
             </div>
           </div>
-          <div class="check-item" id="ck1">
-            <div class="check-icon">✓</div>
-            <div>
-              <div class="check-title">Cross-AI dedup check</div>
-              <div class="check-desc">Caught 2 identical chats imported from another AI</div>
-            </div>
-          </div>
-          <div class="check-item" id="ck2" style="margin-bottom:0">
-            <div class="check-icon">✓</div>
-            <div>
-              <div class="check-title">Resumable local ledger</div>
-              <div class="check-desc">No sync server · rebuildable from NotebookLM anytime</div>
-            </div>
+          <div class="approve-bar" id="appBar">
+            <span id="appText"></span>
+            <span class="approve-btn" id="appBtn"></span>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- SCENE 3: Review Sheet -->
+    <!-- BEAT 3: Safe NotebookLM Sync + Multi-PC -->
     <div class="scene" id="sc3">
       <div class="scene-head">
-        <div class="scene-title">AI proposes topics — you decide in review.xlsx</div>
-        <div class="scene-sub">Edit a topic, mark SKIP, or approve before upload</div>
-      </div>
-      <div class="sheet">
-        <div class="sheet-head">
-          <span>Source</span><span>Chat title</span><span>AI proposal</span><span>Your edit</span><span>Result</span>
-        </div>
-        <div class="sheet-row" id="sr0">
-          <span><span class="src-pill" style="background:#3b241c;color:#f4a37a">Claude</span></span>
-          <span>Terraform state migration</span>
-          <span><span class="topic-tag" style="background:#1e3a8a;color:#bfdbfe">Programming &amp; tech</span></span>
-          <span><span class="edit-cell" style="color:#64748b">—</span></span>
-          <span style="color:#86efac;font-weight:600">Upload</span>
-        </div>
-        <div class="sheet-row" id="sr1">
-          <span><span class="src-pill" style="background:#2e1a47;color:#d8b4fe">Antigravity</span></span>
-          <span>Multi-PC agent backup</span>
-          <span><span class="topic-tag" style="background:#5c2d0c;color:#fde68a">AI &amp; tools</span></span>
-          <span><span class="edit-cell" style="color:#64748b">—</span></span>
-          <span style="color:#86efac;font-weight:600">Upload</span>
-        </div>
-        <div class="sheet-row" id="sr2">
-          <span><span class="src-pill" style="background:#192a54;color:#93c5fd">Gemini</span></span>
-          <span>Kyoto autumn itinerary</span>
-          <span><span class="topic-tag" style="background:#14532d;color:#bbf7d0">Life &amp; hobbies</span></span>
-          <span><span class="edit-cell" id="ed2" style="color:#64748b">—</span></span>
-          <span id="rs2" style="color:#86efac;font-weight:600">Upload</span>
-        </div>
-        <div class="sheet-row" id="sr3">
-          <span><span class="src-pill" style="background:#123429;color:#6ee7b7">ChatGPT</span></span>
-          <span>Quick test prompt</span>
-          <span><span class="topic-tag" style="background:#312e81;color:#c7d2fe">AI &amp; tools</span></span>
-          <span><span class="edit-cell" id="ed3" style="color:#64748b">—</span></span>
-          <span id="rs3" style="color:#86efac;font-weight:600">Upload</span>
-        </div>
-      </div>
-      <div class="approve-bar" id="appBar">
-        <span id="appText">Waiting for your review in review.xlsx…</span>
-        <span class="approve-btn" id="appBtn" style="background:#1e294d;color:#94a3b8">Pending</span>
-      </div>
-    </div>
-
-    <!-- SCENE 4: Safe Upload & Replace -->
-    <div class="scene" id="sc4">
-      <div class="scene-head">
-        <div class="scene-title">Synced to NotebookLM — safe by default</div>
-        <div class="scene-sub">Canary 3 first · verified counts · asks before deleting old</div>
+        <div class="scene-title" id="s3t"></div>
+        <div class="scene-sub" id="s3s"></div>
       </div>
       <div class="nb-grid">
         <div class="nb-card" id="nb0">
-          <div>
-            <div class="nb-name">AI｜Programming &amp; tech</div>
-            <div class="nb-meta">Searchable &amp; cited across 4 AIs</div>
-          </div>
-          <div class="nb-num-row">
-            <span class="nb-cnt" id="nc0">212</span>
-            <span class="nb-delta" id="nd0">+9 added</span>
-          </div>
+          <div><div class="nb-name" id="nbn0"></div><div class="nb-meta" id="nbm0"></div></div>
+          <div class="nb-num-row"><span class="nb-cnt" id="nc0">212</span><span class="nb-delta" id="nd0"></span></div>
         </div>
         <div class="nb-card" id="nb1">
-          <div>
-            <div class="nb-name">AI｜Work &amp; projects</div>
-            <div class="nb-meta">Updated chats replaced cleanly</div>
-          </div>
-          <div class="nb-num-row">
-            <span class="nb-cnt" id="nc1">97</span>
-            <span class="nb-delta" id="nd1">+6 added</span>
-          </div>
+          <div><div class="nb-name" id="nbn1"></div><div class="nb-meta" id="nbm1"></div></div>
+          <div class="nb-num-row"><span class="nb-cnt" id="nc1">44</span><span class="nb-delta" id="nd1"></span></div>
         </div>
         <div class="nb-card" id="nb2">
-          <div>
-            <div class="nb-name">AI｜Travel</div>
-            <div class="nb-meta">Your custom notebook name</div>
-          </div>
-          <div class="nb-num-row">
-            <span class="nb-cnt" id="nc2">41</span>
-            <span class="nb-delta" id="nd2">+3 added</span>
-          </div>
+          <div><div class="nb-name" id="nbn2"></div><div class="nb-meta" id="nbm2"></div></div>
+          <div class="nb-num-row"><span class="nb-cnt" id="nc2">41</span><span class="nb-delta" id="nd2"></span></div>
         </div>
       </div>
-      <div class="safe-box" id="safeBox">
-        <div class="safe-left">
-          <h4 id="safeHead">4 continued chats uploaded &amp; verified ✓</h4>
-          <p id="safeDesc">NotebookLM has no trash — old versions stay untouched until you review the list and confirm <code style="color:#93c5fd">delete-pending --yes</code>.</p>
+      <div class="bottom-two">
+        <div class="safe-card" id="safeBox">
+          <div class="safe-top">
+            <div class="safe-title" id="safeHead"></div>
+            <div class="safe-pill" id="safeBtn"></div>
+          </div>
+          <div class="safe-desc" id="safeDesc"></div>
         </div>
-        <div class="safe-status" id="safeBtn" style="background:#3b260b;color:#fde68a;border:1px solid #92400e">
-          Awaiting your yes…
+        <div class="safe-card" id="gitBox">
+          <div class="safe-top">
+            <div class="safe-title" id="gitHead"></div>
+            <div class="safe-pill" id="gitBtn"></div>
+          </div>
+          <div class="safe-desc" id="gitDesc"></div>
         </div>
       </div>
     </div>
 
     <div class="footer">
-      <span id="footText"><b>Demo (sample data)</b> · Claude Desktop · Google Antigravity · Claude Code · Codex</span>
+      <span id="footText"></span>
       <div class="prog-wrap"><div class="prog-fill" id="progFill"></div></div>
     </div>
   </div>
 </div>
 
 <script>
-const TOTAL = 11.2;
-const PROMPT = "Sync my Claude, ChatGPT, Gemini & Antigravity chats to NotebookLM";
+const LANG = new URLSearchParams(location.search).get('lang') === 'tw' ? 'tw' : 'en';
+const TOTAL = 9.0; // 3 beats x 3.0s each — instant comprehension!
+
+const I18N = {
+  en: {
+    steps: ['1 Fetch 4 AIs', '2 Clean & Approve', '3 Safe Sync'],
+    you: 'You',
+    prompt: 'Sync my Claude, ChatGPT, Gemini & Antigravity chats to NotebookLM',
+    s1t: '1. One prompt, four AIs — incremental only',
+    s1s: 'Self-tests web sites · reads local Antigravity DB directly',
+    cards: [
+      { b: 'Self-test ✓', d: '+5 chats', k: '284 unchanged skipped', n: 'Active branch only' },
+      { b: 'Self-test ✓', d: '+7 chats', k: '551 unchanged skipped', n: 'Auto back-off on 429' },
+      { b: 'Self-test ✓', d: '+6 chats', k: '746 unchanged skipped', n: 'Includes Canvas drafts' },
+      { b: 'Local DB ✓',  d: '+4 chats', k: '44 local · Private Git', n: 'No browser needed' },
+    ],
+    foot1: '<b>Step 1 · Incremental:</b> 1,625 unchanged skipped · only 22 new/updated chats fetched',
+    s2t: '2. Clean markup & approve topics in review.xlsx',
+    s2s: 'Lint blocks dirty tags · nothing uploads until you confirm',
+    clHead: 'Auto Cleanup & Lint',
+    dirtyLbl: 'Raw AI noise (stripped)',
+    clArr: '↓ code blocks untouched',
+    cleanLbl: 'Clean source · 0% noise ✓',
+    mc0: 'Lint 0/22 ✓', mc1: 'Cross-AI Dedup ✓',
+    th: ['Source', 'Chat title', 'AI proposal', 'Your edit'],
+    rows: [
+      { t: 'Terraform state migration', tp: 'Programming' },
+      { t: 'Multi-PC agent workflow', tp: 'AI & Agents' },
+      { t: 'Kyoto autumn itinerary', tp: 'Life & hobbies' },
+      { t: 'Quick test prompt', tp: 'Work' },
+    ],
+    editTravel: '→ Travel', editSkip: 'SKIP ✓',
+    appWait: 'Review or edit categories in review.xlsx…', appPend: 'Waiting',
+    appDone: '✓ Changes read back — ready to upload', appOk: 'Approved ✓',
+    foot2: '<b>Step 2 · Human in control:</b> edit any topic or mark SKIP (remembered on future runs)',
+    s3t: '3. Safe sync to NotebookLM + Multi-PC ledger',
+    s3s: 'Canary 3 first · asks before delete · shared ledger',
+    nbs: [
+      { n: 'AI｜Programming & tech', m: 'Searchable & cited across 4 AIs' },
+      { n: 'Antigravity｜AI & Agents', m: 'Merged from PC A + PC B' },
+      { n: 'AI｜Travel', m: 'Your custom category' },
+    ],
+    added: n => `+${n} added`, syncing: 'syncing…',
+    safeWaitH: '4 updated chats verified ✓', safeWaitB: 'Awaiting --yes',
+    safeWaitD: 'NotebookLM has no trash — old copies stay untouched until you review & confirm.',
+    safeDoneH: '✓ 18 added · 4 replaced · 0 failed', safeDoneB: 'Confirmed --yes ✓',
+    safeDoneD: 'Only the exact 4 old copies you approved were removed. Source counts verified.',
+    gitWaitH: 'Multi-PC Private Git Repo', gitWaitB: 'state-push…',
+    gitWaitD: 'Pushing updated ledger & sanitized policy so your other PC stays in sync.',
+    gitDoneH: 'Shared Ledger Synced ✓', gitDoneB: 'state-push ✓',
+    gitDoneD: 'PC B pulls the latest ledger in 1s with state-pull (divergence guard active).',
+    foot3: '<b>Done:</b> 4 AIs → 1 searchable NotebookLM knowledge base · No sync server · MIT',
+  },
+  tw: {
+    steps: ['1 抓 4 家 AI', '2 清理與審核', '3 安全上傳'],
+    you: '你',
+    prompt: '幫我把 Claude、ChatGPT、Gemini 與 Antigravity 對話同步到 NotebookLM',
+    s1t: '1. 一句話跨 4 家 AI — 只抓新增與變動',
+    s1s: '網頁來源先自我檢查 · Antigravity 直讀本機免開瀏覽器',
+    cards: [
+      { b: '自檢通過 ✓', d: '+5 篇變動', k: '略過 284 篇未變動', n: '只取畫面主分支' },
+      { b: '自檢通過 ✓', d: '+7 篇變動', k: '略過 551 篇未變動', n: '遇 429 自動休息續抓' },
+      { b: '自檢通過 ✓', d: '+6 篇變動', k: '略過 746 篇未變動', n: '完整保留 Canvas 草稿' },
+      { b: '直讀本機 ✓', d: '+4 篇變動', k: '44 篇本機 · 私有 Git', n: '免開瀏覽器 · 支援雙機' },
+    ],
+    foot1: '<b>第 1 步 · 增量抓取：</b>略過 1,625 篇未變動對話，只處理 22 篇新增／續聊對話',
+    s2t: '2. 自動清除雜訊，你在 review.xlsx 核准分類',
+    s2s: '內建 lint 擋下髒標記 · 沒經過你點頭絕不上傳',
+    clHead: '自動清理與品質防線',
+    dirtyLbl: '原始雜訊（自動剝離）',
+    clArr: '↓ 程式碼區塊原封不動',
+    cleanLbl: '乾淨純文字 · 0% 雜訊 ✓',
+    mc0: 'Lint 0/22 ✓', mc1: '跨 AI 去重 ✓',
+    th: ['來源', '對話標題', 'AI 建議分類', '你的修改'],
+    rows: [
+      { t: 'Terraform 狀態遷移筆記', tp: '程式與雲端' },
+      { t: '多機 Agent 同步架構', tp: 'AI 與工具' },
+      { t: '京都秋季自由行規劃', tp: '生活與嗜好' },
+      { t: '隨手測試一句話', tp: '工作專案' },
+    ],
+    editTravel: '→ 旅遊規劃', editSkip: 'SKIP 略過',
+    appWait: '請開啟 review.xlsx 檢視或修改分類…', appPend: '等待確認',
+    appDone: '✓ 已讀回你的修改 — 準備開始上傳', appOk: '已核准 ✓',
+    foot2: '<b>第 2 步 · 由你決定：</b>可任意改分類或標記 SKIP（帳本會記住，下次不再重問）',
+    s3t: '3. 安全上傳 NotebookLM ＋ 雙機共用帳本同步',
+    s3s: '先傳 3 篇抽查 · 刪舊版必先確認 · 帳本自動同步給另一台',
+    nbs: [
+      { n: '主題｜程式與雲端架構', m: '4 家 AI 跨來源搜尋與引用' },
+      { n: 'Antigravity｜AI 與工具', m: '自動匯流桌機＋筆電對話' },
+      { n: '主題｜旅遊規劃', m: '依你修改建立的自訂分類' },
+    ],
+    added: n => `+${n} 篇新增`, syncing: '上傳中…',
+    safeWaitH: '4 篇續聊新版已驗證 ✓', safeWaitB: '等待 --yes',
+    safeWaitD: 'NotebookLM 沒有垃圾桶 — 舊版會保留到你親口確認才一份份刪除。',
+    safeDoneH: '✓ 新增 18 · 換新 4 · 失敗 0', safeDoneB: '已確認 --yes ✓',
+    safeDoneD: '只刪除你核對過的那 4 份舊來源，各筆記本來源數核對完全一致。',
+    gitWaitH: '雙機私有 Git Repo', gitWaitB: 'state-push…',
+    gitWaitD: '正在推送最新帳本與去路徑化分類規則，讓另一台電腦接軌。',
+    gitDoneH: '共用帳本已同步 ✓', gitDoneB: 'state-push ✓',
+    gitDoneD: '另一台電腦 1 秒 state-pull 即接續同步（內建防分岔保護）。',
+    foot3: '<b>完成：</b>4 家 AI → 1 個可搜尋 NotebookLM 知識庫 · 無同步伺服器 · MIT 開源',
+  },
+};
+
+const L = I18N[LANG];
 const $ = id => document.getElementById(id);
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
 const ease = x => 1 - Math.pow(1 - clamp(x), 3);
 const lin = (t, s, e) => clamp((t - s) / (e - s));
 
-function setStep(idx) {
-  for (let i = 1; i <= 4; i++) {
-    const el = $('sp' + i);
-    el.className = 'step-pill' + (i === idx ? ' active' : (i < idx ? ' done' : ''));
-  }
-}
+// Populate static copy
+L.steps.forEach((s, i) => $('sp' + (i + 1)).textContent = s);
+$('youLbl').textContent = L.you;
+$('s1t').textContent = L.s1t; $('s1s').textContent = L.s1s;
+L.cards.forEach((c, i) => {
+  $('b' + i).textContent = c.b; $('d' + i).textContent = c.d;
+  $('k' + i).textContent = c.k; $('n' + i).textContent = c.n;
+});
+$('s2t').textContent = L.s2t; $('s2s').textContent = L.s2s;
+$('clHead').textContent = L.clHead; $('dirtyLbl').textContent = L.dirtyLbl;
+$('clArr').textContent = L.clArr; $('cleanLbl').textContent = L.cleanLbl;
+$('mc0').textContent = L.mc0; $('mc1').textContent = L.mc1;
+L.th.forEach((h, i) => $('th' + i).textContent = h);
+L.rows.forEach((r, i) => { $('rt' + i).textContent = r.t; $('tp' + i).textContent = r.tp; });
+$('s3t').textContent = L.s3t; $('s3s').textContent = L.s3s;
+L.nbs.forEach((nb, i) => { $('nbn' + i).textContent = nb.n; $('nbm' + i).textContent = nb.m; });
 
 window.render = function(t) {
   $('progFill').style.width = (clamp(t / TOTAL) * 100).toFixed(1) + '%';
-
-  // Scene windows:
-  // 1: 0.0 - 2.9   (2.9s)
-  // 2: 2.9 - 5.4   (2.5s)
-  // 3: 5.4 - 8.1   (2.7s)
-  // 4: 8.1 - 11.2  (3.1s)
-  const active = t < 2.9 ? 1 : t < 5.4 ? 2 : t < 8.1 ? 3 : 4;
-  setStep(active);
-
-  for (let i = 1; i <= 4; i++) {
+  const active = t < 3.0 ? 1 : t < 6.0 ? 2 : 3;
+  for (let i = 1; i <= 3; i++) {
+    $('sp' + i).className = 'step-pill' + (i === active ? ' active' : (i < active ? ' done' : ''));
     $('sc' + i).style.opacity = (i === active) ? 1 : 0;
   }
 
-  // ---- Scene 1 ----
   if (active === 1) {
-    const n = Math.floor(PROMPT.length * lin(t, 0.0, 0.85));
-    $('typed').textContent = PROMPT.slice(0, n);
-    $('caret').style.opacity = (t < 0.9 || Math.floor(t * 4) % 2 === 0) ? 1 : 0;
+    const n = Math.floor(L.prompt.length * lin(t, 0.0, 0.75));
+    $('typed').textContent = L.prompt.slice(0, n);
+    $('caret').style.opacity = (t < 0.8 || Math.floor(t * 4) % 2 === 0) ? 1 : 0;
+    const cols = ['#f4a37a', '#6ee7b7', '#93c5fd', '#c084fc'];
     [0, 1, 2, 3].forEach(i => {
-      const s = 0.7 + i * 0.2, e = s + 0.85;
+      const s = 0.65 + i * 0.22, e = s + 0.85;
       const p = ease(lin(t, s, e));
       $('f' + i).style.width = (p * 100) + '%';
-      $('b' + i).style.opacity = lin(t, s - 0.15, s + 0.1);
-      $('d' + i).style.opacity = lin(t, s + 0.15, s + 0.4);
-      $('c' + i).style.borderColor = (p > 0 && p < 1) ? '#60a5fa' : (p >= 1 ? '#22804a' : '#263566');
+      $('b' + i).style.opacity = lin(t, s - 0.15, s + 0.12);
+      $('d' + i).style.opacity = lin(t, s + 0.1, s + 0.35);
+      $('c' + i).style.borderColor = p >= 1 ? cols[i] : (p > 0 ? '#60a5fa' : '#263566');
     });
-    $('footText').innerHTML = '<b>Incremental sync:</b> 1,625 unchanged chats skipped · only 22 changed chats fetched';
+    $('footText').innerHTML = L.foot1;
   }
 
-  // ---- Scene 2 ----
   if (active === 2) {
-    const lt = t - 2.9;
-    $('dirtyBox').style.opacity = ease(lin(lt, 0.0, 0.25));
+    const lt = t - 3.0;
+    $('dirtyBox').style.opacity = lt > 0.6 ? 0.55 : ease(lin(lt, 0.0, 0.25));
     $('cleanBox').style.opacity = ease(lin(lt, 0.35, 0.7));
-    [0, 1, 2].forEach(i => {
-      const p = ease(lin(lt, 0.2 + i * 0.35, 0.55 + i * 0.35));
-      $('ck' + i).style.opacity = p;
-      $('ck' + i).style.transform = `translateY(${(1 - p) * 8}px)`;
-    });
-    $('footText').innerHTML = '<b>Clean &amp; reliable:</b> strips hidden AI web markup · blocks dirty uploads · catches cross-AI dupes';
+    $('mc0').style.opacity = ease(lin(lt, 0.55, 0.85));
+    $('mc1').style.opacity = ease(lin(lt, 0.7, 1.0));
+    [0, 1, 2, 3].forEach(i => $('sr' + i).style.opacity = ease(lin(lt, i * 0.1, i * 0.1 + 0.22)));
+    if (lt >= 0.85) {
+      $('ed2').textContent = L.editTravel;
+      $('ed2').style.background = '#172554'; $('ed2').style.borderColor = '#60a5fa'; $('ed2').style.color = '#bfdbfe';
+    } else {
+      $('ed2').textContent = '—'; $('ed2').style.background = 'transparent'; $('ed2').style.borderColor = 'transparent'; $('ed2').style.color = '#64748b';
+    }
+    if (lt >= 1.35) {
+      $('ed3').textContent = L.editSkip;
+      $('ed3').style.background = '#3b1c2a'; $('ed3').style.borderColor = '#f43f5e'; $('ed3').style.color = '#fda4af';
+    } else {
+      $('ed3').textContent = '—'; $('ed3').style.background = 'transparent'; $('ed3').style.borderColor = 'transparent'; $('ed3').style.color = '#64748b';
+    }
+    if (lt >= 1.9) {
+      $('appBar').style.background = '#0f2d22'; $('appBar').style.borderColor = '#22804a'; $('appBar').style.color = '#bbf7d0';
+      $('appText').textContent = L.appDone; $('appBtn').textContent = L.appOk;
+      $('appBtn').style.background = '#16a34a'; $('appBtn').style.color = '#ffffff';
+    } else {
+      $('appBar').style.background = '#141e3d'; $('appBar').style.borderColor = '#2c3c6e'; $('appBar').style.color = '#cbd5e1';
+      $('appText').textContent = L.appWait; $('appBtn').textContent = L.appPend;
+      $('appBtn').style.background = '#1e294d'; $('appBtn').style.color = '#94a3b8';
+    }
+    $('footText').innerHTML = L.foot2;
   }
 
-  // ---- Scene 3 ----
   if (active === 3) {
-    const lt = t - 5.4;
-    [0, 1, 2, 3].forEach(i => {
-      const p = ease(lin(lt, i * 0.12, i * 0.12 + 0.22));
-      $('sr' + i).style.opacity = p;
-    });
-    // User edits row 2 to Travel
-    if (lt >= 0.75) {
-      $('ed2').textContent = 'Travel';
-      $('ed2').style.background = '#172554';
-      $('ed2').style.borderColor = '#60a5fa';
-      $('ed2').style.color = '#bfdbfe';
-      $('rs2').textContent = 'Moved → Travel';
-      $('rs2').style.color = '#93c5fd';
-    } else {
-      $('ed2').textContent = '—';
-      $('ed2').style.background = 'transparent';
-      $('ed2').style.borderColor = 'transparent';
-      $('ed2').style.color = '#64748b';
-      $('rs2').textContent = 'Upload';
-      $('rs2').style.color = '#86efac';
-    }
-    // User marks row 3 SKIP
-    if (lt >= 1.25) {
-      $('ed3').textContent = 'SKIP';
-      $('ed3').style.background = '#3b1c2a';
-      $('ed3').style.borderColor = '#f43f5e';
-      $('ed3').style.color = '#fda4af';
-      $('rs3').textContent = 'Skipped (remembered)';
-      $('rs3').style.color = '#fda4af';
-    } else {
-      $('ed3').textContent = '—';
-      $('ed3').style.background = 'transparent';
-      $('ed3').style.borderColor = 'transparent';
-      $('ed3').style.color = '#64748b';
-      $('rs3').textContent = 'Upload';
-      $('rs3').style.color = '#86efac';
-    }
-    // User approves
-    if (lt >= 1.8) {
-      $('appBar').style.background = '#0f2d22';
-      $('appBar').style.borderColor = '#22804a';
-      $('appBar').style.color = '#bbf7d0';
-      $('appText').textContent = '✓ Changes read back from review.xlsx — ready to upload';
-      $('appBtn').textContent = 'Approved ✓';
-      $('appBtn').style.background = '#16a34a';
-      $('appBtn').style.color = '#ffffff';
-    } else {
-      $('appBar').style.background = '#141e3d';
-      $('appBar').style.borderColor = '#2c3c6e';
-      $('appBar').style.color = '#cbd5e1';
-      $('appText').textContent = 'Waiting for your review in review.xlsx…';
-      $('appBtn').textContent = 'Pending';
-      $('appBtn').style.background = '#1e294d';
-      $('appBtn').style.color = '#94a3b8';
-    }
-    $('footText').innerHTML = '<b>Human in control:</b> edit any topic or mark SKIP (remembered so skipped chats are never re-fetched)';
-  }
-
-  // ---- Scene 4 ----
-  if (active === 4) {
-    const lt = t - 8.1;
-    const nbs = [{b:212, a:9}, {b:97, a:6}, {b:41, a:3}];
-    nbs.forEach((x, i) => {
-      const p = ease(lin(lt, 0.1 + i * 0.12, 0.95 + i * 0.12));
+    const lt = t - 6.0;
+    [{b:212,a:9},{b:44,a:6},{b:41,a:3}].forEach((x, i) => {
+      const p = ease(lin(lt, 0.08 + i * 0.12, 0.95 + i * 0.12));
       const add = Math.round(x.a * p);
       $('nc' + i).textContent = x.b + add;
-      $('nd' + i).textContent = add > 0 ? `+${add} added` : 'syncing…';
+      $('nd' + i).textContent = add > 0 ? L.added(add) : L.syncing;
       $('nb' + i).style.borderColor = p >= 1 ? '#2dd4bf' : '#224666';
     });
-    if (lt >= 1.45) {
-      $('safeBox').style.background = '#0f2a22';
-      $('safeBox').style.borderColor = '#22804a';
-      $('safeHead').textContent = '✓ 18 added · 4 replaced · 4 old copies removed · 0 failed';
-      $('safeDesc').innerHTML = 'Only the exact sources you reviewed were deleted. Next sync picks up right where this one stopped.';
-      $('safeBtn').textContent = 'Confirmed --yes ✓';
-      $('safeBtn').style.background = '#16a34a';
-      $('safeBtn').style.borderColor = '#22c55e';
-      $('safeBtn').style.color = '#ffffff';
+    if (lt >= 1.35) {
+      $('safeBox').style.background = '#0f2a22'; $('safeBox').style.borderColor = '#22804a';
+      $('safeHead').textContent = L.safeDoneH; $('safeDesc').textContent = L.safeDoneD;
+      $('safeBtn').textContent = L.safeDoneB; $('safeBtn').style.background = '#16a34a'; $('safeBtn').style.color = '#ffffff';
     } else {
-      $('safeBox').style.background = '#131c38';
-      $('safeBox').style.borderColor = '#2a3a6b';
-      $('safeHead').textContent = '4 continued chats uploaded & verified ✓';
-      $('safeDesc').innerHTML = 'NotebookLM has no trash — old versions stay untouched until you review the list and confirm <code style="color:#93c5fd">delete-pending --yes</code>.';
-      $('safeBtn').textContent = 'Awaiting your yes…';
-      $('safeBtn').style.background = '#3b260b';
-      $('safeBtn').style.borderColor = '#92400e';
-      $('safeBtn').style.color = '#fde68a';
+      $('safeBox').style.background = '#131c38'; $('safeBox').style.borderColor = '#2a3a6b';
+      $('safeHead').textContent = L.safeWaitH; $('safeDesc').textContent = L.safeWaitD;
+      $('safeBtn').textContent = L.safeWaitB; $('safeBtn').style.background = '#3b260b'; $('safeBtn').style.color = '#fde68a';
     }
-    $('footText').innerHTML = '<b>Done:</b> 4 AIs → 1 searchable NotebookLM knowledge base · No sync server · MIT License';
+    if (lt >= 1.7) {
+      $('gitBox').style.background = '#161b3a'; $('gitBox').style.borderColor = '#c084fc';
+      $('gitHead').textContent = L.gitDoneH; $('gitDesc').textContent = L.gitDoneD;
+      $('gitBtn').textContent = L.gitDoneB; $('gitBtn').style.background = '#7c3aed'; $('gitBtn').style.color = '#ffffff';
+    } else {
+      $('gitBox').style.background = '#131c38'; $('gitBox').style.borderColor = '#2a3a6b';
+      $('gitHead').textContent = L.gitWaitH; $('gitDesc').textContent = L.gitWaitD;
+      $('gitBtn').textContent = L.gitWaitB; $('gitBtn').style.background = '#1e294d'; $('gitBtn').style.color = '#c4b5fd';
+    }
+    $('footText').innerHTML = L.foot3;
   }
 };
 render(0);
