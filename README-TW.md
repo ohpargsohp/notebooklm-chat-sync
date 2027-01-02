@@ -2,7 +2,7 @@
 
 # NotebookLM Chat Sync
 
-**把你在 Claude、ChatGPT、Gemini 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
+**把你在 Claude、ChatGPT、Gemini 與 Antigravity 的對話，變成可以搜尋的 NotebookLM 知識庫：按主題分類、只同步變動、不重複。**
 
 [![Release](https://img.shields.io/badge/release-v4.4.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
@@ -20,18 +20,18 @@
 
 ---
 
-**NotebookLM Chat Sync** 是一個 [Agent Skill](https://agentskills.io)，把跨平台 AI 對話備份交給你平常在用的桌面版 AI agent。只要說「*同步 Gemini 對話到 NotebookLM*」，它就會只抓新對話與有更新的對話、做成確認表給你核准、上傳，再安全換掉過時的舊版。
+**NotebookLM Chat Sync** 是一個 [Agent Skill](https://agentskills.io)，把跨平台 AI 對話備份交給你平常在用的桌面版 AI agent。只要說「*同步 Gemini 對話到 NotebookLM*」（或 Claude、ChatGPT、本機 Antigravity），它就會只抓新對話與有更新的對話、做成確認表給你核准、上傳，再安全換掉過時的舊版。
 
 ## 快速開始
 
-**需求：** 能在你電腦執行指令的桌面版 AI agent、Python 3.10+，以及已登入 AI 網站的 Chrome 或 Edge。
+**需求：** 能在你電腦執行指令的桌面版 AI agent、Python 3.10+，以及已登入網頁版 AI 的 Chrome 或 Edge（同步 Antigravity 對話直接讀取本機紀錄，不需要瀏覽器）。
 
 1. **安裝 skill**（Google Antigravity；其他 agent 見下方折疊區）：
    ```bash
    npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
    ```
 2. **跟你的 agent 說：**
-   > *同步 ChatGPT 對話到 NotebookLM*（也可以是 Claude 或 Gemini）
+   > *同步 ChatGPT 對話到 NotebookLM*（也可以是 Claude、Gemini 或 Antigravity）
 
 第一次執行時，agent 會檢查環境（`doctor`）、先問你再安裝缺少的工具（[`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) 與 `openpyxl`），並和你確認筆記本擺法與分類清單（存成 `policy.json`）。
 
@@ -53,6 +53,23 @@
 
 </details>
 
+<details>
+<summary><b>多台電腦 Antigravity 備份（Private Git Repo）</b></summary>
+
+Antigravity 對話存在各台電腦本機（`~/.gemini/antigravity/brain/`）。想把兩台以上電腦的對話匯流到同一個 NotebookLM 知識庫且不讓帳本分岔，可用自己的**私有（Private）Git Repo** 中繼乾淨 Markdown（每篇獨立 UUID 檔名＝零合併衝突）：
+
+```bash
+# 在每台電腦執行（只匯出有變動的頂層對話、排除子代理、剝離系統標記）
+python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
+
+# 在主同步電腦執行（拉取所有電腦的對話轉成 claude_sync.py 標準 JSON）
+python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
+```
+
+接著照常跑 `lint` → `plan` → `review.xlsx` → `assign` → `upload`。詳見 [`sources-TW.md`](skills/notebooklm-chat-sync/references/sources-TW.md)。
+
+</details>
+
 ## 核心特色
 
 | 特色 | 為什麼實用 |
@@ -67,11 +84,11 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
-  <img src="assets/architecture.svg" width="960" alt="架構圖：在你自己的登入瀏覽器增量抓取，於本機轉換清理並比對帳本，經 review.xlsx 核准後透過 nlm 安全上傳至 Google NotebookLM。">
+  <img src="assets/architecture.svg" width="960" alt="架構圖：在登入瀏覽器增量抓取 Claude、ChatGPT、Gemini，或直接讀取本機 Antigravity 對話與私有 Git Repo，於本機轉換清理並比對帳本，經 review.xlsx 核准後透過 nlm 安全上傳至 Google NotebookLM。">
 </picture>
 
-1. **抓取**：自我檢查瀏覽器腳本在你自己的登入狀態下只抓新增與變動對話（Claude／ChatGPT 也支援官方匯出 zip）。
-2. **清理、規劃、審核**：`claude_sync.py` 統一格式、清除網頁標記、比對帳本，產出 `review.xlsx` 等你確認。
+1. **抓取**：自我檢查瀏覽器腳本在你自己的登入狀態下只抓新增與變動網頁對話（Claude／ChatGPT 也支援官方匯出 zip；Antigravity 直接讀取本機紀錄，並支援用私有 Git Repo 匯流多台電腦）。
+2. **清理、規劃、審核**：`claude_sync.py` 統一格式、清除網頁與系統標記、比對帳本，產出 `review.xlsx` 等你確認。
 3. **上傳並換新版**：先傳 3 篇抽查再全量上傳，核對來源數，且只在你確認過清單後才刪除對應舊版。
 
 會自動配合 **Claude 桌面版**（[`platform-claude-TW.md`](skills/notebooklm-chat-sync/references/platform-claude-TW.md)）與**本機 agent**（[`platform-local-TW.md`](skills/notebooklm-chat-sync/references/platform-local-TW.md)）運作。
@@ -82,11 +99,11 @@
 
 ✅ **真實帳號完整實測** · 🟡 **部分實測** · ⚪ **設計上相容（未實測）**
 
-| Agent | Claude | ChatGPT | Gemini | 說明 |
-| :--- | :---: | :---: | :---: | :--- |
-| **Claude 桌面版**（Windows） | ✅ | ✅ | ✅ | Windows 請在一般 PowerShell 安裝 `nlm`（MSIX 封裝） |
-| **Google Antigravity**（Windows） | ✅ | ✅ | ✅ | 日常使用中；自動開關同步專用 Chrome（`--hold`），上傳於前景執行 |
-| **其他本機 Agent Skills 工具** | ⚪ | ⚪ | ⚪ | Claude Code · ChatGPT Work（本機）· Codex CLI · Cursor · Gemini CLI |
+| Agent | Claude | ChatGPT | Gemini | Antigravity | 說明 |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Claude 桌面版**（Windows） | ✅ | ✅ | ✅ | ⚪ | Windows 請在一般 PowerShell 安裝 `nlm`（MSIX 封裝） |
+| **Google Antigravity**（Windows） | ✅ | ✅ | ✅ | ✅ | 日常使用中；自動開關同步專用 Chrome（`--hold`）、直接讀本機對話（含私有 Git Repo），上傳於前景執行 |
+| **其他本機 Agent Skills 工具** | ⚪ | ⚪ | ⚪ | ⚪ | Claude Code · ChatGPT Work（本機）· Codex CLI · Cursor · Gemini CLI |
 
 目前真實帳號使用皆在 **Windows**；每次修改都會在 **Windows、macOS、Linux** 自動測試。完整紀錄見 [`testing-TW.md`](skills/notebooklm-chat-sync/references/testing-TW.md)。
 
@@ -96,7 +113,7 @@
 
 | 步驟 | 哪些資料離開你的電腦 | 目的地 |
 | :--- | :--- | :--- |
-| 抓取 | 讀取你自己對話的請求 | 該對話網站本身 |
+| 抓取 | 讀取你自己網頁對話的請求（Antigravity：讀本機磁碟或你的私有 Git Repo） | 該對話網站本身（或留在本機／你的私有 Repo） |
 | 匯出檔 → 硬碟 | **Claude 桌面版：** 整份分段傳送 · **本機 agent：** 不離開 | Claude 雲端工作區 · 留在本機 |
 | 分類 | 對話標題與你的第一句話（標題不明確時加前兩回合） | agent 背後的 AI 服務 |
 | 抽查驗證 | 3 篇已上傳對話內文；確認表與報告中的標題 | agent 背後的 AI 服務 |
@@ -124,7 +141,7 @@
 skills/notebooklm-chat-sync/
 ├── SKILL.md, INSTALL.md          agent 流程與人類安裝指南（皆含 -TW 中文版）
 ├── references/                   平台說明、來源筆記、品質檢查、測試紀錄
-└── scripts/                      claude_sync.py、ChatGPT／Gemini 轉換器、*_snippet.js、xlsx 工具
+└── scripts/                      claude_sync.py、ChatGPT／Gemini／Antigravity 轉換器、*_snippet.js、xlsx 工具
 assets/                           README demo.gif 與架構 SVG（產生腳本在 assets/src/）
 tests/                            跨平台自動測試套件（含 tests/fake_nlm）
 ```
@@ -151,4 +168,4 @@ python assets/src/social_preview.py      # 1280x640 social-preview.png
 
 - 透過 [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) 上傳到 NotebookLM。
 - 作者 Gregory，以 [MIT 授權](LICENSE)釋出。
-- 與 Anthropic、OpenAI、Google 無關，亦未獲其背書。Claude、ChatGPT、Gemini、NotebookLM 為各自擁有者之商標。
+- 與 Anthropic、OpenAI、Google 無關，亦未獲其背書。Claude、ChatGPT、Gemini、Antigravity、NotebookLM 為各自擁有者之商標。

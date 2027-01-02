@@ -85,23 +85,32 @@ def build(t):
         a(f'<circle cx="44" cy="{364 + i * 30}" r="2.5" fill="{t["blue"]}"/>')
         text(54, 368 + i * 30, ln, size=13, color=t["sub"])
 
-    # ── Transfer: two ways in, plus official exports ───────────────────────────────────
-    text(320, 128, "TRANSFER", size=11.5, color=t["sub"], weight=700, anchor="middle", ls=1.1)
-    rect(250, 144, 140, 112, t["card"], t["cstroke"])
-    text(262, 168, "Claude Desktop", size=14, weight=700)
-    pill(312, 178, 100, "leaves your PC", t["amber"], t["amberbg"])
-    text(262, 220, "Chunked through", size=12.5, color=t["sub"])
-    text(262, 238, "Claude's cloud", size=12.5, color=t["sub"])
-    rect(250, 274, 140, 112, t["card"], t["cstroke"])
-    text(262, 298, "Local agents", size=14, weight=700)
-    pill(316, 308, 108, "stays on your PC", t["green"], t["greenbg"])
-    text(262, 350, "DevTools MCP", size=12.5, color=t["sub"])
-    text(262, 368, "or console paste", size=12.5, color=t["sub"])
-    rect(250, 406, 140, 58, t["chip"], t["cstroke"], r=8, dash="4 3")
-    text(262, 429, "or official export", size=12.5, color=t["sub"], weight=600)
-    text(262, 448, "Claude · ChatGPT", size=12, color=t["faint"])
-    path("M228,380 C242,380 236,200 248,200")
-    path("M228,400 C242,400 236,330 248,330")
+    # ── Transfer: browser paths, official exports, and local Antigravity ───────────────
+    text(320, 124, "TRANSFER", size=11.5, color=t["sub"], weight=700, anchor="middle", ls=1.1)
+    rect(250, 136, 140, 96, t["card"], t["cstroke"])
+    text(262, 158, "Claude Desktop", size=13.5, weight=700)
+    pill(314, 166, 104, "leaves your PC", t["amber"], t["amberbg"])
+    text(262, 204, "Chunked through", size=12, color=t["sub"])
+    text(262, 221, "Claude's cloud", size=12, color=t["sub"])
+
+    rect(250, 244, 140, 96, t["card"], t["cstroke"])
+    text(262, 266, "Local agents", size=13.5, weight=700)
+    pill(318, 274, 112, "stays on your PC", t["green"], t["greenbg"])
+    text(262, 312, "DevTools MCP", size=12, color=t["sub"])
+    text(262, 329, "or console paste", size=12, color=t["sub"])
+
+    rect(250, 352, 140, 56, t["chip"], t["cstroke"], r=8, dash="4 3")
+    text(262, 374, "Official export", size=12.5, color=t["sub"], weight=600)
+    text(262, 394, "Claude · ChatGPT", size=11.5, color=t["faint"])
+
+    rect(250, 420, 140, 102, t["card"], t["green"])
+    text(262, 442, "Antigravity", size=13.5, weight=700)
+    pill(318, 450, 112, "local / priv. Git", t["green"], t["greenbg"])
+    text(262, 488, "Local transcripts", size=12, color=t["sub"])
+    text(262, 505, "+ multi-PC repo", size=12, color=t["sub"])
+
+    path("M228,380 C242,380 236,184 248,184")
+    path("M228,400 C242,400 236,292 248,292")
 
     # ── Zone B: the user's computer ─────────────────────────────────────────────────────
     zone(404, 92, 396, 436, "YOUR COMPUTER", t["green"])
@@ -118,7 +127,7 @@ def build(t):
     text(432, 481, "LOCAL STATE", size=10.5, color=t["faint"], weight=700, ls=1.1)
     text(432, 500, "uploaded_ledger.json · policy.json · exports/", size=11.5, color=t["sub"], mono=True)
     # every transfer path joins one line into step 1
-    a(f'<path d="M390,200 L398,200 M390,330 L398,330 M390,435 L398,435 M398,183 L398,435" fill="none" '
+    a(f'<path d="M390,184 L398,184 M390,292 L398,292 M390,380 L398,380 M390,471 L398,471 M398,183 L398,471" fill="none" '
       f'stroke="{t["line"]}" stroke-width="1.6"/>')
     path("M398,183 L416,183")
     # titles and first messages to the agent's AI provider

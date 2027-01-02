@@ -2,7 +2,7 @@
 
 # NotebookLM Chat Sync
 
-**Your Claude, ChatGPT and Gemini history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
+**Your Claude, ChatGPT, Gemini and Antigravity history as one searchable NotebookLM knowledge base — sorted by topic, updated incrementally, never duplicated.**
 
 [![Release](https://img.shields.io/badge/release-v4.4.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
@@ -20,18 +20,18 @@
 
 ---
 
-**NotebookLM Chat Sync** is an [Agent Skill](https://agentskills.io) that hands your AI chat backups to the desktop AI agent you already use. Say *"Sync my Gemini chats to NotebookLM"*: the agent fetches only new and updated chats, proposes topics in a review spreadsheet, uploads after your approval, and safely replaces outdated copies.
+**NotebookLM Chat Sync** is an [Agent Skill](https://agentskills.io) that hands your AI chat backups to the desktop AI agent you already use. Say *"Sync my Gemini chats to NotebookLM"* (or Claude, ChatGPT, or local Antigravity): the agent fetches only new and updated chats, proposes topics in a review spreadsheet, uploads after your approval, and safely replaces outdated copies.
 
 ## Quick start
 
-**Needs:** a desktop AI agent that runs local commands, Python 3.10+, and Chrome or Edge signed in to your AI accounts.
+**Needs:** a desktop AI agent that runs local commands, Python 3.10+, and Chrome or Edge signed in to your web AI accounts (Antigravity chats are read directly from local transcripts, no browser required).
 
 1. **Install the skill** (Google Antigravity; other agents below):
    ```bash
    npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
    ```
 2. **Tell your agent:**
-   > *Sync my ChatGPT chats to NotebookLM* &nbsp;(or Claude, or Gemini)
+   > *Sync my ChatGPT chats to NotebookLM* &nbsp;(or Claude, Gemini, or Antigravity)
 
 On the first run, the agent checks your environment (`doctor`), asks before installing missing tools ([`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) and `openpyxl`), and agrees your notebook layout and category list (`policy.json`).
 
@@ -53,6 +53,23 @@ Manual tool setup (if you prefer installing yourself):
 
 </details>
 
+<details>
+<summary><b>Multi-PC Antigravity backup (Private Git Repo)</b></summary>
+
+Antigravity stores conversations locally on each computer (`~/.gemini/antigravity/brain/`). To merge chats from two or more machines without ledger conflicts, back up clean Markdown files to a **Private** Git repo (one file per conversation UUID = zero merge conflicts):
+
+```bash
+# On every PC (exports only changed top-level chats, skips subagents, strips system tags)
+python antigravity_sync.py export D:/Data/Antigravity-Backup --git-push
+
+# On your primary sync PC (pulls all PCs' chats into standard JSON for claude_sync.py)
+python antigravity_sync.py import D:/Data/Antigravity-Backup --git-pull
+```
+
+Then run the normal sync (`lint` → `plan` → `review.xlsx` → `assign` → `upload`). See [`sources.md`](skills/notebooklm-chat-sync/references/sources.md) for details.
+
+</details>
+
 ## Highlights
 
 | Feature | Why it matters |
@@ -67,11 +84,11 @@ Manual tool setup (if you prefer installing yourself):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
-  <img src="assets/architecture.svg" width="960" alt="Architecture diagram showing browser fetch under your own sign-in, local conversion/lint/ledger planning, review.xlsx confirmation, and verified upload to Google NotebookLM through nlm.">
+  <img src="assets/architecture.svg" width="960" alt="Architecture diagram showing browser fetch under your own sign-in (Claude, ChatGPT, Gemini) or local Antigravity transcripts via Private Git Repo, local conversion/lint/ledger planning, review.xlsx confirmation, and verified upload to Google NotebookLM through nlm.">
 </picture>
 
-1. **Fetch** — A self-testing browser script reads only new and changed chats under your own sign-in (or imports official Claude / ChatGPT export zips).
-2. **Clean, plan &amp; review** — `claude_sync.py` normalizes format, strips web markup, diffs against the ledger, and builds `review.xlsx` for your approval.
+1. **Fetch** — A self-testing browser script reads only new and changed web chats under your own sign-in (Claude / ChatGPT also support official export zips; Antigravity reads local transcripts directly and optionally merges multiple PCs via a Private Git Repo).
+2. **Clean, plan &amp; review** — `claude_sync.py` normalizes format, strips web/system markup, diffs against the ledger, and builds `review.xlsx` for your approval.
 3. **Upload &amp; replace** — Uploads 3 chats first as a canary, then the rest; verifies source counts and deletes old copies only after you confirm the exact list.
 
 Adapts automatically to **Claude Desktop** ([`platform-claude.md`](skills/notebooklm-chat-sync/references/platform-claude.md)) and **local agents** ([`platform-local.md`](skills/notebooklm-chat-sync/references/platform-local.md)).
@@ -82,11 +99,11 @@ Requires a **desktop agent that runs commands on your computer** (web chat and c
 
 ✅ **End-to-end verified** on a real account · 🟡 **Partially tested** · ⚪ **Compatible by design (untested)**
 
-| Agent | Claude | ChatGPT | Gemini | Notes |
-| :--- | :---: | :---: | :---: | :--- |
-| **Claude Desktop** (Windows) | ✅ | ✅ | ✅ | Install `nlm` from a normal PowerShell window (MSIX app) |
-| **Google Antigravity** (Windows) | ✅ | ✅ | ✅ | In regular use; manages a sync-only Chrome (`--hold`) and uploads in the foreground |
-| **Other local Agent Skills tools** | ⚪ | ⚪ | ⚪ | Claude Code · ChatGPT Work (local) · Codex CLI · Cursor · Gemini CLI |
+| Agent | Claude | ChatGPT | Gemini | Antigravity | Notes |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Claude Desktop** (Windows) | ✅ | ✅ | ✅ | ⚪ | Install `nlm` from a normal PowerShell window (MSIX app) |
+| **Google Antigravity** (Windows) | ✅ | ✅ | ✅ | ✅ | In regular use; manages sync-only Chrome (`--hold`), reads local Antigravity transcripts (+ Private Git Repo), uploads in foreground |
+| **Other local Agent Skills tools** | ⚪ | ⚪ | ⚪ | ⚪ | Claude Code · ChatGPT Work (local) · Codex CLI · Cursor · Gemini CLI |
 
 Real-account use so far is on **Windows**; automated tests run on **Windows, macOS and Linux** on every change. Full log: [`testing.md`](skills/notebooklm-chat-sync/references/testing.md).
 
@@ -96,7 +113,7 @@ Real-account use so far is on **Windows**; automated tests run on **Windows, mac
 
 | Step | What leaves your computer | Destination |
 | :--- | :--- | :--- |
-| Fetch | Requests for your own chats | The chat site itself |
+| Fetch | Requests for your own web chats (Antigravity: local disk or your Private Git Repo) | The chat site itself (or stays local / your private repo) |
 | Export → disk | **Claude Desktop:** whole export in chunks · **Local agents:** nothing | Claude's cloud workspace · stays local |
 | Classification | Chat title and your first message (first 2 turns if unclear) | Your agent's AI provider |
 | Canary check | Text of 3 uploaded chats; titles in review sheet / reports | Your agent's AI provider |
@@ -124,7 +141,7 @@ Mark sensitive chats `SKIP` in `review.xlsx` (or run fetching via a local agent 
 skills/notebooklm-chat-sync/
 ├── SKILL.md, INSTALL.md          agent workflow and install guide (+ -TW versions)
 ├── references/                   platform guides, source notes, checks, test status
-└── scripts/                      claude_sync.py, chatgpt/gemini converters, *_snippet.js, xlsx builder
+└── scripts/                      claude_sync.py, chatgpt/gemini/antigravity converters, *_snippet.js, xlsx builder
 assets/                           README demo.gif & architecture SVGs (generators in assets/src/)
 tests/                            cross-platform test suite with tests/fake_nlm
 ```
@@ -151,4 +168,4 @@ python assets/src/social_preview.py      # 1280x640 social-preview.png
 
 - Uploads to NotebookLM via [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli).
 - Created by Gregory under the [MIT License](LICENSE).
-- Not affiliated with or endorsed by Anthropic, OpenAI or Google. Claude, ChatGPT, Gemini and NotebookLM are trademarks of their respective owners.
+- Not affiliated with or endorsed by Anthropic, OpenAI or Google. Claude, ChatGPT, Gemini, Antigravity and NotebookLM are trademarks of their respective owners.

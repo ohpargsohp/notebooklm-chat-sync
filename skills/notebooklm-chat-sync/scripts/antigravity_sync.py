@@ -21,6 +21,18 @@ T, head = cs.T, cs.head
 PREFIX = "agy-"
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 META_RE = re.compile(r"\n<!-- agy-meta: (\{[^\n]+\}) -->\s*$")
+USER_REQ_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
+ADD_META_RE = re.compile(r"<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>", re.S)
+SETTINGS_CHG_RE = re.compile(r"<USER_SETTINGS_CHANGE>.*?</USER_SETTINGS_CHANGE>", re.S)
+
+
+def clean_user_content(text):
+    """Strip Antigravity's <USER_REQUEST> / <ADDITIONAL_METADATA> / <USER_SETTINGS_CHANGE> wrappers."""
+    if not text: return ""
+    t = SETTINGS_CHG_RE.sub("", ADD_META_RE.sub("", text))
+    m = USER_REQ_RE.search(t)
+    if m: t = USER_REQ_RE.sub(lambda mm: mm.group(1), t)
+    return t.strip()
 
 
 def default_ag_dir():
@@ -143,6 +155,7 @@ def read_transcript(ag_dir, cid):
             content = content.strip()
             atts = []
             if ty == "USER_INPUT":
+                content = clean_user_content(content)
                 for m in d.get("media") or []:
                     if isinstance(m, dict) and m.get("uri"):
                         atts.append(os.path.basename(str(m["uri"]).replace("\\", "/")))

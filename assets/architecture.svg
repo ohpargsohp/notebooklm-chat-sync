@@ -31,24 +31,30 @@
 <text x="54" y="458" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Backs off on rate limits</text>
 <circle cx="44" cy="484" r="2.5" fill="#0969da"/>
 <text x="54" y="488" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Stops if a site changes</text>
-<text x="320" y="128" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#59636e" text-anchor="middle" letter-spacing="1.1">TRANSFER</text>
-<rect x="250" y="144" width="140" height="112" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="262" y="168" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">Claude Desktop</text>
-<rect x="262.0" y="178" width="100" height="20" rx="10" fill="#fff8c5" stroke="#9a6700" stroke-width="1"/>
-<text x="312" y="192" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#9a6700" text-anchor="middle">leaves your PC</text>
-<text x="262" y="220" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">Chunked through</text>
-<text x="262" y="238" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">Claude's cloud</text>
-<rect x="250" y="274" width="140" height="112" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="262" y="298" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">Local agents</text>
-<rect x="262.0" y="308" width="108" height="20" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
-<text x="316" y="322" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1a7f37" text-anchor="middle">stays on your PC</text>
-<text x="262" y="350" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">DevTools MCP</text>
-<text x="262" y="368" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start">or console paste</text>
-<rect x="250" y="406" width="140" height="58" rx="8" fill="#eef1f4" stroke="#d0d7de" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="262" y="429" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#59636e" text-anchor="start">or official export</text>
-<text x="262" y="448" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#818b98" text-anchor="start">Claude · ChatGPT</text>
-<path d="M228,380 C242,380 236,200 248,200" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
-<path d="M228,400 C242,400 236,330 248,330" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="320" y="124" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#59636e" text-anchor="middle" letter-spacing="1.1">TRANSFER</text>
+<rect x="250" y="136" width="140" height="96" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="262" y="158" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328" text-anchor="start">Claude Desktop</text>
+<rect x="262.0" y="166" width="104" height="20" rx="10" fill="#fff8c5" stroke="#9a6700" stroke-width="1"/>
+<text x="314" y="180" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#9a6700" text-anchor="middle">leaves your PC</text>
+<text x="262" y="204" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">Chunked through</text>
+<text x="262" y="221" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">Claude's cloud</text>
+<rect x="250" y="244" width="140" height="96" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="262" y="266" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328" text-anchor="start">Local agents</text>
+<rect x="262.0" y="274" width="112" height="20" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+<text x="318" y="288" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1a7f37" text-anchor="middle">stays on your PC</text>
+<text x="262" y="312" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">DevTools MCP</text>
+<text x="262" y="329" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">or console paste</text>
+<rect x="250" y="352" width="140" height="56" rx="8" fill="#eef1f4" stroke="#d0d7de" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="262" y="374" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#59636e" text-anchor="start">Official export</text>
+<text x="262" y="394" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#818b98" text-anchor="start">Claude · ChatGPT</text>
+<rect x="250" y="420" width="140" height="102" rx="10" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
+<text x="262" y="442" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1f2328" text-anchor="start">Antigravity</text>
+<rect x="262.0" y="450" width="112" height="20" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+<text x="318" y="464" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1a7f37" text-anchor="middle">local / priv. Git</text>
+<text x="262" y="488" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">Local transcripts</text>
+<text x="262" y="505" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">+ multi-PC repo</text>
+<path d="M228,380 C242,380 236,184 248,184" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M228,400 C242,400 236,292 248,292" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
 <rect x="404" y="92" width="396" height="436" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
 <rect x="404" y="109" width="3" height="15" rx="1.5" fill="#1a7f37"/>
 <text x="418" y="121" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#59636e" text-anchor="start" letter-spacing="1.1">YOUR COMPUTER</text>
@@ -76,7 +82,7 @@
 <rect x="418" y="460" width="368" height="54" rx="8" fill="#eef1f4" stroke="#d0d7de" stroke-width="1"/>
 <text x="432" y="481" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#818b98" text-anchor="start" letter-spacing="1.1">LOCAL STATE</text>
 <text x="432" y="500" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#59636e" text-anchor="start">uploaded_ledger.json · policy.json · exports/</text>
-<path d="M390,200 L398,200 M390,330 L398,330 M390,435 L398,435 M398,183 L398,435" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<path d="M390,184 L398,184 M390,292 L398,292 M390,380 L398,380 M390,471 L398,471 M398,183 L398,471" fill="none" stroke="#8c959f" stroke-width="1.6"/>
 <path d="M398,183 L416,183" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#arr)"/>
 <path d="M786,291 L793,291 L793,80" fill="none" stroke="#8250df" stroke-width="1.6" stroke-dasharray="3 4" marker-end="url(#arrp)"/>
 <rect x="814" y="92" width="170" height="436" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>

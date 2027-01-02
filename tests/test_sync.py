@@ -519,7 +519,9 @@ class Antigravity(Case):
         u1, u2, sub = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
         ag_a = self.make_ag("ag_a", [
             (u1, "K8s GPU notes", "2027-01-01 10:00:00.1234567+00:00", '["file:///d%3A/myproj"]', "", 0,
-             [{"type": "USER_INPUT", "created_at": "2027-01-01T10:00:00Z", "content": "how to share GPU", "media": [{"uri": "C:/Users/secret/spec.pdf"}]},
+             [{"type": "USER_INPUT", "created_at": "2027-01-01T10:00:00Z",
+               "content": "<USER_REQUEST>\nhow to share GPU\n</USER_REQUEST>\n<ADDITIONAL_METADATA>ts</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>Model changed</USER_SETTINGS_CHANGE>",
+               "media": [{"uri": "C:/Users/secret/spec.pdf"}]},
               {"type": "PLANNER_RESPONSE", "created_at": "2027-01-01T10:00:05Z", "thinking": "internal", "tool_calls": [{"name": "ls"}]},
               {"type": "PLANNER_RESPONSE", "created_at": "2027-01-01T10:00:10Z", "content": "short...", "truncated_fields": ["content"]}],
              [{"type": "USER_INPUT", "content": "how to share GPU"}, {"type": "PLANNER_RESPONSE"}, {"type": "PLANNER_RESPONSE", "content": "Use time-slicing or MIG."}]),
@@ -548,6 +550,9 @@ class Antigravity(Case):
         data = {x["id"]: x for x in load(exp)}
         self.assertEqual(set(data), {f"agy-{u1}", f"agy-{u2}"})   # subagent excluded
         self.assertIn("Use time-slicing or MIG.", data[f"agy-{u1}"]["text"])   # recovered from transcript_full.jsonl
+        self.assertIn("how to share GPU", data[f"agy-{u1}"]["text"])
+        for tag in ("<USER_REQUEST>", "<ADDITIONAL_METADATA>", "<USER_SETTINGS_CHANGE>"):
+            self.assertNotIn(tag, data[f"agy-{u1}"]["text"])
         self.assertIn("[Attachment: spec.pdf]", data[f"agy-{u1}"]["text"])
         self.assertNotIn("C:/Users/secret", data[f"agy-{u1}"]["text"])
         self.assertEqual(data[f"agy-{u1}"]["project"], "myproj")
