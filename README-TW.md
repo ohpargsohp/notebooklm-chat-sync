@@ -12,7 +12,7 @@
 
 [English](README.md) · **繁體中文**
 
-<img src="assets/demo.gif" width="860" alt="四幕示範（範例資料）：1. 一句話跨 Claude、ChatGPT、Gemini 自我檢查並增量抓取（略過未變動對話）；2. 清除網頁排版雜訊、lint 檢查並抓出跨 AI 重複；3. 在 review.xlsx 調整分類、標記 SKIP 並核准；4. 驗證後上傳到 NotebookLM 主題筆記本，經明確同意才刪舊版">
+<img src="assets/demo.gif" width="860" alt="四幕示範（範例資料）：1. 一句話跨 Claude、ChatGPT、Gemini 與本機 Antigravity 自我檢查並增量抓取（略過未變動對話）；2. 清除網頁排版與系統標記雜訊、lint 檢查並抓出跨 AI 重複；3. 在 review.xlsx 調整分類、標記 SKIP 並核准；4. 驗證後上傳到 NotebookLM 主題筆記本，經明確同意才刪舊版">
 
 <sub>示範用的是範例資料 · [快速開始](#快速開始) · [運作方式](#運作方式) · [支援環境](#支援環境) · [隱私與安全](#隱私與安全) · [完整安裝指南](skills/notebooklm-chat-sync/INSTALL-TW.md)</sub>
 

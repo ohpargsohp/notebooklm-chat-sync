@@ -12,7 +12,7 @@
 
 **English** · [繁體中文](README-TW.md)
 
-<img src="assets/demo.gif" width="860" alt="Four-scene demo with sample data: 1. One prompt triggers a self-testing incremental fetch across Claude, ChatGPT and Gemini (skipping unchanged chats); 2. Web-UI markup is cleaned, linted and checked for cross-AI duplicates; 3. You review, edit topics or mark SKIP in review.xlsx; 4. Verified upload to NotebookLM topic notebooks, deleting old copies only after your explicit confirmation">
+<img src="assets/demo.gif" width="860" alt="Four-scene demo with sample data: 1. One prompt triggers a self-testing incremental fetch across Claude, ChatGPT, Gemini and local Antigravity (skipping unchanged chats); 2. Web-UI and system wrapper markup is cleaned, linted and checked for cross-AI duplicates; 3. You review, edit topics or mark SKIP in review.xlsx; 4. Verified upload to NotebookLM topic notebooks, deleting old copies only after your explicit confirmation">
 
 <sub>Demo with sample data · [Quick start](#quick-start) · [How it works](#how-it-works) · [Supported environments](#supported-environments) · [Privacy](#privacy-and-safety) · [Install guide](skills/notebooklm-chat-sync/INSTALL.md)</sub>
 

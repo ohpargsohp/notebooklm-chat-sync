@@ -56,22 +56,22 @@
   }
   .caret { display: inline-block; width: 2px; height: 18px; background: #93c5fd; margin-left: 3px; }
 
-  /* Scene 1: 3 source cards */
-  .src-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  /* Scene 1: 4 source cards */
+  .src-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
   .src-card {
     border-radius: 13px; background: #131c38; border: 1px solid #263566;
-    padding: 16px; height: 222px; display: flex; flex-direction: column; justify-content: space-between;
+    padding: 14px 13px; height: 222px; display: flex; flex-direction: column; justify-content: space-between;
   }
-  .src-top { display: flex; align-items: center; justify-content: space-between; }
-  .src-name { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
-  .chip { width: 11px; height: 11px; border-radius: 3px; }
+  .src-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .src-name { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .chip { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
   .badge-ok {
-    font-size: 11px; font-weight: 700; color: #86efac; background: #0f2d22;
-    border: 1px solid #1e6b4c; padding: 3px 8px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 700; color: #86efac; background: #0f2d22;
+    border: 1px solid #1e6b4c; padding: 2px 7px; border-radius: 999px; white-space: nowrap;
   }
-  .src-skip { font-size: 13px; color: #8da0c7; margin-top: 6px; }
-  .src-delta { font-size: 16px; font-weight: 700; color: #f8fafc; margin-top: 10px; }
-  .src-note { font-size: 12px; color: #93c5fd; margin-top: 4px; }
+  .src-skip { font-size: 12px; color: #8da0c7; margin-top: 8px; }
+  .src-delta { font-size: 14.5px; font-weight: 700; color: #f8fafc; margin-top: 10px; }
+  .src-note { font-size: 11.5px; color: #93c5fd; margin-top: 5px; }
   .track { height: 7px; border-radius: 4px; background: #1e294d; overflow: hidden; margin-top: 12px; }
   .fill { height: 100%; border-radius: 4px; width: 0%; }
 
@@ -182,8 +182,8 @@
     <!-- SCENE 1: Fetch -->
     <div class="scene" id="sc1">
       <div class="scene-head">
-        <div class="scene-title">One prompt, three AIs — incremental only</div>
-        <div class="scene-sub">Self-tests every site before reading a single chat</div>
+        <div class="scene-title">One prompt, four AIs — incremental only</div>
+        <div class="scene-sub">Self-tests web sites &amp; reads local Antigravity transcripts</div>
       </div>
       <div class="prompt">
         <span class="you">You</span>
@@ -210,7 +210,7 @@
             </div>
             <div class="src-skip">551 unchanged skipped</div>
             <div class="src-delta" id="d1">+6 new · 1 updated</div>
-            <div class="src-note">Auto back-off on rate limit</div>
+            <div class="src-note">Auto back-off on 429</div>
           </div>
           <div class="track"><div class="fill" id="f1" style="background:#6ee7b7"></div></div>
         </div>
@@ -225,6 +225,18 @@
             <div class="src-note">Includes Canvas drafts</div>
           </div>
           <div class="track"><div class="fill" id="f2" style="background:#93c5fd"></div></div>
+        </div>
+        <div class="src-card" id="c3">
+          <div>
+            <div class="src-top">
+              <div class="src-name"><span class="chip" style="background:#c084fc"></span>Antigravity</div>
+              <span class="badge-ok" id="b3">Local DB ✓</span>
+            </div>
+            <div class="src-skip">44 local · Private Git</div>
+            <div class="src-delta" id="d3">+3 new · 1 updated</div>
+            <div class="src-note">Multi-PC · no browser</div>
+          </div>
+          <div class="track"><div class="fill" id="f3" style="background:#c084fc"></div></div>
         </div>
       </div>
     </div>
@@ -257,8 +269,8 @@
           <div class="check-item" id="ck0">
             <div class="check-icon">✓</div>
             <div>
-              <div class="check-title">Markup linter passed (0 / 18 flagged)</div>
-              <div class="check-desc">Strips &lt;box&gt;, &lt;Cite/&gt; &amp; invisible citation marks</div>
+              <div class="check-title">Markup linter passed (0 / 22 flagged)</div>
+              <div class="check-desc">Strips &lt;box&gt;, &lt;Cite/&gt; &amp; agent system wrapper tags</div>
             </div>
           </div>
           <div class="check-item" id="ck1">
@@ -297,9 +309,9 @@
           <span style="color:#86efac;font-weight:600">Upload</span>
         </div>
         <div class="sheet-row" id="sr1">
-          <span><span class="src-pill" style="background:#123429;color:#6ee7b7">ChatGPT</span></span>
-          <span>Q3 product roadmap</span>
-          <span><span class="topic-tag" style="background:#5c2d0c;color:#fde68a">Work &amp; projects</span></span>
+          <span><span class="src-pill" style="background:#2e1a47;color:#d8b4fe">Antigravity</span></span>
+          <span>Multi-PC agent backup</span>
+          <span><span class="topic-tag" style="background:#5c2d0c;color:#fde68a">AI &amp; tools</span></span>
           <span><span class="edit-cell" style="color:#64748b">—</span></span>
           <span style="color:#86efac;font-weight:600">Upload</span>
         </div>
@@ -334,11 +346,11 @@
         <div class="nb-card" id="nb0">
           <div>
             <div class="nb-name">AI｜Programming &amp; tech</div>
-            <div class="nb-meta">Searchable &amp; cited across 3 AIs</div>
+            <div class="nb-meta">Searchable &amp; cited across 4 AIs</div>
           </div>
           <div class="nb-num-row">
             <span class="nb-cnt" id="nc0">212</span>
-            <span class="nb-delta" id="nd0">+8 added</span>
+            <span class="nb-delta" id="nd0">+9 added</span>
           </div>
         </div>
         <div class="nb-card" id="nb1">
@@ -348,7 +360,7 @@
           </div>
           <div class="nb-num-row">
             <span class="nb-cnt" id="nc1">97</span>
-            <span class="nb-delta" id="nd1">+5 added</span>
+            <span class="nb-delta" id="nd1">+6 added</span>
           </div>
         </div>
         <div class="nb-card" id="nb2">
@@ -358,13 +370,13 @@
           </div>
           <div class="nb-num-row">
             <span class="nb-cnt" id="nc2">41</span>
-            <span class="nb-delta" id="nd2">+2 added</span>
+            <span class="nb-delta" id="nd2">+3 added</span>
           </div>
         </div>
       </div>
       <div class="safe-box" id="safeBox">
         <div class="safe-left">
-          <h4 id="safeHead">3 continued chats uploaded &amp; verified ✓</h4>
+          <h4 id="safeHead">4 continued chats uploaded &amp; verified ✓</h4>
           <p id="safeDesc">NotebookLM has no trash — old versions stay untouched until you review the list and confirm <code style="color:#93c5fd">delete-pending --yes</code>.</p>
         </div>
         <div class="safe-status" id="safeBtn" style="background:#3b260b;color:#fde68a;border:1px solid #92400e">
@@ -382,7 +394,7 @@
 
 <script>
 const TOTAL = 11.2;
-const PROMPT = "Sync my Claude, ChatGPT & Gemini chats to NotebookLM";
+const PROMPT = "Sync my Claude, ChatGPT, Gemini & Antigravity chats to NotebookLM";
 const $ = id => document.getElementById(id);
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
 const ease = x => 1 - Math.pow(1 - clamp(x), 3);
@@ -415,15 +427,15 @@ window.render = function(t) {
     const n = Math.floor(PROMPT.length * lin(t, 0.0, 0.85));
     $('typed').textContent = PROMPT.slice(0, n);
     $('caret').style.opacity = (t < 0.9 || Math.floor(t * 4) % 2 === 0) ? 1 : 0;
-    [0, 1, 2].forEach(i => {
-      const s = 0.75 + i * 0.25, e = s + 0.95;
+    [0, 1, 2, 3].forEach(i => {
+      const s = 0.7 + i * 0.2, e = s + 0.85;
       const p = ease(lin(t, s, e));
       $('f' + i).style.width = (p * 100) + '%';
       $('b' + i).style.opacity = lin(t, s - 0.15, s + 0.1);
       $('d' + i).style.opacity = lin(t, s + 0.15, s + 0.4);
       $('c' + i).style.borderColor = (p > 0 && p < 1) ? '#60a5fa' : (p >= 1 ? '#22804a' : '#263566');
     });
-    $('footText').innerHTML = '<b>Incremental sync:</b> 1,581 unchanged chats skipped · only 18 changed chats fetched';
+    $('footText').innerHTML = '<b>Incremental sync:</b> 1,625 unchanged chats skipped · only 22 changed chats fetched';
   }
 
   // ---- Scene 2 ----
@@ -502,7 +514,7 @@ window.render = function(t) {
   // ---- Scene 4 ----
   if (active === 4) {
     const lt = t - 8.1;
-    const nbs = [{b:212, a:8}, {b:97, a:5}, {b:41, a:2}];
+    const nbs = [{b:212, a:9}, {b:97, a:6}, {b:41, a:3}];
     nbs.forEach((x, i) => {
       const p = ease(lin(lt, 0.1 + i * 0.12, 0.95 + i * 0.12));
       const add = Math.round(x.a * p);
@@ -513,7 +525,7 @@ window.render = function(t) {
     if (lt >= 1.45) {
       $('safeBox').style.background = '#0f2a22';
       $('safeBox').style.borderColor = '#22804a';
-      $('safeHead').textContent = '✓ 15 added · 3 replaced · 3 old copies removed · 0 failed';
+      $('safeHead').textContent = '✓ 18 added · 4 replaced · 4 old copies removed · 0 failed';
       $('safeDesc').innerHTML = 'Only the exact sources you reviewed were deleted. Next sync picks up right where this one stopped.';
       $('safeBtn').textContent = 'Confirmed --yes ✓';
       $('safeBtn').style.background = '#16a34a';
@@ -522,14 +534,14 @@ window.render = function(t) {
     } else {
       $('safeBox').style.background = '#131c38';
       $('safeBox').style.borderColor = '#2a3a6b';
-      $('safeHead').textContent = '3 continued chats uploaded & verified ✓';
+      $('safeHead').textContent = '4 continued chats uploaded & verified ✓';
       $('safeDesc').innerHTML = 'NotebookLM has no trash — old versions stay untouched until you review the list and confirm <code style="color:#93c5fd">delete-pending --yes</code>.';
       $('safeBtn').textContent = 'Awaiting your yes…';
       $('safeBtn').style.background = '#3b260b';
       $('safeBtn').style.borderColor = '#92400e';
       $('safeBtn').style.color = '#fde68a';
     }
-    $('footText').innerHTML = '<b>Done:</b> 3 AIs → 1 searchable NotebookLM knowledge base · No sync server · MIT License';
+    $('footText').innerHTML = '<b>Done:</b> 4 AIs → 1 searchable NotebookLM knowledge base · No sync server · MIT License';
   }
 };
 render(0);

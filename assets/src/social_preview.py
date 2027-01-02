@@ -66,23 +66,23 @@ HTML = """<!DOCTYPE html>
   .right {
     width: 478px; border-radius: 20px; background: rgba(15, 22, 43, .92);
     border: 1px solid #2c3e75; box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
-    padding: 24px;
+    padding: 20px 22px;
   }
   .flow-label {
     font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px;
-    color: #93c5fd; margin-bottom: 12px;
+    color: #93c5fd; margin-bottom: 10px;
   }
-  .sources { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .sources { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
   .src {
-    border-radius: 12px; background: #131d3d; border: 1px solid #2a3b70;
-    padding: 13px 12px; text-align: center;
+    border-radius: 11px; background: #131d3d; border: 1px solid #2a3b70;
+    padding: 10px 12px; display: flex; align-items: center; justify-content: space-between;
   }
-  .src .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 6px; vertical-align: 0; }
-  .src .nm { font-size: 16px; font-weight: 700; color: #f8fafc; }
-  .src .dt { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+  .src .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; margin-right: 6px; vertical-align: 0; }
+  .src .nm { font-size: 15px; font-weight: 700; color: #f8fafc; white-space: nowrap; }
+  .src .dt { font-size: 11px; color: #94a3b8; white-space: nowrap; }
   .arrow-row {
     display: flex; align-items: center; justify-content: center; gap: 10px;
-    margin: 12px 0; font-size: 13px; font-weight: 700; color: #60a5fa;
+    margin: 10px 0; font-size: 12.5px; font-weight: 700; color: #60a5fa;
   }
   .mid {
     border-radius: 13px; background: linear-gradient(135deg, #172554 0%, #162a48 100%);
@@ -129,7 +129,7 @@ HTML = """<!DOCTYPE html>
     <div class="left">
       <div class="eyebrow"><span class="eyebrow-dot"></span>OPEN-SOURCE AGENT SKILL · CROSS-PLATFORM</div>
       <h1>NotebookLM<br><span>Chat Sync</span></h1>
-      <p class="sub">Turn your Claude, ChatGPT &amp; Gemini history into one searchable NotebookLM knowledge base — sorted by topic, updated incrementally.</p>
+      <p class="sub">Turn your Claude, ChatGPT, Gemini &amp; Antigravity history into one searchable NotebookLM knowledge base — sorted by topic, updated incrementally.</p>
       <div class="pills">
         <div class="pill"><b>✓</b>Incremental Ledger</div>
         <div class="pill"><b>✓</b>AI Topics + Excel Review</div>
@@ -139,7 +139,7 @@ HTML = """<!DOCTYPE html>
       </div>
     </div>
     <div class="right">
-      <div class="flow-label">3 AI Sources · Self-testing fetch</div>
+      <div class="flow-label">4 AI Sources · Self-testing &amp; local sync</div>
       <div class="sources">
         <div class="src">
           <div class="nm"><span class="dot" style="background:#f4a37a"></span>Claude</div>
@@ -152,6 +152,10 @@ HTML = """<!DOCTYPE html>
         <div class="src">
           <div class="nm"><span class="dot" style="background:#93c5fd"></span>Gemini</div>
           <div class="dt">+ Canvas</div>
+        </div>
+        <div class="src">
+          <div class="nm"><span class="dot" style="background:#c084fc"></span>Antigravity</div>
+          <div class="dt">Local + Git</div>
         </div>
       </div>
       <div class="arrow-row">↓ &nbsp;Clean markup · Dedup · Approve in review.xlsx</div>
