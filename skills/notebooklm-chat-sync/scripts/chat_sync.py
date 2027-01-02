@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini / Antigravity -> NotebookLM incremental sync (ledger based).  VERSION 3.0.1
+"""Claude / ChatGPT / Gemini / Antigravity -> NotebookLM incremental sync (ledger based).  VERSION 3.1.0
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -52,16 +52,17 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
                                                    --yes deletes the ones the previous plain `leftovers` run listed
   remove-dupes <ids.txt> [--yes]                  delete the NotebookLM sources of these conversations one by one and mark
                                                    them removed_dupe (sync skips them until they change); no --yes = dry run
-Data root: --root > env CHAT_SYNC_ROOT (or legacy CLAUDE_SYNC_ROOT) > first <drive>:\\Data\\Claude (or ~/Data/Claude) that has a ledger.
+Data root: --root > env CHAT_SYNC_ROOT (or legacy CLAUDE_SYNC_ROOT) > saved ~/.notebooklm-chat-sync/config.json > NotebookLM-Chat-Sync (or legacy Data/Claude).
 Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or option stops before anything is done (2.11).
-Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
+Paths may be written with "/" on every OS (Python accepts D:/NotebookLM-Chat-Sync on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale, uuid
-VERSION = "3.0.1"
-SKILL_VERSION = "5.0.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "3.1.0"
+SKILL_VERSION = "5.1.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 MIN_NLM_VERSION = "0.21.5"
 CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
-LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
+LEDGER_REL = os.path.join("state", "uploaded_ledger.json")
+LEGACY_LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
 CHUNK = 400000
 env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
 # Print UTF-8 whatever the console is (Windows cp950 / PowerShell): no PYTHONIOENCODING tricks needed by the caller.
@@ -186,24 +187,58 @@ def msix_nlm_copies():
     return out
 
 def _env_root(): return os.environ.get("CHAT_SYNC_ROOT") or os.environ.get("CLAUDE_SYNC_ROOT")
-def root_candidates():
-    c = []
-    if _env_root(): c.append(_env_root())
+def global_config_path():
+    return os.path.expanduser(os.path.join("~", ".notebooklm-chat-sync", "config.json"))
+def load_global_root():
+    p = global_config_path()
+    try:
+        if not os.path.exists(p): return None
+        with open(p, encoding="utf-8-sig") as fh: r = json.load(fh).get("root")
+        return r if isinstance(r, str) and r.strip() else None
+    except Exception:
+        return None
+def save_global_root(root):
+    """Remember the user's chosen data folder outside AppData so every agent finds it without env vars."""
+    if _env_root() or not root:
+        return
+    p = global_config_path()
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        dj({"root": os.path.abspath(root)}, p, indent=1)
+    except OSError:
+        pass
+def has_ledger(root):
+    return bool(root) and (os.path.exists(os.path.join(root, LEDGER_REL)) or os.path.exists(os.path.join(root, LEGACY_LEDGER_REL)))
+def ledger_path(root):
+    leg = os.path.join(root, LEGACY_LEDGER_REL)
+    new = os.path.join(root, LEDGER_REL)
+    return leg if (os.path.exists(leg) and not os.path.exists(new)) else new
+def _drive_roots(folder_parts):
     if os.name == "nt":
         sysd = os.environ.get("SystemDrive", "C:").rstrip("\\").upper()
         drives = [f"{d}:" for d in string.ascii_uppercase[2:] if os.path.exists(f"{d}:\\")]
-        c += [os.path.join(d + "\\", "Data", "Claude") for d in drives if d != sysd]
-        c += [os.path.join(sysd + "\\", "Data", "Claude"), os.path.join(os.path.expanduser("~"), "Data", "Claude")]
-    else:
-        c.append(os.path.expanduser("~/Data/Claude"))
+        c = [os.path.join(d + "\\", *folder_parts) for d in drives if d != sysd]
+        c += [os.path.join(sysd + "\\", *folder_parts), os.path.join(os.path.expanduser("~"), *folder_parts)]
+        return c
+    return [os.path.expanduser(os.path.join("~", *folder_parts))]
+def root_candidates():
+    if _env_root(): return [_env_root()]
+    c = []
+    saved = load_global_root()
+    if saved: c.append(saved)
+    c += _drive_roots(("NotebookLM-Chat-Sync",))
+    c += _drive_roots(("Data", "Claude"))   # legacy v4 / v5.0 auto-discovery
     return c
 def find_root():
     er = _env_root()
     if er:   # 2.10: an explicit choice; never fall back to another drive's data
-        return er if os.path.exists(os.path.join(er, LEDGER_REL)) else None
-    return next((r for r in root_candidates() if os.path.exists(os.path.join(r, LEDGER_REL))), None)
+        return er if has_ledger(er) else None
+    return next((r for r in root_candidates() if has_ledger(r)), None)
 def default_new_root():
-    return root_candidates()[0]
+    if _env_root(): return _env_root()
+    saved = load_global_root()
+    if saved: return saved
+    return _drive_roots(("NotebookLM-Chat-Sync",))[0]
 def arg(name):
     for i, a in enumerate(sys.argv):
         if a == name: return sys.argv[i + 1] if i + 1 < len(sys.argv) else sys.exit(f"STOP: {name} needs a value. Nothing was done.")
@@ -271,7 +306,8 @@ def sources(nb):
 def notebooks():
     rc, out = run(["notebook", "list", "--json"]); return {n["id"]: n["title"] for n in arr(out)}
 def paths(root):
-    return {"ledger": os.path.join(root, LEDGER_REL), "md": os.path.join(root, "claude-chats-all", "_sync"),
+    led = ledger_path(root)
+    return {"ledger": led, "md": os.path.join(os.path.dirname(led), "_sync"),
             "exports": os.path.join(root, "exports"), "scratch": os.path.join(root, "scratch"), "sync": os.path.join(root, "sync")}
 
 def policy(root=None):
@@ -460,21 +496,24 @@ def doctor():
         elif st["state"] == "newer":
             r["warn_scripts"] = (f"the scripts in {sync} ({st['installed']}) are newer than this skill folder ({st['skill']}): update the "
                                  "skill in this agent; keep using the installed scripts and do not run init --force")
-    has_ledger = bool(ROOT and os.path.exists(paths(ROOT)["ledger"]))
+    has_ledger_now = bool(ROOT and os.path.exists(paths(ROOT)["ledger"]))
     if ROOT:
-        r["ledger_entries"] = len(lj(paths(ROOT)["ledger"])["conversations"]) if has_ledger else 0
+        r["ledger_entries"] = len(lj(paths(ROOT)["ledger"])["conversations"]) if has_ledger_now else 0
         r.update(_host().state_health(sys.modules[__name__], ROOT))
         perm_warn = root_permissions_warning(ROOT)
         if perm_warn: r["warn_root_permissions"] = perm_warn
     else:
         r["root_proposed"] = default_new_root()
-    if not has_ledger:
-        r["fix_root"] = ("no ledger found on this machine. Multi-PC options: "
+    if not has_ledger_now:
+        r["fix_root"] = ("no ledger found on this machine. First ask the user which data folder to use "
+                         "(default suggestion: `root_proposed`, or any folder they prefer — `init` / `state-pull` / `rebuild-ledger` "
+                         "remembers the chosen path in ~/.notebooklm-chat-sync/config.json automatically). "
+                         "Multi-PC options: "
                          "(Mode A, backup-only PC for Antigravity) no ledger needed — run `antigravity_sync.py export <git_repo> --git-push`; "
                          "(Mode B, direct NotebookLM sync on this PC too) pull shared ledger & policy from your Private Git Repo: "
-                         "`python chat_sync.py state-pull <git_repo> --root <root_proposed>`. "
-                         "Single-PC: if NotebookLM already has synced notebooks run `rebuild-ledger --root <root_proposed>`; "
-                         "otherwise run `init --root <root_proposed> --lang <en or zh-TW>`.")
+                         "`python chat_sync.py state-pull <git_repo> --root <chosen_root>`. "
+                         "Single-PC: if NotebookLM already has synced notebooks run `rebuild-ledger --root <chosen_root>`; "
+                         "otherwise run `init --root <chosen_root> --lang <en or zh-TW>`.")
     if os.path.isdir(os.path.join(ROOT or default_new_root(), "scratch", "bg")):
         r["bg_running"] = [j["name"] for j in jobs() if j["state"] in ("running", "starting")]
         week = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -501,6 +540,7 @@ def init(root):
     pol = os.path.join(P["sync"], "policy.json")
     global ROOT
     ROOT = root; lang()
+    save_global_root(root)
     if os.path.exists(pol) and arg("--lang"):
         d = lj(pol); d["language"] = lang()
         dj(d, pol, indent=1); print("LANGUAGE", d["language"])

@@ -7,7 +7,8 @@ Anything shared across desktop agents (MSIX and non-MSIX) or across computers mu
 - CLI launchers: `~/.local/bin/` (`nlm.exe`)
 - `uv` tool environments & managed Python (Windows): `~/.local/uv-tools/` (`UV_TOOL_DIR`) and `~/.local/uv-python/` (`UV_PYTHON_INSTALL_DIR`)
 - Google NotebookLM sign-in: `~/.notebooklm-mcp-cli/` (shared automatically; never lost when migrating `nlm`)
-- Sync data & ledger: `<root>` (e.g. `D:/Data/Claude`), with machine-only settings in `<root>/sync/local_config.json`
+- Data folder pointer: `~/.notebooklm-chat-sync/config.json` (remembers your chosen `<root>` across all agents without env vars)
+- Sync data & ledger: `<root>` (user-chosen; default suggestion `D:/NotebookLM-Chat-Sync` or `~/NotebookLM-Chat-Sync`; legacy `Data/Claude` auto-detected), with machine-only settings in `<root>/sync/local_config.json`
 - Multi-PC bridge (optional): your own **Private** Git repo (`chats/<uuid>.md` + optional `state/`)
 
 ## Windows: sharing `nlm` between Claude Desktop (MSIX) and local agents

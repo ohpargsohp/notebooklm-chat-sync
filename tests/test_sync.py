@@ -26,7 +26,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         if not FAKE: self.fail("fake-nlm is not installed: python -m pip install ./tests/fake_nlm")
         self.tmp = tempfile.mkdtemp(prefix="ncs 測試 ")          # a space and non-ASCII characters on purpose
-        self.root = os.path.join(self.tmp, "Data", "Claude")
+        self.root = os.path.join(self.tmp, "NotebookLM-Chat-Sync")
         self.db = os.path.join(self.tmp, "nlm.json")
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
@@ -42,7 +42,12 @@ class Case(unittest.TestCase):
 
     def init(self, *a, **k): return self.run_("chat_sync.py", "init", "--root", self.root, "--lang", self.LANG, *a, where=SCRIPTS, **k)
     def sync(self, *a, **k): return self.run_("chat_sync.py", *a, **k)
-    def ledger(self): return {e["id"]: e for e in load(os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json"))["conversations"]}
+    def ledger_file(self, root=None):
+        r = root or self.root
+        leg = os.path.join(r, "claude-chats-all", "uploaded_ledger.json")
+        new = os.path.join(r, "state", "uploaded_ledger.json")
+        return leg if (os.path.exists(leg) and not os.path.exists(new)) else new
+    def ledger(self): return {e["id"]: e for e in load(self.ledger_file())["conversations"]}
     def notebooks(self): return {v["title"]: v["sources"] for v in load(self.db).values()}
 
     # ---- sample exports, one per AI ----
@@ -172,7 +177,7 @@ class Failures(Case):
         self.assertEqual(sorted(len(x["sources"]) for x in self.ledger().values()), [1, 1, 3]); self.assertIn("'UNCHANGED': 3", self.sync("plan", e))
 
     def test_rebuild_remembers_removed_duplicates(self):
-        self.init(); e, _ = self.uploaded("gemini"); ids = os.path.join(self.tmp, "ids.txt"); led = os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json")
+        self.init(); e, _ = self.uploaded("gemini"); ids = os.path.join(self.tmp, "ids.txt"); led = self.ledger_file()
         with open(ids, "w", encoding="utf-8") as fh: fh.write(load(e)[0]["id"])
         self.sync("remove-dupes", ids, "--yes"); self.assertIn("'UNCHANGED': 4", self.sync("plan", e))
         self.assertIn("KEPT 1", self.sync("rebuild-ledger", "--force")); self.assertIn("'UNCHANGED': 4", self.sync("plan", e))
@@ -322,7 +327,7 @@ class Leftovers(Case):
         self.assertEqual({s["id"] for s in self.notebooks()[self.NB]} - used, {"mine", "mine2", "other"})
 
     def test_records_of_leftovers_that_are_gone_are_cleaned(self):
-        self.init(); e, _ = self.uploaded("gemini"); p = os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json")
+        self.init(); e, _ = self.uploaded("gemini"); p = self.ledger_file()
         L = load(p); L["conversations"][0]["orphan_sources"] = [{"id": "gone", "title": "x"}]; dump(L, p)
         out = self.sync("leftovers", fail="list:" + self.NB); self.assertIn("UNREADABLE", out); self.assertIn("orphan_sources", read(p))   # not checked: keep
         self.assertIn("CLEANED 1", self.sync("leftovers")); self.assertNotIn("orphan_sources", read(p)); self.assertEqual(self.count(), 4)
@@ -654,7 +659,7 @@ class Antigravity(Case):
         doc_b = json.loads(self.run_("chat_sync.py", "doctor", "--root", root_b))
         self.assertEqual(os.path.normcase(doc_b["shared_state_repo"]), os.path.normcase(os.path.abspath(repo_b)))
         # PC B modifies its ledger (adds a 5th entry) -> doctor warns warn_state_unpushed before push
-        led_b_p = os.path.join(root_b, "claude-chats-all", "uploaded_ledger.json")
+        led_b_p = self.ledger_file(root_b)
         led_b = load(led_b_p)
         led_b["conversations"].append({"id": "agy-new-from-b", "name": "From B", "status": "skipped_user", "snapshot_at": "2027-01-02T12:00:00Z"})
         dump(led_b, led_b_p)
@@ -672,7 +677,7 @@ class Antigravity(Case):
         self.assertIn("fix_state_pull", doc_a_behind)
         self.assertNotIn("warn_state_unpushed", doc_a_behind)
         # PC A makes an unpushed local change and tries to push WITHOUT pulling -> divergence guard MUST STOP
-        led_a_p = os.path.join(self.root, "claude-chats-all", "uploaded_ledger.json")
+        led_a_p = self.ledger_file()
         led_a = load(led_a_p)
         led_a["conversations"].append({"id": "agy-local-a", "name": "From A", "status": "skipped_user", "snapshot_at": "2027-01-02T12:05:00Z"})
         dump(led_a, led_a_p)
@@ -746,6 +751,44 @@ class DataFolder(Case):
         other = os.path.join(self.tmp, "home"); led = os.path.join(other, "Data", "Claude", "claude-chats-all"); os.makedirs(led)
         dump({"conversations": []}, os.path.join(led, "uploaded_ledger.json"))
         d = json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS, HOME=other, USERPROFILE=other)); self.assertIsNone(d["root"]); self.assertEqual(d["root_proposed"], self.root)
+
+    def test_custom_root_remembered_and_legacy_data_claude_compat(self):
+        fake_home = os.path.join(self.tmp, "home_user")
+        custom_root = os.path.join(self.tmp, "MyCustomSync")
+        os.makedirs(fake_home, exist_ok=True)
+        # 1. Neutral default suggestion has no 'Claude' in path
+        sys.path.insert(0, SCRIPTS); import chat_sync as cs; sys.path.pop(0)
+        old_env = {k: os.environ.pop(k, None) for k in ("CHAT_SYNC_ROOT", "CLAUDE_SYNC_ROOT")}
+        old_home = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}
+        try:
+            os.environ["HOME"] = fake_home; os.environ["USERPROFILE"] = fake_home
+            self.assertTrue(cs.default_new_root().endswith("NotebookLM-Chat-Sync"))
+        finally:
+            for k, v in old_env.items():
+                if v is not None: os.environ[k] = v
+            for k, v in old_home.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
+        # 2. init --root <custom_root> writes <custom_root>/state/uploaded_ledger.json and saves pointer in ~/.notebooklm-chat-sync/config.json
+        self.run_("chat_sync.py", "init", "--root", custom_root, "--lang", "en", where=SCRIPTS,
+                  CHAT_SYNC_ROOT="", CLAUDE_SYNC_ROOT="", HOME=fake_home, USERPROFILE=fake_home)
+        self.assertTrue(os.path.exists(os.path.join(custom_root, "state", "uploaded_ledger.json")))
+        cfg_p = os.path.join(fake_home, ".notebooklm-chat-sync", "config.json")
+        self.assertTrue(os.path.exists(cfg_p))
+        self.assertEqual(os.path.normcase(load(cfg_p)["root"]), os.path.normcase(os.path.abspath(custom_root)))
+        # 3. Subsequent doctor with NO --root and NO CHAT_SYNC_ROOT automatically finds custom_root
+        doc = json.loads(self.run_("chat_sync.py", "doctor", where=SCRIPTS,
+                                   CHAT_SYNC_ROOT="", CLAUDE_SYNC_ROOT="", HOME=fake_home, USERPROFILE=fake_home))
+        self.assertEqual(os.path.normcase(doc["root"]), os.path.normcase(os.path.abspath(custom_root)))
+        # 4. Legacy <root>/claude-chats-all/uploaded_ledger.json continues working in-place without moving files
+        legacy_root = os.path.join(self.tmp, "LegacyData", "Claude")
+        leg_dir = os.path.join(legacy_root, "claude-chats-all"); os.makedirs(leg_dir, exist_ok=True)
+        dump({"schema": 1, "conversations": [{"id": "leg-1", "name": "Old", "status": "skipped_user", "snapshot_at": "2026-12-01T00:00:00Z"}]},
+             os.path.join(leg_dir, "uploaded_ledger.json"))
+        self.run_("chat_sync.py", "init", "--root", legacy_root, where=SCRIPTS, CHAT_SYNC_ROOT=legacy_root)
+        doc_leg = json.loads(self.run_("chat_sync.py", "doctor", "--root", legacy_root, where=SCRIPTS, CHAT_SYNC_ROOT=legacy_root))
+        self.assertEqual(doc_leg["ledger_entries"], 1)
+        self.assertFalse(os.path.exists(os.path.join(legacy_root, "state", "uploaded_ledger.json")))
 
 
 class Languages(Case):

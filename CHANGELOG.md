@@ -2,6 +2,25 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v5.1.0 — User-Chosen Neutral Data Folder (`NotebookLM-Chat-Sync`) & Cross-Agent Config Pointer
+
+Removes the last historical `Data/Claude` default path assumption so every user can store sync data in any folder they choose, remembered automatically across all desktop agents — with zero migration required for existing users.
+
+### New & Improved
+- **Cross-agent root pointer (`~/.notebooklm-chat-sync/config.json`):**
+  - Stored outside Windows `%APPDATA%` (next to `~/.notebooklm-mcp-cli/`), so Claude Desktop (MSIX), Antigravity, Claude Code, and PowerShell all share the exact same chosen folder without setting environment variables.
+  - Written automatically on `init --root <dir>`, `state-pull --root <dir>`, and `rebuild-ledger --root <dir>` (skipped when overridden by `CHAT_SYNC_ROOT` / `CLAUDE_SYNC_ROOT`).
+- **Neutral defaults & clean layout (`chat_sync.py` `3.1.0`, `host_env.py` `1.2`):**
+  - Default suggestion (`root_proposed`) is now `X:/NotebookLM-Chat-Sync` (first non-system drive on Windows) or `~/NotebookLM-Chat-Sync` (single-drive Windows / macOS / Linux), and `doctor` prompts your agent to ask you where to store data on first setup.
+  - New roots store their ledger cleanly at `<root>/state/uploaded_ledger.json` (matching the Private Git Repo `state/` structure).
+- **100% automatic legacy compatibility:** existing `Data/Claude` roots and `<root>/claude-chats-all/uploaded_ledger.json` ledgers continue to be auto-detected and used in-place without moving or renaming any files.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your existing data folder, ledger, and settings stay untouched. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v5.0.1 — Deep Transitive/Bundled SBOM & OSV.dev CVE Scanning
 
 Upgrades both the **GitHub Release SBOM** (`sbom.cdx.json` + `sbom.xlsx`) and the **local SBOM** (`chat_sync.py sbom`) from shallow top-level listings to full transitive & bundled dependency drill-down with live OSV.dev vulnerability scanning.

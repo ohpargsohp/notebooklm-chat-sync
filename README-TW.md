@@ -4,7 +4,7 @@
 
 **把你在 Claude、ChatGPT、Gemini 與 Antigravity 的對話，變成同一個可搜尋的 NotebookLM 知識庫——按主題分類、只同步變動、絕不重複。**
 
-[![Release](https://img.shields.io/badge/release-v5.0.1-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
+[![Release](https://img.shields.io/badge/release-v5.1.0-2ea44f)](https://github.com/ohpargsohp/notebooklm-chat-sync/releases)
 [![Tests](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/ohpargsohp/notebooklm-chat-sync/actions/workflows/tests.yml)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-cross--platform-6366f1)](skills/notebooklm-chat-sync/SKILL-TW.md)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)

@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT, Gemini and Antigravity chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, supports multi-PC Private Git Repo backup & shared ledger, and asks the user to confirm categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini / Antigravity chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini／Antigravity 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "5.0.1"
+  version: "5.1.0"
 ---
 
-# AI chats → NotebookLM incremental sync (v5.0.1, works across AI agents)
+# AI chats → NotebookLM incremental sync (v5.1.0, works across AI agents)
 
 Supports Claude, ChatGPT, Gemini and local Antigravity chats; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
@@ -35,7 +35,7 @@ For a routine incremental sync on a machine that already has a ledger and `polic
 6. **Clean up & verify**: `pending` → ask the user → `delete-pending --yes` (if anything failed earlier, also run `leftovers` → ask → `leftovers --yes`) → verify counts and report. If `shared_state_repo` is configured (Mode B), run `python chat_sync.py state-push` at the end so other PCs get the updated ledger.
 
 ## Ground rules
-1. **Keep data off the system drive.** On Windows the default is `X:/Data/Claude` on the first non-system drive; with only one drive, or on macOS / Linux, it is `~/Data/Claude`. Override with the environment variable `CHAT_SYNC_ROOT` (or legacy `CLAUDE_SYNC_ROOT`) or `--root`. Scratch files always go in `<root>/scratch`.
+1. **Let the user choose where data lives (keep off the system drive by default).** On first setup, ask the user before initializing — the default suggestion (`root_proposed`) is `X:/NotebookLM-Chat-Sync` on Windows' first non-system drive, or `~/NotebookLM-Chat-Sync` on single-drive Windows / macOS / Linux. Once chosen, `init --root <dir>` (or `state-pull` / `rebuild-ledger`) remembers the folder automatically in `~/.notebooklm-chat-sync/config.json` (shared across agents, outside Windows `AppData`). Override anytime with `--root` or `CHAT_SYNC_ROOT` (legacy `CLAUDE_SYNC_ROOT` and `Data/Claude` folders continue to be auto-detected). Scratch files always go in `<root>/scratch`.
 2. **Upload only what has not been uploaded**, matched by conversation ID, never by title (tested: matching two same-titled chats by title paired them the wrong way round).
 3. **Replace updated chats with the new version**: upload the new version → verify the source count → only then mark the old version for deletion. If the new upload fails, the old version is left untouched.
 4. **Deletion is permanent** (NotebookLM has no trash). Before deleting any source or notebook, ask, and wait for a clear "yes" from the user in the conversation. The code enforces this too: `delete-pending`, `upload --delete-old`, `leftovers` and `remove-dupes` only delete when given `--yes`.
@@ -129,10 +129,10 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `chat_sync.py` | 3.0.1 | Core CLI entrypoint shared by all sources: doctor (including `warn_nlm_outdated`, `warn_nlm_duplicate_msix`, `warn_root_permissions`, `shared_state_repo`, `warn_state_unpushed` and `fix_state_pull`), init, rebuild-ledger, **snippet**, **find-download**, lint, dupes, remove-dupes, plan, assign, **skips / unskip**, upload, pending, delete-pending, **leftovers**, bg / bg-status / bg-stop, nlm (`--out` writes UTF-8 directly), sha256, import-official, plus delegates host/SBOM commands below |
-| `host_env.py` | 1.1 | Shared host environment module (used by `chat_sync.py`): **setup-nlm** (cross-agent `nlm` setup outside Windows `AppData` via `UV_TOOL_DIR` + `UV_PYTHON_INSTALL_DIR`, lock detection, `--clean-old` MSIX shadow cleanup), **sync-chrome** (`--hold`, `--mcp-config` pinned to `chrome-devtools-mcp@1.17.0`, `--launcher-only`, `--status`), **state-pull / state-push** (Mode B multi-PC shared ledger & sanitized policy with divergence/clobber guards), and offline Mode B drift detection (`warn_state_unpushed` / `fix_state_pull`) |
+| `chat_sync.py` | 3.1.0 | Core CLI entrypoint shared by all sources: doctor (including `warn_nlm_outdated`, `warn_nlm_duplicate_msix`, `warn_root_permissions`, `shared_state_repo`, `warn_state_unpushed` and `fix_state_pull`), init (remembers chosen data folder in `~/.notebooklm-chat-sync/config.json`; stores new ledgers in `<root>/state/uploaded_ledger.json` while auto-detecting legacy `Data/Claude`), rebuild-ledger, **snippet**, **find-download**, lint, dupes, remove-dupes, plan, assign, **skips / unskip**, upload, pending, delete-pending, **leftovers**, bg / bg-status / bg-stop, nlm (`--out` writes UTF-8 directly), sha256, import-official, plus delegates host/SBOM commands below |
+| `host_env.py` | 1.2 | Shared host environment module (used by `chat_sync.py`): **setup-nlm** (cross-agent `nlm` setup outside Windows `AppData` via `UV_TOOL_DIR` + `UV_PYTHON_INSTALL_DIR`, lock detection, `--clean-old` MSIX shadow cleanup), **sync-chrome** (`--hold`, `--mcp-config` pinned to `chrome-devtools-mcp@1.17.0`, `--launcher-only`, `--status`), **state-pull / state-push** (Mode B multi-PC shared ledger & sanitized policy with divergence/clobber guards), and offline Mode B drift detection (`warn_state_unpushed` / `fix_state_pull`) |
 | `sbom_local.py` | 2.0 | Deep SBOM & OSV.dev CVE scanner (used by `chat_sync.py sbom` and `.github/release.py`): drills down into transitive `nlm` & `openpyxl` PyPI trees and bundled third-party packages inside `chrome-devtools-mcp`, scans OSV.dev for CVEs, and writes CycloneDX 1.5 JSON (`dependencies` + `vulnerabilities`) and a 4-sheet Excel workbook (`Overview`, `Vulnerabilities (CVE)`, `Components (All)`, `Local Scripts`) |
-| `claude_sync.py` | 3.0.1 | Deprecated compatibility alias for `chat_sync.py` (keeps v4 scripts and commands working) |
+| `claude_sync.py` | 3.1.0 | Deprecated compatibility alias for `chat_sync.py` (keeps v4 scripts and commands working) |
 | `chatgpt_sync.py` | 1.7 | ChatGPT official export or browser data → standard format |
 | `gemini_sync.py` | 1.6 | Gemini browser data → standard format |
 | `antigravity_sync.py` | 1.1 | Antigravity local transcripts → clean Markdown (`export --git-push` for multi-PC Private Git Repo) → standard format (`import --git-pull`) |

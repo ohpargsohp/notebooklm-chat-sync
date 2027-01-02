@@ -54,5 +54,5 @@ Syncs your Claude / ChatGPT / Gemini / Antigravity chat history into NotebookLM 
 - 網站改版時腳本可能失效，它會先自我檢查，沒過就停下來，不會上傳錯誤的資料。
 
 ## 檔案在哪
-- 資料預設放在 `D:/Data/Claude`（Windows，第一個非系統碟）或 `~/Data/Claude`（macOS／Linux），可以用環境變數 `CHAT_SYNC_ROOT`（向下相容 `CLAUDE_SYNC_ROOT`） 改。
-- 你的設定（混放或分開、分類、筆記本開頭）在 `<資料夾>/sync/policy.json`。
+- 第一次設定時 agent 會先問你要把資料放哪裡，預設建議為 `D:/NotebookLM-Chat-Sync`（Windows 第一個非系統碟）或 `~/NotebookLM-Chat-Sync`（單碟 Windows／macOS／Linux）。選好後會自動記在 `~/.notebooklm-chat-sync/config.json`，各個 agent 免設環境變數就能自動找到（也隨時可用 `--root` 或 `CHAT_SYNC_ROOT` 覆寫；既有的 `Data/Claude` 舊資料夾會自動相容免搬檔）。
+- 帳本放在 `<資料夾>/state/uploaded_ledger.json`（舊版 `<資料夾>/claude-chats-all/uploaded_ledger.json` 自動相容），設定（混放或分開、分類、筆記本開頭）在 `<資料夾>/sync/policy.json`。

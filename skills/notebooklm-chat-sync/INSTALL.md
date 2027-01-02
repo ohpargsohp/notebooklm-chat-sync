@@ -54,5 +54,5 @@ Tell the agent: "sync my ChatGPT chats to NotebookLM" (or Claude, or Gemini). It
 - When a site changes, the script may stop working. It runs a self-test first and stops if anything fails, so it never uploads broken data.
 
 ## Where things are stored
-- Data goes to `D:/Data/Claude` by default (Windows, on the first non-system drive) or `~/Data/Claude` (macOS / Linux). Change it with the environment variable `CHAT_SYNC_ROOT` (or legacy `CLAUDE_SYNC_ROOT`).
-- Your settings (shared or separate notebooks, categories, notebook-name prefixes) are in `<data folder>/sync/policy.json`.
+- On first setup, the agent asks where you want to store your data folder — the default suggestion is `D:/NotebookLM-Chat-Sync` (Windows, on the first non-system drive) or `~/NotebookLM-Chat-Sync` (single-drive Windows / macOS / Linux). Your chosen path is saved automatically in `~/.notebooklm-chat-sync/config.json` so every agent finds it without environment variables (override anytime with `--root` or `CHAT_SYNC_ROOT`; existing `Data/Claude` folders continue to work automatically).
+- Your ledger lives in `<data folder>/state/uploaded_ledger.json` (legacy `<data folder>/claude-chats-all/uploaded_ledger.json` is auto-detected), and your settings live in `<data folder>/sync/policy.json`.

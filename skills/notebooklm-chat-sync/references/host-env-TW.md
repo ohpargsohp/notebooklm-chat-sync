@@ -7,7 +7,8 @@
 - CLI 入口：`~/.local/bin/`（`nlm.exe`）
 - `uv` 工具環境與託管 Python（Windows）：`~/.local/uv-tools/`（`UV_TOOL_DIR`）與 `~/.local/uv-python/`（`UV_PYTHON_INSTALL_DIR`）
 - Google NotebookLM 登入憑證：`~/.notebooklm-mcp-cli/`（本來就在 `AppData` 外，遷移 `nlm` 不必重新登入）
-- 同步資料與帳本：`<root>`（如 `D:/Data/Claude`），各機專屬設定放在不共用出去的 `<root>/sync/local_config.json`
+- 資料夾路徑指標：`~/.notebooklm-chat-sync/config.json`（記住你選的 `<root>`，所有 Agent 免設環境變數即可共用）
+- 同步資料與帳本：`<root>`（由使用者自選，預設建議 `D:/NotebookLM-Chat-Sync` 或 `~/NotebookLM-Chat-Sync`，自動相容舊版 `Data/Claude`），各機專屬設定放在不共用出去的 `<root>/sync/local_config.json`
 - 多機同步中繼（選用）：你自己的**私有（Private）** Git Repo（`chats/<uuid>.md` ＋ 選配 `state/`）
 
 ## Windows：讓 Claude 桌面版（MSIX）與本機 Agent 共用同一份 `nlm`

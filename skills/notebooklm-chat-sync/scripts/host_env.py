@@ -1,11 +1,11 @@
-"""Shared cross-agent & multi-PC host environment layer (mirrors references/host-env.md).  VERSION 1.1
+"""Shared cross-agent & multi-PC host environment layer (mirrors references/host-env.md).  VERSION 1.2
 Owns: setup-nlm (Windows AppData-free UV install + MSIX shadow cleanup), sync-chrome (--hold / --mcp-config),
 and Mode B multi-PC shared state (state-pull / state-push / drift detection for doctor).
 Invoked through chat_sync.py so every CLI command stays unified.
 """
 import csv, datetime, json, os, platform, re, shutil, subprocess, sys, time
 
-VERSION = "1.1"
+VERSION = "1.2"
 ENDED = []
 
 
@@ -429,6 +429,7 @@ def state_pull(cs, files, root):
     cfg.update({"shared_state_repo": repo, "last_synced_state_at": meta.get("updated_at") or cs.now(),
                 "last_synced_host": meta.get("host") or "", "last_synced_ledger_sha256": rem_sha})
     write_local_cfg(cs, root, cfg)
+    cs.save_global_root(root)
     n = len(rem_L.get("conversations", []))
     print(f"STATE-PULL OK {n} entries (from {meta.get('host') or 'unknown'} @ {meta.get('updated_at') or rem_L.get('updated_at', '')}) -> {root}")
 

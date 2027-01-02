@@ -21,7 +21,7 @@ Use GitHub's **Private vulnerability reporting** instead:
 ## Security Model and Operational Notes
 
 - **No sync server:** All scripts are plain text and run locally under your OS account. See the "Privacy and safety" table in [README.md](README.md) for what leaves your computer at each step.
-- **Local data folder permissions:** Your data root (`<root>`, e.g. `D:\Data\Claude` or `~/Data/Claude`) stores chat exports, the upload ledger, and the sync-only Chrome profile. On a shared computer, restrict folder permissions to your own user account (`chat_sync.py doctor` warns when other local accounts have access).
+- **Local data folder permissions:** Your data root (`<root>`, chosen on first setup — e.g. `D:\NotebookLM-Chat-Sync` or `~/NotebookLM-Chat-Sync`, remembered in `~/.notebooklm-chat-sync/config.json`) stores chat exports, the upload ledger, and the sync-only Chrome profile. On a shared computer, restrict folder permissions to your own user account (`chat_sync.py doctor` warns when other local accounts have access).
 - **Sync-only Chrome debugging port:** `sync-chrome` binds remote debugging to `127.0.0.1` only. While it runs, local processes under your user can control that browser profile — use that profile only for syncing and stop it afterwards (`sync-chrome --stop`).
 - **External tools:**
   - Keep [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) (`nlm`) at **0.21.5 or newer** (`doctor` warns if it is older).
