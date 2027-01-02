@@ -6,7 +6,7 @@
 // 用的是 claude.ai 網頁自己的 API（不是公開 API），改版可能失效。欄位有名字，比 Gemini 的位置陣列穩（推論），但一樣要自我檢查。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.5'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.6'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const LANG = 'zh-TW'; // v2.3：寫進來源的標籤用哪種語言（zh-TW / en），claude_sync.py snippet 會照 policy.json 填
 const SELFTEST_ONLY = false;
 // v2.2：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
@@ -295,7 +295,7 @@ window.__cl = { status: 'running', log: [], done: 0, failed: [], todo: [] };
     S.status = 'selftest';
     S.selftest = await window.__clSelfTest();
     if (!S.selftest.ok) {
-      S.status = 'error: self-test failed, stopped (see window.__cl.selftest and "When the site changes" in references/sources.md)';
+      S.status = 'error: self-test failed, stopped (see window.__cl.selftest and references/site-changed.md)';
       return;
     }
     if (SELFTEST_ONLY) {

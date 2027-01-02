@@ -11,7 +11,7 @@
 // 用的是 chatgpt.com 網頁自己的 API（不是公開 API），改版可能失效。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '1.6'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '1.7'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v1.3：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -324,7 +324,7 @@ window.__gpt = { status: 'running', log: [], done: 0, failed: [], todo: [], stop
     S.status = 'selftest';
     S.selftest = await window.__gptSelfTest();
     if (!S.selftest.ok) {
-      S.status = 'error: self-test failed, stopped (see window.__gpt.selftest and "When the site changes" in references/sources.md)';
+      S.status = 'error: self-test failed, stopped (see window.__gpt.selftest and references/site-changed.md)';
       return;
     }
     if (SELFTEST_ONLY) {

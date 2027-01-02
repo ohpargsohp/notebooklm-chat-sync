@@ -1,4 +1,4 @@
-"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.4
+"""Build the classification review workbook (any source), and read the user's changes back. Needs openpyxl.  VERSION 1.5
 Runs wherever Python runs: the agent's workspace or the user's computer (any agent platform).
 usage: python3 build_review_xlsx.py <export.json> <classification.json> <out.xlsx> [--existing nb_list.json] [--hide id1,id2] [--lang en|zh-TW]
        python3 build_review_xlsx.py --read <review.xlsx> <classification.json>      (1.4: --read may stand anywhere)
@@ -71,7 +71,7 @@ def first_user_line(text):
 
 def rt(p):
     """UTF-8, UTF-8 BOM or UTF-16 (a PowerShell `>` redirect) all read the same (1.1)."""
-    b = open(p, "rb").read()
+    with open(p, "rb") as fh: b = fh.read()
     if b[:2] in (b"\xff\xfe", b"\xfe\xff"): return b.decode("utf-16")
     if len(b) >= 4 and b[1:4:2] == b"\x00\x00" and b[0] and b[2]: return b.decode("utf-16-le")
     return b.decode("utf-8-sig", errors="replace")
@@ -108,11 +108,15 @@ def main():
         if n == SKIP: continue
         add_rows(ws, [[n, cnt[n], existing.get(n, 0), w_["has"] if n in existing else w_["new"]]])
     last = ws.max_row
-    ws.append([w_["total"], f"=SUM(B2:B{last})", None, f'=COUNTIF(D2:D{last},"{w_["new"]}")&"{w_["nnew"]}"'])
+    if last >= 2:
+        ws.append([w_["total"], f"=SUM(B2:B{last})", None, f'=COUNTIF(D2:D{last},"{w_["new"]}")&"{w_["nnew"]}"'])
+    else:
+        ws.append([w_["total"], 0, None, f'0{w_["nnew"]}'])
     if SKIP in cnt: ws.append([SKIP, cnt[SKIP], None, None])
     for c, w in zip("ABCD", (36, 12, 15, 14)): ws.column_dimensions[c].width = w
     ws.freeze_panes = "A2"
-    t = Table(displayName="Summary", ref=f"A1:D{last}"); t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1"); ws.add_table(t)
+    if last >= 2:   # 1.5: Excel flags a Table with 0 data rows (A1:D1) as corrupt when every chat is SKIP
+        t = Table(displayName="Summary", ref=f"A1:D{last}"); t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1"); ws.add_table(t)
 
     d = wb.create_sheet(w_["details"])
     d.append(w_["h2"])
@@ -149,22 +153,29 @@ def keep_old(out):
 def read_back(xlsx, cls_path):
     from openpyxl import load_workbook
     wb = load_workbook(xlsx, data_only=True)
-    w_ = next((w for w in WORDS.values() if w["details"] in wb.sheetnames), None)   # whichever language it was built in
-    if not w_: sys.exit(f"STOP: no sheet named {[w['details'] for w in WORDS.values()]} in {xlsx}: {wb.sheetnames}")
-    ws = wb[w_["details"]]
-    head = [str(c.value or "").strip() for c in ws[1]]
-    try: i_new, i_id, i_title = head.index(w_["h2"][3]), head.index(w_["h2"][4]), head.index(w_["h2"][1])
-    except ValueError: sys.exit(f"STOP: sheet {w_['details']} does not have the expected columns: {head}")
-    C = json.loads(rt(cls_path)); changes = []
-    for row in ws.iter_rows(min_row=2, values_only=True):
-        new, cid = (row[i_new] or ""), (row[i_id] or "")
-        new, cid = str(new).strip(), str(cid).strip()
-        if not new or not cid: continue
-        key = cid if cid in C else (cid[4:] if cid[:4] in ("gem-", "gpt-") and cid[4:] in C else cid)
-        if C.get(key) != new: changes.append((key, C.get(key), new, row[i_title])); C[key] = new
+    try:
+        w_ = next((w for w in WORDS.values() if w["details"] in wb.sheetnames), None)   # whichever language it was built in
+        if not w_: sys.exit(f"STOP: no sheet named {[w['details'] for w in WORDS.values()]} in {xlsx}: {wb.sheetnames}")
+        ws = wb[w_["details"]]
+        head = [str(c.value or "").strip() for c in ws[1]]
+        try: i_new, i_id, i_title = head.index(w_["h2"][3]), head.index(w_["h2"][4]), head.index(w_["h2"][1])
+        except ValueError: sys.exit(f"STOP: sheet {w_['details']} does not have the expected columns: {head}")
+        C = json.loads(rt(cls_path)); changes = []
+        for row in ws.iter_rows(min_row=2, values_only=True):
+            new, cid = (row[i_new] or ""), (row[i_id] or "")
+            new, cid = str(new).strip(), str(cid).strip()
+            if not new or not cid: continue
+            key = cid if cid in C else (cid[4:] if cid[:4] in ("gem-", "gpt-") and cid[4:] in C else cid)
+            if C.get(key) != new: changes.append((key, C.get(key), new, row[i_title])); C[key] = new
+    finally:
+        wb.close()
     if changes:
-        with open(cls_path + ".bak", "w", encoding="utf-8") as fh: fh.write(rt(cls_path))
-        with open(cls_path, "w", encoding="utf-8") as fh: json.dump(C, fh, ensure_ascii=False, indent=1)
+        stem = f"{cls_path}.bak_{datetime.datetime.now():%Y%m%d_%H%M%S}"; n = 1; bak = stem + ".json"
+        while os.path.exists(bak): n += 1; bak = f"{stem}_{n}.json"
+        with open(bak, "w", encoding="utf-8") as fh: fh.write(rt(cls_path))
+        tmp = cls_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh: json.dump(C, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, cls_path)
     for k, old, new, t in changes: print(f"CHANGED {k[:12]} {t} : {old} -> {new}")
     print("READ-BACK", len(changes), "changes ->", cls_path if changes else "(nothing to save)")
 

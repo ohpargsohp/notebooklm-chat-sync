@@ -1,4 +1,4 @@
-"""Reassemble chunks returned by window.__gemChunk(i) / __clChunk(i) / __gptChunk(i).  VERSION 1.4
+"""Reassemble chunks returned by window.__gemChunk(i) / __clChunk(i) / __gptChunk(i).  VERSION 1.5
 
 usage: python3 collect_chunks.py <expected_b64_len> <chunks> <out.json> [tag] [--dir DIR]…
 
@@ -21,9 +21,15 @@ for _s in (sys.stdout, sys.stderr):   # print UTF-8 whatever the console is: a c
     try: _s.reconfigure(encoding="utf-8", errors="replace")
     except Exception: pass
 
+if not sys.argv[1:] or any(a in ("-h", "--help") for a in sys.argv[1:]):
+    print(__doc__); sys.exit(0)
 args = [a for i, a in enumerate(sys.argv[1:], 1) if a != "--dir" and sys.argv[i - 1] != "--dir"]
 extra = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--dir" and i + 1 < len(sys.argv)]
-want_len, n, out = int(args[0]), int(args[1]), args[2]
+if len(args) < 3:
+    sys.exit("STOP: usage: collect_chunks.py <expected_b64_len> <chunks> <out.json> [tag] [--dir DIR]...")
+try: want_len, n = int(args[0]), int(args[1])
+except ValueError: sys.exit("STOP: expected_b64_len and chunks must be integers. Nothing was written.")
+out = args[2]
 tag = args[3] if len(args) > 3 else None
 pat = re.compile(r"CHUNK:([A-Za-z0-9_.-]+):(\d+)\|") if tag else re.compile(r"CHUNK(\d+)\|")
 

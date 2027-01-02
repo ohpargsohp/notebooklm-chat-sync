@@ -2,6 +2,27 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v4.3.5 — Review Sheet Fix, Cleaner Skill Docs & Dependabot
+
+Fixes an Excel corruption edge case on all-`SKIP` batches, tightens script safety and agent readability, and brings the release zip in sync with the streamlined docs.
+
+### Fixed
+- **All-`SKIP` review sheet (`build_review_xlsx.py` 1.5):** when every chat in a batch is marked `SKIP`, `Overview` no longer writes a reversed `=SUM(B2:B1)` formula or an empty `Table(A1:D1)` that triggered Excel's file-repair prompt.
+- **Atomic `--read` and timestamped backups (`build_review_xlsx.py` 1.5):** writes via `.tmp` + `os.replace`, closes the workbook cleanly, and keeps timestamped `.bak_*.json` backups instead of overwriting `.bak` on repeat reads.
+- **Clean argument checks in `collect_chunks.py` (1.5):** prints usage on `--help` / missing arguments instead of raising an `IndexError`, with new unit tests covering `#PAD` trimming and multi-batch `tag` isolation.
+- **Resource and memory hygiene (`claude_sync.py` 2.14.1, `chatgpt_sync.py` 1.6):** `find-download` now hashes downloads via 1 MB streaming instead of loading both files fully into RAM; official export zip readers now close zip handles with `with`.
+
+### Changed
+- **Easier for AI agents to follow:** added a 6-step **Quick flow** cheatsheet to `SKILL.md` / `SKILL-TW.md`, split the site-change diagnosis & 11-step re-survey SOP out of `sources.md` into `references/site-changed.md` (~31% fewer tokens on normal fetches), and updated all three browser scripts' self-test error messages (`2.6` / `1.7` / `2.9`) to point directly to `references/site-changed.md`.
+- **Streamlined README & new 4-scene Demo (`demo.gif` / 1080p `demo.mp4` / `social-preview.png`)** now included on `main`.
+- **Automated CI dependency updates:** added `.github/dependabot.yml` to track weekly updates for SHA-pinned GitHub Actions.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are kept. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v4.3.4 — Security Hardening, Verified Releases & Antigravity ChatGPT
 
 Hardens local security checks and release verification, and promotes Google Antigravity ChatGPT support to verified.

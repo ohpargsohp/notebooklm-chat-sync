@@ -14,7 +14,7 @@
 //       window.__gem.listPasses 記每輪合併後的篇數；known_missing 是最後仍不在清單裡的已上傳對話數。
 // 把 SELFTEST_ONLY 改成 true，就只跑自我檢查，不抓資料。
 
-const VERSION = '2.8'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
+const VERSION = '2.9'; // 唯一的版本號：自我檢查回報的 version、最後的 started 訊息都從這裡來
 const SELFTEST_ONLY = false;
 // v2.4：AUTO_DOWNLOAD = true 時，跑完會自己把結果下載成檔案（存到瀏覽器的下載資料夾）。
 // 給「不能分段回傳」的平台（Antigravity、ChatGPT Work…）或使用者自己貼到 DevTools Console 時用。
@@ -378,7 +378,7 @@ window.__gem = { status: 'running', log: [], done: 0, failed: [], todo: [], skip
     S.status = 'selftest';
     S.selftest = await window.__gemSelfTest();
     if (!S.selftest.ok) {
-      S.status = 'error: self-test failed, stopped (see window.__gem.selftest and "When the site changes" in references/sources.md)';
+      S.status = 'error: self-test failed, stopped (see window.__gem.selftest and references/site-changed.md)';
       return;
     }
     if (SELFTEST_ONLY) {

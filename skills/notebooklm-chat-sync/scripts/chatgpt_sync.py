@@ -1,4 +1,4 @@
-"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.5
+"""ChatGPT conversations -> NotebookLM.  Reuses claude_sync.py (same ledger, plan, upload, delete).  VERSION 1.6
   import <zip|folder|json> [--root DIR]  official export (conversations.json / conversations-NNN.json)
                                          or the output of chatgpt_snippet.js
                                          -> <root>/exports/chatgpt_YYYYMMDD.json  (same shape as the Claude export)
@@ -11,7 +11,7 @@ import json, os, re, sys, zipfile, datetime, glob, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import claude_sync as cs
 
-VERSION = "1.5"
+VERSION = "1.6"
 T, head = cs.T, cs.head   # the words written into sources, in the user's language (claude_sync.lang)
 PREFIX = "gpt-"
 CONV_FILE_RE = re.compile(r"(^|[\\/])conversations(-\d+)?\.json$")
@@ -37,10 +37,10 @@ def load_raw(src):
         files = [f for f in glob.glob(os.path.join(src, "**", "*.json"), recursive=True) if CONV_FILE_RE.search(f)]
         blobs = [cs.rt(f) for f in sorted(files)]
     elif src.lower().endswith(".zip"):
-        z = zipfile.ZipFile(src)
-        names = sorted(n for n in z.namelist() if CONV_FILE_RE.search(n))
-        if not names: sys.exit("STOP: no conversations.json / conversations-NNN.json inside the zip")
-        blobs = [z.read(n).decode("utf-8") for n in names]
+        with zipfile.ZipFile(src) as z:
+            names = sorted(n for n in z.namelist() if CONV_FILE_RE.search(n))
+            if not names: sys.exit("STOP: no conversations.json / conversations-NNN.json inside the zip")
+            blobs = [z.read(n).decode("utf-8") for n in names]
     else:
         blobs = [cs.rt(src)]
     out = []

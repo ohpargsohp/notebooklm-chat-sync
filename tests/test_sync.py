@@ -2,7 +2,7 @@
 
 Setup:  python -m pip install ./tests/fake_nlm openpyxl      Run:  python -m unittest discover -s tests -v
 """
-import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, uuid, zipfile
+import base64, gzip, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, uuid, zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL = os.path.join(REPO, "skills", "notebooklm-chat-sync")
@@ -438,6 +438,46 @@ class ReviewSheet(Case):
         out = self.run_("build_review_xlsx.py", e, c, o); self.assertIn("holds 1 changes", out); self.assertIsNone(cell(o))      # built again: set aside
         self.run_("build_review_xlsx.py", e, c, o); old = sorted(f for f in os.listdir(self.tmp) if ".bak_" in f and f.endswith(".xlsx")); self.assertEqual(len(old), 2)
         old = next(p for p in (os.path.join(self.tmp, f) for f in old) if cell(p)); self.run_("build_review_xlsx.py", old, c, "--read"); self.assertEqual(load(c)["gem-c_1"], "AI｜B")
+
+    def test_all_skipped_workbook_is_valid(self):
+        from openpyxl import load_workbook
+        o, c = self.sheet([{"id": "gem-c_1", "name": "hi", "text": ""}, {"id": "gem-c_2", "name": "test", "text": ""}], {"gem-c_1": "SKIP", "gem-c_2": "SKIP"})
+        wb = load_workbook(o); ws = wb["Overview"]
+        self.assertEqual(len(ws.tables), 0)
+        vals = [row for row in ws.iter_rows(values_only=True)]
+        self.assertEqual(vals[1][1], 0)
+        self.assertFalse(any(isinstance(x, str) and "B2:B1" in x for r in vals for x in r))
+        self.assertEqual(vals[2][1], 2)
+        wb["Details"]["D2"] = "AI｜Tech"; wb.save(o); wb.close()
+        self.assertIn("READ-BACK 1 changes", self.run_("build_review_xlsx.py", "--read", o, c))
+        self.assertEqual(load(c)["gem-c_1"], "AI｜Tech")
+
+    def test_read_back_preserves_timestamped_backups(self):
+        from openpyxl import load_workbook
+        o, c = self.sheet([{"id": "gem-c_1", "name": "a", "text": ""}], {"gem-c_1": "AI｜A"})
+        for target in ("AI｜B", "AI｜C"):
+            wb = load_workbook(o); wb["Details"]["D2"] = target; wb.save(o); wb.close()
+            self.run_("build_review_xlsx.py", "--read", o, c)
+        baks = sorted(f for f in os.listdir(self.tmp) if f.startswith("c.json.bak_") and f.endswith(".json"))
+        self.assertEqual(len(baks), 2); self.assertEqual(load(os.path.join(self.tmp, baks[0]))["gem-c_1"], "AI｜A")
+        self.assertEqual(load(os.path.join(self.tmp, baks[1]))["gem-c_1"], "AI｜B"); self.assertEqual(load(c)["gem-c_1"], "AI｜C")
+
+
+class CollectChunks(Case):
+    def test_help_and_reassembly_with_tag_and_padding(self):
+        self.init()
+        self.assertIn("Reassemble chunks", self.run_("collect_chunks.py", "--help"))
+        self.assertIn("STOP: usage", self.run_("collect_chunks.py", "10", ok=False))
+        payload = {"data": [{"id": "c_1", "title": "Hello 測試"}]}
+        b64 = base64.b64encode(gzip.compress(json.dumps(payload, ensure_ascii=False).encode("utf-8"))).decode("ascii")
+        mid = len(b64) // 2
+        cdir = os.path.join(self.tmp, "chunks"); os.makedirs(cdir)
+        with open(os.path.join(cdir, "old.txt"), "w", encoding="utf-8") as fh: fh.write("CHUNK:oldtag:0|AAAA#PAD###")
+        with open(os.path.join(cdir, "c0.json"), "w", encoding="utf-8") as fh: json.dump([{"type": "text", "text": f"CHUNK:t42:0|{b64[:mid]}"}], fh)
+        with open(os.path.join(cdir, "c1.txt"), "w", encoding="utf-8") as fh: fh.write(f"CHUNK:t42:1|{b64[mid:]}#PAD#######")
+        out = os.path.join(self.tmp, "out.json")
+        self.assertIn("OK items 1", self.run_("collect_chunks.py", str(len(b64)), "2", out, "t42", "--dir", cdir))
+        self.assertEqual(load(out), payload)
 
 
 class Consoles(Case):

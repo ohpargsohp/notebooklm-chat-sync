@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.14.0
+"""Claude / ChatGPT / Gemini conversations -> NotebookLM incremental sync (ledger based).  VERSION 2.14.1
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -48,8 +48,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale
-VERSION = "2.14.0"
-SKILL_VERSION = "4.3.4"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "2.14.1"
+SKILL_VERSION = "4.3.5"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 MIN_NLM_VERSION = "0.21.5"
 CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
@@ -552,8 +552,9 @@ def rebuild(root, force):
 
 def import_official(src, root):
     if src.lower().endswith(".zip"):
-        z = zipfile.ZipFile(src); name = next(n for n in z.namelist() if n.endswith("conversations.json"))
-        data = json.loads(z.read(name).decode("utf-8"))
+        with zipfile.ZipFile(src) as z:
+            name = next(n for n in z.namelist() if n.endswith("conversations.json"))
+            data = json.loads(z.read(name).decode("utf-8"))
     else:
         data = lj(src)
     out = []
@@ -1156,18 +1157,20 @@ def find_download(src):
     dst_dir = os.path.join(paths(ROOT or default_new_root())["exports"], src); os.makedirs(dst_dir, exist_ok=True)
     dst = os.path.join(dst_dir, f"{pre}{datetime.datetime.fromtimestamp(os.path.getmtime(f)):%Y%m%d_%H%M%S}.json")
     shutil.copy2(f, dst)
-    h1, h2 = (hashlib.sha256(open(x, "rb").read()).hexdigest() for x in (f, dst))
+    h1, h2 = (file_sha256(x) for x in (f, dst))
     if h1 != h2: sys.exit("STOP: copy differs from the download (sha256); nothing to import")
     print(json.dumps({"found": f, "copied_to": dst, "conversations": n, "sha256": h1, "older_candidates": len(hits) - 1,
                       "next": f"python {NEXT_STEP[src]} {dst}"}, ensure_ascii=False, indent=1))
     if n == 0: print("WARN: the file holds 0 conversations (nothing new, or the snippet stopped early)")
 
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for b in iter(lambda: fh.read(1 << 20), b""): h.update(b)
+    return h.hexdigest()
+
 def sha256(files):
-    for f in files:
-        h = hashlib.sha256()
-        with open(f, "rb") as fh:
-            for b in iter(lambda: fh.read(1 << 20), b""): h.update(b)
-        print(h.hexdigest(), os.path.getsize(f), f)
+    for f in files: print(file_sha256(f), os.path.getsize(f), f)
 
 TEMP_NAME_RE = re.compile(r"_(gem-c_[0-9a-f]{2}|gpt-[0-9a-f]{4}|[0-9a-f]{8})(_p\d+)?\.md$")   # a failed upload keeps upload's temporary file name
 def leftovers(L, ledger):
