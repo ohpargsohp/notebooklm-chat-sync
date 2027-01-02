@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: 把 Claude、ChatGPT、Gemini 與 Antigravity 的對話增量同步到 NotebookLM：只傳新的、有更新的換新版、支援多機 Private Git Repo 備份與共用帳本、先分類給使用者確認再上傳，可在 Claude、Antigravity、ChatGPT Work 等桌面 agent 使用。Incrementally sync Claude / ChatGPT / Gemini / Antigravity chat history into NotebookLM notebooks by category. 說「同步 Claude／ChatGPT／Gemini／Antigravity 對話到 NotebookLM」或 "sync my chats to NotebookLM" 時用。
 compatibility: 需要能在使用者電腦執行指令的桌面 agent（Claude 桌面版／Claude Code、Google Antigravity、ChatGPT Work 本機模式、Codex 等），Python 3.10+、nlm（notebooklm-mcp-cli）、已登入來源網站的 Chrome 或 Edge。
 metadata:
-  version: "5.0.0"
+  version: "5.0.1"
 ---
 
-# AI 對話 → NotebookLM 增量同步（v5.0.0，跨 AI 平台）
+# AI 對話 → NotebookLM 增量同步（v5.0.1，跨 AI 平台）
 
 支援 Claude、ChatGPT、Gemini 與本機 Antigravity 對話，可以照 `references/adding-a-source.md` 接上其他 AI。
 不假設任何特定電腦或 AI 平台：每次都先判斷平台、做環境檢查，缺什麼補什麼，補不了的（登入、授權）才請使用者做。
@@ -127,10 +127,10 @@ metadata:
 ## scripts/ 檔案清單
 | 檔案 | 版本 | 作用 |
 |---|---|---|
-| `chat_sync.py` | 3.0.0 | 核心 CLI 入口（所有來源共用）：doctor（含 `warn_nlm_outdated`、`warn_nlm_duplicate_msix`、`warn_root_permissions`、`shared_state_repo`、`warn_state_unpushed` 與 `fix_state_pull`）、init、rebuild-ledger、**snippet**、**find-download**、lint、dupes、remove-dupes、plan、assign、**skips／unskip**、upload、pending、delete-pending、**leftovers**、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official，並呼叫下方共用主機與 SBOM 模組 |
+| `chat_sync.py` | 3.0.1 | 核心 CLI 入口（所有來源共用）：doctor（含 `warn_nlm_outdated`、`warn_nlm_duplicate_msix`、`warn_root_permissions`、`shared_state_repo`、`warn_state_unpushed` 與 `fix_state_pull`）、init、rebuild-ledger、**snippet**、**find-download**、lint、dupes、remove-dupes、plan、assign、**skips／unskip**、upload、pending、delete-pending、**leftovers**、bg／bg-status／bg-stop、nlm（`--out` 直接寫 UTF-8 檔）、sha256、import-official，並呼叫下方共用主機與 SBOM 模組 |
 | `host_env.py` | 1.1 | 共用主機環境模組（由 `chat_sync.py` 呼叫）：**setup-nlm**（透過 `UV_TOOL_DIR` + `UV_PYTHON_INSTALL_DIR` 移出 Windows `AppData`、鎖檔檢查、`--clean-old` 清理 MSIX 影子）、**sync-chrome**（`--hold`、鎖定 `chrome-devtools-mcp@1.17.0` 的 `--mcp-config`、`--launcher-only`、`--status`）、**state-pull／state-push**（模式 B 多機共用帳本與去路徑化 `policy.json`，含防分岔與防覆蓋保護），以及離線帳本落差檢查（`warn_state_unpushed`／`fix_state_pull`） |
-| `sbom_local.py` | 1.1 | 本機環境 SBOM 產生模組（由 `chat_sync.py sbom` 呼叫）：掃描本機實際安裝的 `nlm`、`openpyxl`、鎖定 MCP 與本機腳本，輸出 `sbom-local.cdx.json`（CycloneDX 1.5）與四分頁 `sbom-local.xlsx` |
-| `claude_sync.py` | 3.0.0 | `chat_sync.py` 的向下相容別名（讓 v4 舊指令與腳本繼續無痛運作） |
+| `sbom_local.py` | 2.0 | 深層 SBOM 與 OSV.dev CVE 掃描模組（由 `chat_sync.py sbom` 與 `.github/release.py` 共用）：展開 `nlm`、`openpyxl` 完整 PyPI 依賴樹與 `chrome-devtools-mcp` tarball 內嵌第三方套件，批次查詢 OSV.dev CVE，輸出 CycloneDX 1.5 JSON（含 `dependencies` 與 `vulnerabilities`）及四分頁 Excel（`Overview`、`Vulnerabilities (CVE)`、`Components (All)`、`Local Scripts`） |
+| `claude_sync.py` | 3.0.1 | `chat_sync.py` 的向下相容別名（讓 v4 舊指令與腳本繼續無痛運作） |
 | `chatgpt_sync.py` | 1.7 | ChatGPT 官方匯出或瀏覽器資料 → 標準格式 |
 | `gemini_sync.py` | 1.6 | Gemini 瀏覽器資料 → 標準格式 |
 | `antigravity_sync.py` | 1.1 | Antigravity 本機對話紀錄 → 乾淨 Markdown（`export --git-push` 支援多機 Private Git Repo 匯流）→ 標準格式（`import --git-pull`） |

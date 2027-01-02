@@ -381,37 +381,80 @@ class Release(Case):
         with self.assertRaises(SystemExit): release.section("0.0.1", read(os.path.join(REPO, "CHANGELOG.md")))
         text = "## v2.0 — B\nnew\n## v1.0 — A\nold\n"; self.assertEqual((release.section("2.0", text), release.section("1.0", text)), (("v2.0 — B", "new\n"), ("v1.0 — A", "old\n")))
         with self.assertRaises(SystemExit): release.main("0.0.1")                                  # another version than the files
-        sbom = release.build_sbom(v, "0" * 64)
+        sbom = release.build_sbom(v, "0" * 64, offline=True)
         self.assertEqual((sbom["bomFormat"], sbom["specVersion"], sbom["metadata"]["component"]["version"]), ("CycloneDX", "1.5", v))
-        self.assertEqual({c["name"] for c in sbom["components"]}, {"openpyxl", "notebooklm-mcp-cli", "chrome-devtools-mcp"})
+        self.assertTrue({"openpyxl", "notebooklm-mcp-cli", "chrome-devtools-mcp"}.issubset({c["name"] for c in sbom["components"]}))
+        self.assertIn("dependencies", sbom); self.assertIn("vulnerabilities", sbom)
         from openpyxl import load_workbook
         sbom_xlsx = os.path.join(self.tmp, "sbom.xlsx")
         release.write_sbom_xlsx(sbom, sbom_xlsx, bundled_files=[("notebooklm-chat-sync/SKILL.md", "MD", 1234, "a" * 64)])
         wb = load_workbook(sbom_xlsx)
         try:
-            self.assertEqual(wb.sheetnames, ["Overview", "Components", "Bundled Files"])
+            self.assertEqual(wb.sheetnames, ["Overview", "Vulnerabilities (CVE)", "Components (All)", "Bundled Files"])
             self.assertEqual(wb["Overview"]["B2"].value, "notebooklm-chat-sync")
             self.assertEqual(wb["Overview"]["B3"].value, v)
-            self.assertEqual(wb["Components"].max_row, 4)
+            self.assertGreaterEqual(wb["Components (All)"].max_row, 4)
             self.assertEqual(wb["Bundled Files"]["A2"].value, "notebooklm-chat-sync/SKILL.md")
+        finally:
+            wb.close()
+
+    def test_deep_sbom_tree_notices_and_cve_mapping(self):
+        sys.path.insert(0, SCRIPTS); import sbom_local as sb; sys.path.pop(0)
+        dists = [
+            {"name": "notebooklm-mcp-cli", "norm": "notebooklm-mcp-cli", "version": "0.21.5", "license": "MIT", "summary": "CLI", "purl": "pkg:pypi/notebooklm-mcp-cli@0.21.5", "requires": ["httpx"]},
+            {"name": "httpx", "norm": "httpx", "version": "0.28.1", "license": "BSD", "summary": "HTTP", "purl": "pkg:pypi/httpx@0.28.1", "requires": ["httpcore"]},
+            {"name": "httpcore", "norm": "httpcore", "version": "1.0.9", "license": "BSD", "summary": "Core", "purl": "pkg:pypi/httpcore@1.0.9", "requires": []},
+            {"name": "pip", "norm": "pip", "version": "25.0", "license": "MIT", "summary": "pip", "purl": "pkg:pypi/pip@25.0", "requires": []},
+        ]
+        comps, edges = sb.resolve_python_tree(dists, "notebooklm-mcp-cli")
+        self.assertEqual([c["name"] for c in comps], ["notebooklm-mcp-cli", "httpx", "httpcore"])
+        self.assertEqual([c["depth"] for c in comps], ["direct", "transitive", "transitive"])
+        self.assertEqual(edges["pkg:pypi/notebooklm-mcp-cli@0.21.5"], ["pkg:pypi/httpx@0.28.1"])
+        tpn = "Name: ws\nURL: https://github.com/websockets/ws\nVersion: 8.23.1\nLicense: MIT\n\nName: zod\nVersion: 4.6.7\nLicense: MIT\n"
+        parsed = sb.parse_third_party_notices(tpn)
+        self.assertEqual([(p["name"], p["version"]) for p in parsed], [("ws", "8.23.1"), ("zod", "4.6.7")])
+        ws_comp = {"name": "ws", "version": "8.23.1", "ecosystem": "npm", "type": "library", "depth": "bundled",
+                   "parent": "chrome-devtools-mcp@1.17.0", "license": "MIT", "purl": "pkg:npm/ws@8.23.1", "summary": "Bundled", "scope": "optional"}
+        osv_detail = {"id": "GHSA-test-1234", "aliases": ["CVE-2026-99999"], "database_specific": {"severity": "HIGH"},
+                      "summary": "Synthetic DoS test", "affected": [{"package": {"name": "ws"}, "ranges": [{"events": [{"introduced": "8.0.0"}, {"fixed": "8.23.4"}]}]}]}
+        v = sb._extract_osv_vuln(osv_detail, ws_comp)
+        self.assertEqual((v["cve_id"], v["severity"], v["fixed_in"]), ("CVE-2026-99999", "HIGH", "8.23.4"))
+        all_comps = comps + [ws_comp]
+        cdx = sb.build_cyclonedx("5.0.1", all_comps, edges, [v], "completed via OSV.dev (4 packages queried)", "2027-01-03T00:00:00Z")
+        self.assertEqual(len(cdx["vulnerabilities"]), 1)
+        self.assertEqual(cdx["vulnerabilities"][0]["id"], "CVE-2026-99999")
+        self.assertEqual(cdx["vulnerabilities"][0]["affects"][0]["ref"], "pkg:npm/ws@8.23.1")
+        out_xlsx = os.path.join(self.tmp, "deep_sbom.xlsx")
+        sb.write_sbom_xlsx(cdx, all_comps, [v], "completed via OSV.dev (4 packages queried)", out_xlsx,
+                           overview_rows=[("Project", "notebooklm-chat-sync")],
+                           fourth_sheet_title="Local Scripts", fourth_headers=["Script", "Version", "Bytes", "SHA-256"], fourth_rows=[["chat_sync.py", "3.0.1", 100, "a" * 64]])
+        from openpyxl import load_workbook
+        wb = load_workbook(out_xlsx)
+        try:
+            self.assertEqual(wb["Vulnerabilities (CVE)"]["A2"].value, "HIGH")
+            self.assertEqual(wb["Vulnerabilities (CVE)"]["B2"].value, "CVE-2026-99999")
+            self.assertEqual(wb["Vulnerabilities (CVE)"]["F2"].value, "8.23.4")
+            ws_rows = [r for r in wb["Components (All)"].iter_rows(min_row=2, values_only=True) if r[3] == "ws"]
+            self.assertEqual((ws_rows[0][6], ws_rows[0][7]), (1, "CVE-2026-99999"))
         finally:
             wb.close()
 
     def test_local_sbom_command_outputs_json_and_xlsx(self):
         self.init(); out_dir = os.path.join(self.tmp, "sbom_out")
-        res = json.loads(self.sync("sbom", "--out", out_dir, NLM_PYTHON=sys.executable))
+        res = json.loads(self.sync("sbom", "--out", out_dir, "--offline", NLM_PYTHON=sys.executable))
         self.assertTrue(os.path.exists(res["json"])); self.assertTrue(os.path.exists(res["xlsx"]))
-        self.assertGreaterEqual(res["scripts"], 8); self.assertGreaterEqual(res["nlm_packages"], 1)
+        self.assertGreaterEqual(res["scripts"], 8); self.assertGreaterEqual(res["total_components"], 2)
+        self.assertEqual(res["cve_scan"], "skipped (offline mode)")
         bom = load(res["json"])
         self.assertEqual((bom["bomFormat"], bom["specVersion"]), ("CycloneDX", "1.5"))
         self.assertTrue(any(c["name"] == "chrome-devtools-mcp" and c["version"] == "1.17.0" for c in bom["components"]))
         from openpyxl import load_workbook
         wb = load_workbook(res["xlsx"])
         try:
-            self.assertEqual(wb.sheetnames, ["Overview", "CLI & MCP (nlm)", "Other Tools", "Local Scripts"])
+            self.assertEqual(wb.sheetnames, ["Overview", "Vulnerabilities (CVE)", "Components (All)", "Local Scripts"])
             self.assertEqual(wb["Overview"]["B2"].value, "notebooklm-chat-sync")
-            self.assertGreaterEqual(wb["CLI & MCP (nlm)"].max_row, 2)
-            self.assertGreaterEqual(wb["Other Tools"].max_row, 2)
+            self.assertGreaterEqual(wb["Vulnerabilities (CVE)"].max_row, 2)
+            self.assertGreaterEqual(wb["Components (All)"].max_row, 2)
             self.assertGreaterEqual(wb["Local Scripts"].max_row, 9)
         finally:
             wb.close()

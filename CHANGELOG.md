@@ -2,6 +2,25 @@
 
 Newest first. Earlier versions: [Releases](https://github.com/ohpargsohp/notebooklm-chat-sync/releases).
 
+## v5.0.1 — Deep Transitive/Bundled SBOM & OSV.dev CVE Scanning
+
+Upgrades both the **GitHub Release SBOM** (`sbom.cdx.json` + `sbom.xlsx`) and the **local SBOM** (`chat_sync.py sbom`) from shallow top-level listings to full transitive & bundled dependency drill-down with live OSV.dev vulnerability scanning.
+
+### New & Fixed
+- **Full dependency drill-down (`sbom_local.py` `2.0`, shared by `.github/release.py` & `chat_sync.py sbom`):**
+  - Walks the complete transitive PyPI dependency trees of `notebooklm-mcp-cli` (~83 packages, installed in an isolated venv during `release.yml`) and `openpyxl` (`et-xmlfile`), recording exact versions, licenses, PURLs, parent trees, and CycloneDX `dependencies` edges.
+  - Drills inside the pinned `chrome-devtools-mcp@1.17.0` npm tarball (`THIRD_PARTY_NOTICES` & `bundled-packages.json`) to surface all **50 bundled third-party packages** (such as `puppeteer-core`, `@modelcontextprotocol/core`, `ws`, `yargs`, `zod`, `acorn`, `CodeMirror`).
+- **Live OSV.dev CVE scanning (with honest offline mode):**
+  - Batch-queries `api.osv.dev/v1/querybatch` + `/v1/vulns/<id>` across all resolved PyPI and npm packages, mapping GHSA/PYSEC advisories to **CVE IDs**, severity (`CRITICAL`/`HIGH`/`MEDIUM`/`LOW`), CVSS vectors, fixed versions, and advisory links.
+  - Emits official CycloneDX 1.5 `vulnerabilities` records in JSON and a dedicated severity-colored **`Vulnerabilities (CVE)`** sheet plus per-package `CVE Count` / `CVE IDs` columns in **`Components (All)`** in Excel (already catching 4 HIGH CVEs in `chrome-devtools-mcp@1.17.0`'s bundled `ws@8.23.1`, fixed in `ws@8.23.4`).
+  - Supports `--offline` (`SBOM_OFFLINE=1`), clearly marking scan status as `skipped (offline mode)` instead of falsely reporting 0 CVEs.
+
+### Update
+```
+npx skills add ohpargsohp/notebooklm-chat-sync -g -a antigravity --copy
+```
+Then tell your agent: *"Check that the sync scripts are up to date."* Your ledger and settings are preserved. For Claude Desktop, upload `notebooklm-chat-sync.zip` in the Skills settings.
+
 ## v5.0.0 — Core CLI Renamed to `chat_sync.py` (Seamless `claude_sync.py` Alias) & `claude_snippet.js`
 
 Retires the historical `claude_sync.py` and `export_snippet.js` names so the multi-AI codebase matches its 4-source architecture (Claude, ChatGPT, Gemini, Antigravity) cleanly — with zero breaking migration for existing users.

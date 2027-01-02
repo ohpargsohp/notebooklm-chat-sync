@@ -3,10 +3,10 @@ name: "notebooklm-chat-sync"
 description: Incrementally sync Claude, ChatGPT, Gemini and Antigravity chat history into NotebookLM notebooks by category - uploads only new chats, replaces updated ones, supports multi-PC Private Git Repo backup & shared ledger, and asks the user to confirm categories first. Works in desktop agents such as Claude, Antigravity and ChatGPT Work. Use when the user says "sync my Claude / ChatGPT / Gemini / Antigravity chats to NotebookLM" (中文：同步 Claude／ChatGPT／Gemini／Antigravity 對話到 NotebookLM).
 compatibility: Needs a desktop agent that can run commands on the user's computer (Claude desktop / Claude Code, Google Antigravity, ChatGPT Work in local mode, Codex, etc.), Python 3.10+, nlm (notebooklm-mcp-cli), and Chrome or Edge signed in to the source sites.
 metadata:
-  version: "5.0.0"
+  version: "5.0.1"
 ---
 
-# AI chats → NotebookLM incremental sync (v5.0.0, works across AI agents)
+# AI chats → NotebookLM incremental sync (v5.0.1, works across AI agents)
 
 Supports Claude, ChatGPT, Gemini and local Antigravity chats; other AIs can be added by following `references/adding-a-source.md`.
 Assume nothing about the computer or the agent platform: every run starts by identifying the platform and checking the environment, fixing what is missing, and asking the user only for what you cannot do yourself (signing in, granting permissions).
@@ -129,10 +129,10 @@ Practical tips:
 ## Files in scripts/
 | File | Version | Purpose |
 |---|---|---|
-| `chat_sync.py` | 3.0.0 | Core CLI entrypoint shared by all sources: doctor (including `warn_nlm_outdated`, `warn_nlm_duplicate_msix`, `warn_root_permissions`, `shared_state_repo`, `warn_state_unpushed` and `fix_state_pull`), init, rebuild-ledger, **snippet**, **find-download**, lint, dupes, remove-dupes, plan, assign, **skips / unskip**, upload, pending, delete-pending, **leftovers**, bg / bg-status / bg-stop, nlm (`--out` writes UTF-8 directly), sha256, import-official, plus delegates host/SBOM commands below |
+| `chat_sync.py` | 3.0.1 | Core CLI entrypoint shared by all sources: doctor (including `warn_nlm_outdated`, `warn_nlm_duplicate_msix`, `warn_root_permissions`, `shared_state_repo`, `warn_state_unpushed` and `fix_state_pull`), init, rebuild-ledger, **snippet**, **find-download**, lint, dupes, remove-dupes, plan, assign, **skips / unskip**, upload, pending, delete-pending, **leftovers**, bg / bg-status / bg-stop, nlm (`--out` writes UTF-8 directly), sha256, import-official, plus delegates host/SBOM commands below |
 | `host_env.py` | 1.1 | Shared host environment module (used by `chat_sync.py`): **setup-nlm** (cross-agent `nlm` setup outside Windows `AppData` via `UV_TOOL_DIR` + `UV_PYTHON_INSTALL_DIR`, lock detection, `--clean-old` MSIX shadow cleanup), **sync-chrome** (`--hold`, `--mcp-config` pinned to `chrome-devtools-mcp@1.17.0`, `--launcher-only`, `--status`), **state-pull / state-push** (Mode B multi-PC shared ledger & sanitized policy with divergence/clobber guards), and offline Mode B drift detection (`warn_state_unpushed` / `fix_state_pull`) |
-| `sbom_local.py` | 1.1 | Local environment SBOM generator (used by `chat_sync.py sbom`): inspects this machine's installed `nlm`, `openpyxl`, pinned MCP and local scripts to write `sbom-local.cdx.json` (CycloneDX 1.5) and 4-sheet `sbom-local.xlsx` |
-| `claude_sync.py` | 3.0.0 | Deprecated compatibility alias for `chat_sync.py` (keeps v4 scripts and commands working) |
+| `sbom_local.py` | 2.0 | Deep SBOM & OSV.dev CVE scanner (used by `chat_sync.py sbom` and `.github/release.py`): drills down into transitive `nlm` & `openpyxl` PyPI trees and bundled third-party packages inside `chrome-devtools-mcp`, scans OSV.dev for CVEs, and writes CycloneDX 1.5 JSON (`dependencies` + `vulnerabilities`) and a 4-sheet Excel workbook (`Overview`, `Vulnerabilities (CVE)`, `Components (All)`, `Local Scripts`) |
+| `claude_sync.py` | 3.0.1 | Deprecated compatibility alias for `chat_sync.py` (keeps v4 scripts and commands working) |
 | `chatgpt_sync.py` | 1.7 | ChatGPT official export or browser data → standard format |
 | `gemini_sync.py` | 1.6 | Gemini browser data → standard format |
 | `antigravity_sync.py` | 1.1 | Antigravity local transcripts → clean Markdown (`export --git-push` for multi-PC Private Git Repo) → standard format (`import --git-pull`) |

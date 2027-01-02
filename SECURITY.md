@@ -2,12 +2,12 @@
 
 ## Supported Versions
 
-Security fixes are released on the latest `4.x` version.
+Security fixes are released on the latest `5.x` version.
 
 | Version | Supported |
 | :--- | :---: |
-| `4.x` (latest) | ✅ |
-| `< 4.0` | ❌ |
+| `5.x` (latest) | ✅ |
+| `< 5.0` | ❌ |
 
 ## Reporting a Vulnerability
 
@@ -26,8 +26,10 @@ Use GitHub's **Private vulnerability reporting** instead:
 - **External tools:**
   - Keep [`notebooklm-mcp-cli`](https://github.com/jacob-bd/notebooklm-mcp-cli) (`nlm`) at **0.21.5 or newer** (`doctor` warns if it is older).
   - `sync-chrome --mcp-config` pins `chrome-devtools-mcp@1.17.0` instead of pulling `@latest` unverified on every launch.
-- **Local environment SBOM:** Because `nlm` (`notebooklm-mcp-cli`) and `openpyxl` are installed separately on each user's computer, run `python chat_sync.py sbom` (starting with `v4.3.7`) to generate a machine-accurate `sbom-local.cdx.json` and 4-sheet `sbom-local.xlsx` covering every transitive package installed inside your local `nlm` environment, `openpyxl`, pinned `chrome-devtools-mcp`, and local sync script SHA-256 digests.
-- **Verified releases:** Starting with `v4.3.4`, every GitHub release is built in GitHub Actions, ships a machine-readable CycloneDX SBOM (`sbom.cdx.json`), a human-readable Excel SBOM (`sbom.xlsx`, starting with `v4.3.6`), and SHA-256 digests, plus GitHub Build Provenance Attestations. Verify a downloaded zip with:
+- **Deep SBOM & CVE scanning (release + local):**
+  - Every GitHub Release (`v5.0.1+`) drills down into the full transitive dependency trees of `notebooklm-mcp-cli`, `openpyxl`, and the bundled third-party packages inside `chrome-devtools-mcp` (`THIRD_PARTY_NOTICES` / `bundled-packages.json`), queries **OSV.dev** for known CVEs across all resolved packages, and publishes both **`sbom.cdx.json`** (CycloneDX 1.5 with `dependencies` + `vulnerabilities`) and a 4-sheet **`sbom.xlsx`** (`Overview`, `Vulnerabilities (CVE)`, `Components (All)`, `Bundled Files`).
+  - Run `python chat_sync.py sbom` (`--offline` to skip network checks) on your own computer to run the exact same deep drill-down and OSV.dev CVE scan against your actually installed `nlm`, `openpyxl`, pinned `chrome-devtools-mcp`, and local scripts (`sbom-local.cdx.json` + `sbom-local.xlsx`).
+- **Verified releases:** Every GitHub release is built in GitHub Actions with SHA-256 digests and GitHub Build Provenance Attestations. Verify a downloaded zip with:
 
 ```bash
 gh attestation verify notebooklm-chat-sync.zip --repo ohpargsohp/notebooklm-chat-sync

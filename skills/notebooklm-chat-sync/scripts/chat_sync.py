@@ -1,4 +1,4 @@
-"""Claude / ChatGPT / Gemini / Antigravity -> NotebookLM incremental sync (ledger based).  VERSION 3.0.0
+"""Claude / ChatGPT / Gemini / Antigravity -> NotebookLM incremental sync (ledger based).  VERSION 3.0.1
 Same commands on Windows, macOS and Linux: everything OS-specific is inside this file (2.7).
 Runs under any agent that can run commands on the user's computer (Claude, Antigravity, ChatGPT Work local…) (2.8).
   snippet <claude|chatgpt|gemini> [--auto-download] [--selftest-only] [--as-function]
@@ -21,8 +21,8 @@ Runs under any agent that can run commands on the user's computer (Claude, Antig
   setup-nlm [--apply] [--clean-old]               (2.18) cross-agent nlm setup: dry-run plan by default; with --apply installs nlm outside
                                                    Windows AppData (UV_TOOL_DIR + UV_PYTHON_INSTALL_DIR + --python-preference only-managed)
                                                    so Claude Desktop (MSIX) and Antigravity share one copy; --clean-old removes stale shadows
-  sbom [--out DIR]                                (2.15) generate a local CycloneDX 1.5 SBOM (sbom-local.cdx.json) and human-readable
-                                                   Excel workbook (sbom-local.xlsx) of this machine's installed nlm, openpyxl, MCP and scripts
+  sbom [--out DIR] [--offline]                    (2.15; deep CVE drill-down in 3.0.1) generate a local CycloneDX 1.5 SBOM (sbom-local.cdx.json)
+                                                   and 4-sheet Excel workbook (sbom-local.xlsx) drilling into nlm, openpyxl, MCP bundled packages & OSV CVEs
   init [--root DIR] [--lang en|zh-TW] [--force]    first setup, or copy newer scripts over (never older ones unless --force)
   state-pull [git_repo] [--root DIR] [--force] [--no-git]
                                                    (2.17) Mode B multi-PC sync: pull shared ledger & policy from your Private Git Repo (remembers repo locally)
@@ -57,8 +57,8 @@ Options may stand anywhere, as "--limit 3" or "--limit=3"; an unknown command or
 Paths may be written with "/" on every OS (Python accepts D:/Data/Claude on Windows).
 """
 import errno, json, os, re, subprocess, sys, csv, datetime, shutil, string, zipfile, collections, platform, hashlib, time, glob, sysconfig, tempfile, locale, uuid
-VERSION = "3.0.0"
-SKILL_VERSION = "5.0.0"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
+VERSION = "3.0.1"
+SKILL_VERSION = "5.0.1"   # the whole package (SKILL.md, plugin.json, README badge): doctor / init compare this, tests keep them equal
 MIN_NLM_VERSION = "0.21.5"
 CHROME_DEVTOOLS_MCP = "chrome-devtools-mcp@1.17.0"
 LEDGER_REL = os.path.join("claude-chats-all", "uploaded_ledger.json")
@@ -1367,7 +1367,7 @@ COMMANDS = {   # name: (min files, max files, {option: type, None = switch}); bg
                            "--hold": None, "--minutes": int}),
     "find-download": (1, 1, {"--dir": str, "--since-min": float}), "doctor": (0, 0, {}),
     "setup-nlm": (0, 0, {"--apply": None, "--clean-old": None}),
-    "sbom": (0, 0, {"--out": str}), "init": (0, 0, {"--force": None}),
+    "sbom": (0, 0, {"--out": str, "--offline": None}), "init": (0, 0, {"--force": None}),
     "state-pull": (0, 1, {"--force": None, "--no-git": None}),
     "state-push": (0, 1, {"--force": None, "--no-git": None, "--host": str}),
     "rebuild-ledger": (0, 0, {"--force": None, "--allow-unreadable": None}), "known": (0, 0, {}), "import-official": (1, 1, {}),
