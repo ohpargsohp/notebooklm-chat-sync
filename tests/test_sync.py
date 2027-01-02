@@ -744,9 +744,13 @@ class Package(unittest.TestCase):
             if not p.endswith("-TW.md"):
                 tw = p[:-3] + "-TW.md"; self.assertTrue(os.path.exists(tw), tw)
                 count = lambda q: len(re.findall(r"^#+ ", re.sub(r"```.*?```", "", read(q), flags=re.S), re.M)); self.assertEqual(count(p), count(tw), p)
-        for p in docs + [os.path.join(REPO, f) for f in ("README.md", "README-TW.md")]:
+        for p in docs + [os.path.join(REPO, f) for f in ("README.md", "README-TW.md", "AGENTS.md")]:
             for link in re.findall(r"\]\(([^)#\s]+)\)", re.sub(r"`[^`\n]*`", "", read(p))):
                 if "://" not in link: self.assertTrue(os.path.exists(os.path.join(os.path.dirname(p), link)), f"{p}: {link}")
+        raw_prefix = "https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/"
+        for link in re.findall(r"\]\(([^)\s]+)\)", read(os.path.join(REPO, "llms.txt"))):
+            if link.startswith(raw_prefix):
+                self.assertTrue(os.path.exists(os.path.join(REPO, link[len(raw_prefix):])), f"llms.txt: {link}")
 
 
     def test_both_readmes_say_the_same(self):

@@ -1,0 +1,27 @@
+# NotebookLM Chat Sync
+
+> Cross-platform open-source Agent Skill that incrementally syncs Claude, ChatGPT, Gemini (including Canvas), and local Google Antigravity chats into organized Google NotebookLM notebooks — with markup linting, cross-AI deduplication, Excel review (`review.xlsx`), safe `--yes` replacement, cross-agent `nlm` setup (`setup-nlm`), and optional multi-PC Private Git Repo sync (Mode A backup-only & Mode B shared ledger).
+
+## Overview & Install
+- [README (English)](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/README.md): Quick start, architecture, Antigravity & multi-PC sync, supported environments, and privacy model.
+- [README (Traditional Chinese)](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/README-TW.md): Full Traditional Chinese documentation.
+- [Install Guide](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/INSTALL.md): Human setup instructions for Antigravity, Claude Desktop, Claude Code, ChatGPT Work (local), Codex, Cursor, and Gemini CLI.
+- [Security & Provenance](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/SECURITY.md): Vulnerability reporting, build provenance attestations, and SBOM verification (`claude_sync.py sbom`).
+
+## Agent Skill Workflow
+- [SKILL.md](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/SKILL.md): Primary agent workflow, ground rules, environment checks (`doctor`), and script inventory.
+- [Local Agents Guide](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/platform-local.md): Execution guide for Antigravity, Claude Code, ChatGPT Work (local), Codex, and Chrome DevTools MCP (`sync-chrome --hold`).
+- [Claude Desktop Guide](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/platform-claude.md): Execution guide for Claude Desktop cloud + computer bridge (chunked transfer).
+- [Shared Host Environment](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/host-env.md): Windows MSIX vs local-agent `nlm` sharing (`setup-nlm`), multi-PC Mode A/B (`state-pull` / `state-push`), and shared browser profile rules.
+
+## Technical References
+- [Source Notes](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/sources.md): Claude, ChatGPT, Gemini (Canvas + paging), and Antigravity local transcript + Private Git Repo internals.
+- [Classification Rules](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/classification.md): Notebook layout, prefixes, `SKIP` memory, and `review.xlsx` workflow.
+- [Quality Checks](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/quality-checks.md): Markup linting, before/after diff checks, `--reupload`, and cross-AI deduplication.
+- [Site-Changed Recovery SOP](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/site-changed.md): Self-test diagnostics and privacy-safe issue reports when a web AI changes its internal API.
+- [Adding a Source](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/adding-a-source.md): Standard export schema for integrating additional AI platforms.
+- [Test Status](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/skills/notebooklm-chat-sync/references/testing.md): Real-account verification log and CI coverage matrix.
+
+## Contributing
+- [AGENTS.md](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/AGENTS.md): Repository invariants, version lockstep rules, bilingual parity checks, and local test commands.
+- [Changelog](https://raw.githubusercontent.com/ohpargsohp/notebooklm-chat-sync/main/CHANGELOG.md): Release history.
